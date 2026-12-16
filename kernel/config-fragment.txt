@@ -1,0 +1,11 @@
+# Alterações aplicadas ao pxa986_lt023g_SscSPs_defconfig (kernel lt02 3.4.113)
+# Aplicar com scripts/config + `yes "" | make oldconfig` (olddefconfig não existe no 3.4)
+CONFIG_DEVTMPFS=y          # cria /dev automaticamente — SEM isso o boot trava (silencioso)
+CONFIG_DEVTMPFS_MOUNT=y    # monta /dev no boot
+CONFIG_BT_MRVL=m           # driver mainline Marvell BT (core)
+CONFIG_BT_MRVL_SDIO=m      # BT-over-SDIO -> cria hci0 (p/ BlueZ). Firmware mrvl/sd8787_uapsta.bin
+# Mantidos (já vinham): CONFIG_BT=y, CONFIG_BT_W8787=y (energia rfkill1),
+#   CONFIG_MRVL_SD8XXX_WIFI=m (sd8xxx+mlan -> wlan0), CONFIG_CFG80211=y,
+#   CONFIG_FB=y, CONFIG_FB_PXA168=y, CONFIG_BLK_DEV_LOOP=y, CONFIG_EXT4_FS=y,
+#   CONFIG_TUN=y, CONFIG_ANDROID_RAM_CONSOLE=y (/proc/last_kmsg)
+# NÃO carregar mbt8xxx.ko (proprietário, cria /dev/mbtchar0, conflita com btmrvl na mesma função SDIO)

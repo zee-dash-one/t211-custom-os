@@ -1,0 +1,20 @@
+#!/bin/sh
+# Wi-Fi (Marvell 8787) + Bluetooth (btmrvl -> hci0). Firmware via mdev helper (kernel 3.4).
+KR=$(uname -r)
+MODS=/lib/modules/$KR
+case "$1" in
+  start)
+    # registra mdev como helper de hotplug/firmware (3.4 usa user-helper p/ request_firmware)
+    [ -w /proc/sys/kernel/hotplug ] && echo /sbin/mdev > /proc/sys/kernel/hotplug
+    /sbin/mdev -s 2>/dev/null
+    # Wi-Fi: mlan + cola SDIO sd8xxx (firmware mrvl/sd8787_uapsta.bin carregado via mdev)
+    insmod $MODS/mlan.ko 2>/dev/null
+    insmod $MODS/sd8xxx.ko 2>/dev/null
+    # libera energia de radio (wifi/bt)
+    for r in /sys/class/rfkill/rfkill*; do [ -e "$r/state" ] && echo 1 > "$r/state" 2>/dev/null; done
+    # Bluetooth: core + cola SDIO -> cria hci0
+    insmod $MODS/btmrvl.ko 2>/dev/null
+    insmod $MODS/btmrvl_sdio.ko 2>/dev/null
+    ;;
+  stop) ;;
+esac
