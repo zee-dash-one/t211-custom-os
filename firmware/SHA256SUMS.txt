@@ -1,0 +1,11 @@
+# Firmware Marvell 8787 extraído do próprio aparelho (/system/etc/firmware/mrvl/)
+# em 16/12/2026, conferido por sha256 na extração. Dados de calibração são
+# ESPECÍFICOS DESTE APARELHO (não baixar de outra fonte).
+3f4629124952a8ad1fd5ef35e7d9db617cb227a4a50cdbd02485df49bb160772  mrvl/WlanCalData_ext.conf
+445aef3e83493fb6184f4dba3ca4d257148309f2fbfe14cdc250f7f3689662eb  mrvl/WlanCalData_ext.conf_0
+10cef00be5e70af410213ff801db65e657e7a75e3bcfa57566eb9cf964df4eac  mrvl/bt_cal_data.conf
+2057603895d4bff68d16f6220e95fd33c576f04834cb9d083a56d5a45410b497  mrvl/bt_init_cfg.conf
+69a74b31b318171b60048fba265995b7b7a53c8247ead7ec33ff1775b719fa8f  mrvl/cal_data.conf
+4378e1a2f8358c2479f3a41d58cc8d69dde17fd5db40c03603034c2fa374e66c  mrvl/reg_alpha2
+dea8e8607b6a064f322fca48fae359394e61850793912da857cb516c93c6a7f1  mrvl/sd8787_uapsta.bin
+55768d757538beaa4234f9560466805e70687568e45a0bd8da51313b2fbb46b3  mrvl/w8787_wlan_SDIO_bt_SDIO.bin
