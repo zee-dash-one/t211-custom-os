@@ -1,0 +1,8 @@
+# Artefatos binários grandes ficam fora do git (ver data/checksums.txt p/ localização):
+*.img
+*.ext2
+*.ext4
+*.tar
+*.ko
+zImage
+output/
