@@ -1,0 +1,57 @@
+#!/bin/sh
+# ===== STAGE-3: pivota do initramfs para o rootfs completo (loop no /data) =====
+BB=/bin/busybox
+$BB mount -t proc     proc     /proc 2>/dev/null
+$BB mount -t sysfs    sysfs    /sys  2>/dev/null
+$BB mount -t devtmpfs devtmpfs /dev  2>/dev/null
+
+log() { echo "STAGE3: $*" > /dev/kmsg 2>/dev/null; }
+fail() {
+  log "FAIL: $*"
+  $BB mkdir -p /cache 2>/dev/null
+  if $BB mount -t ext4 /dev/mmcblk0p15 /cache 2>/dev/null; then
+    echo "STAGE3_FAIL: $* @ $($BB date)" > /cache/STAGE3_FAIL.txt 2>/dev/null
+    $BB sync; $BB umount /cache 2>/dev/null
+  fi
+  $BB sync; $BB sleep 20; $BB reboot -f; while :; do $BB sleep 5; done
+}
+
+log "init start kernel=$($BB uname -r)"
+# liga a tela
+echo 0 > /sys/class/graphics/fb0/blank 2>/dev/null
+for b in /sys/class/backlight/*/brightness; do [ -e "$b" ] && echo 150 > "$b" 2>/dev/null; done
+
+# espera a particao USER/data aparecer (race do eMMC)
+n=0; while [ ! -b /dev/mmcblk0p17 ] && [ $n -lt 20 ]; do $BB sleep 1; n=$((n+1)); done
+[ -b /dev/mmcblk0p17 ] || fail "sem mmcblk0p17 apos ${n}s"
+
+# monta o /data do Android (so p/ pegar o arquivo-rootfs)
+$BB mkdir -p /ad
+$BB mount -t ext4 /dev/mmcblk0p17 /ad 2>/dev/null || fail "mount /data(mmcblk0p17)"
+ROOTF=/ad/t211/rootfs.ext4
+[ -f "$ROOTF" ] || fail "arquivo $ROOTF nao existe"
+
+# garante o no do loop e associa
+[ -b /dev/loop0 ] || $BB mknod /dev/loop0 b 7 0 2>/dev/null
+$BB losetup /dev/loop0 "$ROOTF" 2>/dev/null || fail "losetup /dev/loop0"
+
+# monta o rootfs completo
+$BB mkdir -p /newroot
+$BB mount -t ext4 /dev/loop0 /newroot 2>/dev/null || fail "mount rootfs (loop0)"
+[ -e /newroot/sbin/init ] || fail "rootfs sem /sbin/init"
+
+log "rootfs montado; movendo mounts e pivotando"
+# move o /data do Android p/ dentro do novo root (o loop depende dele!)
+$BB mkdir -p /newroot/mnt/android-data
+$BB mount --move /ad /newroot/mnt/android-data 2>/dev/null || log "aviso: mount --move /ad falhou"
+# switch_root do busybox NAO move dev/proc/sys -> mover a mao
+for m in dev proc sys; do $BB mount --move /$m /newroot/$m 2>/dev/null; done
+
+# marcador pre-pivo (na android-data ja movida)
+echo "STAGE3_PREPIVOT_OK @ $($BB date)" > /newroot/mnt/android-data/T211_STAGE3_prepivot.txt 2>/dev/null
+$BB sync
+
+# precisa ser PID 1; exec garante isso
+exec $BB switch_root /newroot /sbin/init
+# so chega aqui se switch_root falhar
+fail "switch_root retornou (nao pivotou)"

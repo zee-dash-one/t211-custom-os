@@ -1,0 +1,12 @@
+#!/bin/sh
+case "$1" in start)
+  M=/mnt/android-data/T211_STAGE3; mkdir -p $M
+  { echo STAGE3_ROOTFS_ALIVE; date; uname -a; echo "pid1_comm=$(cat /proc/1/comm 2>/dev/null)"; } > $M/boot.txt
+  sync
+  # dead-man: sem IP em wlan0 apos ~200s -> volta pro Android (evita Power-hold que corrompe)
+  ( sleep 200
+    if ! ip addr show wlan0 2>/dev/null | grep -q "inet "; then
+      echo "deadman_sem_ip $(date)" >> $M/boot.txt; sync; reboot
+    fi ) &
+  ;;
+esac

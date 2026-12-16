@@ -1,0 +1,10 @@
+#!/bin/sh
+case "$1" in start)
+  M=/mnt/android-data/T211_STAGE3; mkdir -p $M
+  dmesg > $M/dmesg.txt 2>/dev/null
+  ip addr > $M/ipaddr.txt 2>/dev/null
+  lsmod > $M/lsmod.txt 2>/dev/null
+  ps -ef > $M/ps.txt 2>/dev/null || ps > $M/ps.txt 2>/dev/null
+  sync
+  ;;
+esac

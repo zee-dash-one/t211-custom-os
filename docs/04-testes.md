@@ -22,9 +22,14 @@ Flash por `dd` na RECOVERY (pré-verificação da região do stage-1 `5d2b2b3f�
 - **Resultado: tela branca + reboot automático ao Android em ~45s.** O init rodou como **PID 1** (confirmado em `marker.txt`: `init=/init pid=1`). Prova que **o NOSSO userspace sobe no nosso kernel** (stage-1 provou "um" userspace/TWRP; este prova **o nosso**).
 - Debug coletado em `/cache/STAGE2/` (cópia durável em `/data/t211-build/stage2/debug/`): kernel `3.4.113-Entangled-V1.1 #2 SMP`; filesystems incl. **ext4/vfat/exfat**; backlight=`panel`, graphics=`fb0`+`fb1`; **cartão SD presente** (`mmcblk1`+`mmcblk1p1`, ~1,84 GB **vfat com 1,1 GB usados**); `/dev/block/loop0` existe; `/proc/last_kmsg` capturou nosso boot (cita 3.4.113).
 
-## Stage-3 — rootfs completo (A FAZER)
-O `rootfs.ext2` (200MB) não cabe na RECOVERY. Desenho: RECOVERY leva `zImage` + initramfs que **monta o rootfs grande guardado em outro lugar** e faz `switch_root`.
-Decisão em aberto (envolve dados do Hil) — onde hospedar os 200MB (stage-2 confirmou os dois viáveis):
-- **(A) Cartão microSD** (mmcblk1p1, ~1,84 GB): isola 100% a memória interna, mas hoje é **vfat com 1,1 GB de dados do Hil** → formatar apaga.
-- **(B) Arquivo loop-mount no /data** (USER/mmcblk0p17): não formata nada, só um arquivo `rootfs.ext4` de ~200 MB, reversível. `/dev/block/loop0` existe; `CONFIG_BLK_DEV_LOOP=y` e `EXT4_FS=y` no kernel → viável.
-Tailscale deve rodar com `--tun=userspace-networking` (3.4 não tem nf_tables).
+## Stage-3 — rootfs completo (🟡 construído e gravado, teste de boot pendente, 16/12)
+Decisão do Hil: **(B) arquivo loop no /data** (não formata nada; o cartão SD tem 1,1 GB de dados dele).
+
+Desenho: RECOVERY leva `zImage` + um initramfs que monta o `/data` do Android, faz `losetup` do `rootfs.ext4` e `switch_root` pra ele.
+- **rootfs regerado 3.4-compatível**: item bloqueante era `metadata_csum`+`orphan_file` (3.4 recusa) → `BR2_TARGET_ROOTFS_EXT2_MKFS_OPTIONS="-O ^64bit,^metadata_csum,^orphan_file"`, tamanho 512 MB. **Features finais sem csum/orphan/64bit.** Imagem `rootfs.ext4` (512 MB, sha `cb01a6fe…`).
+- **Teste decisivo PASSOU**: a imagem **montou read-only no próprio Android (kernel 3.4)** via `mount -o loop,ro` — prova de compatibilidade antes de qualquer flash.
+- **`/init` do stage-3** (ver `../overlay/init-stage3`): monta proc/sys/devtmpfs, liga backlight, espera `mmcblk0p17`, monta `/data`, `losetup /dev/loop0 /ad/t211/rootfs.ext4`, monta o loop em `/newroot`, **`mount --move`** de `/data`→`/newroot/mnt/android-data` e de dev/proc/sys (busybox switch_root não move), grava marcador pré-pivô e `exec switch_root /newroot /sbin/init`. Em qualquer falha: grava motivo na CACHE+kmsg e reinicia (nunca deixa PID 1 morrer).
+- **rootfs instrumentado**: `S00stage3` (marcador de vida + dead-man: sem IP em wlan0 em ~200s → reboot pro Android), `S45wifi` (sobe wlan0/wpa_supplicant/udhcpc), `S99stage3` (dump dmesg/ip/lsmod). Markers vão em `/mnt/android-data/T211_STAGE3/`.
+- **Escape da senha de uso único**: `/root/.ssh/authorized_keys` (nossa chave) + `S50dropbear` → se o wifi subir, SSH por chave no NOSSO OS. wifi: Android carrega `mlan`+`sd8xxx` sem params → `S30hw` faz igual; wpa de `/etc/wpa_supplicant.conf` (rede do Hil, PSK só na imagem, fora do repo).
+- Imagem `stage3.img` (5,1 MB, sha `1d276b53…`) **gravada na RECOVERY** (pré-check stage-2 `b99b4eba`, releitura `1d276b53`). **Falta o teste físico de boot.**
+- Pendente p/ frente: Tailscale com `--tun=userspace-networking` (3.4 não tem nf_tables).

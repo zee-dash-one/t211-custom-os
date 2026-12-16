@@ -19,3 +19,7 @@ ccde2be5a36bce4d85f9b4d701c39f4fb9d0919beeccfd1fdd504a19aebcade8  EFS.img (12 MB
 b99b4eba165f750c9ae3e83d89eab189af556531951c7ffd0b4646664355a0e2  stage2.img (5.148.672 B = nosso zImage + initramfs busybox estatico)
 554815c9285163952c5899bee18fb2d9689f2f4a8fbadffb7f2824bc70123327  initramfs.cpio.gz
 44220a6a325c40c03b335bf4814e2b5a0f27889f994d84f5796f4d53146f4f3c  busybox (1.37.0 estatico, armv7, musl)
+
+## Stage-3 (16/12) — em ~/t211-backup/ e /data/t211-build/stage3/
+1d276b53a26054f1c183f752a87659d439d2677bfdc7f6eea4d5ce613176d435  stage3.img (5.148.672 B = zImage + initramfs de pivo)
+cb01a6fef4d6abca4086bf77c02520e3d623057333b267d04b0e5d0fa52be793  rootfs.ext4 (512 MiB, 3.4-compat: sem metadata_csum/orphan_file/64bit)

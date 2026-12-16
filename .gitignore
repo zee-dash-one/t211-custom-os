@@ -6,3 +6,7 @@
 *.ko
 zImage
 output/
+# nunca versionar segredos/artefatos de deploy
+wpa_supplicant.conf
+**/.ssh/authorized_keys
+secrets/

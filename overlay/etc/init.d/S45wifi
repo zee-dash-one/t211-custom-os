@@ -1,0 +1,11 @@
+#!/bin/sh
+case "$1" in start)
+  M=/mnt/android-data/T211_STAGE3; mkdir -p $M
+  ifconfig wlan0 up 2>/dev/null || ip link set wlan0 up 2>/dev/null
+  wpa_supplicant -B -Dnl80211 -iwlan0 -c /etc/wpa_supplicant.conf > $M/wpa.log 2>&1
+  sleep 8
+  udhcpc -i wlan0 -n -q > $M/udhcp.log 2>&1
+  ip addr show wlan0 > $M/wlan0.txt 2>&1
+  sync
+  ;;
+esac
