@@ -90,7 +90,7 @@ int main(int argc, char **argv) {
             if (!e) break;
             *e = 0;
             char *tok = p + 1;
-            if      (!strcmp(tok, "big"))   s = base + base / 2 + 1;
+            if      (!strcmp(tok, "big"))   s = base + base / 2;
             else if (!strcmp(tok, "white")) c = fg;
             else if (!strcmp(tok, "gray"))  c = pack(150, 155, 165);
             else if (!strcmp(tok, "green")) c = pack(70, 200, 120);

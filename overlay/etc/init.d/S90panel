@@ -1,13 +1,13 @@
 #!/bin/sh
 # S90panel - painel de status no framebuffer (via /usr/bin/fbtext).
-# Coleta bateria/wifi/tailnet/uptime e redesenha a cada INTERVAL s.
-# Config do usuario em /etc/panel.conf.
+# Coleta bateria/wifi/sinal/bluetooth/tailnet/memoria/disco e redesenha
+# quando muda. Config do usuario em /etc/panel.conf.
 PANEL=/usr/bin/fbtext
 TXT=/run/panel.txt
 LOG=/var/log/panel.log
 PIDF=/var/run/panel.pid
 INTERVAL=5
-SCALE=3
+SCALE=2
 BRIGHT=
 TS="tailscale --socket=/var/run/tailscale/tailscaled.sock"
 BL=/sys/class/backlight/panel/brightness
@@ -18,25 +18,65 @@ collect() {
   cap=$(cat $B/capacity 2>/dev/null)
   cur=$(cat $B/current_now 2>/dev/null)
   slate=$(cat $B/batt_slate_mode 2>/dev/null)
+  temp=$(awk '{printf "%d", $1/10}' $B/temp 2>/dev/null)
   if [ "$slate" = 1 ]; then bst="segurando 80/60"; bc=amber
   elif [ "${cur:-0}" -gt 0 ] 2>/dev/null; then bst="carregando"; bc=green
   else bst="na bateria"; bc=gray; fi
-  ip=$(ip -4 addr show wlan0 2>/dev/null | sed -n 's/.*inet \([0-9.]*\).*/\1/p')
-  [ -z "$ip" ] && ip="(sem rede)"
+  [ "${cap:-100}" -le 20 ] 2>/dev/null && bc=red
+
+  # wi-fi (estado + SSID + sinal)
+  wst=$(wpa_cli -i wlan0 status 2>/dev/null)
+  wstate=$(echo "$wst" | sed -n 's/^wpa_state=//p')
+  ssid=$(echo "$wst" | sed -n 's/^ssid=//p')
+  if [ "$wstate" = COMPLETED ]; then wifi="conectado  $ssid"; wc=green
+  else wifi="desconectado"; wc=red; fi
+  rssi=$(wpa_cli -i wlan0 signal_poll 2>/dev/null | sed -n 's/^RSSI=//p')
+  if [ -n "$rssi" ]; then
+    if   [ "$rssi" -ge -55 ]; then q="otimo"; sc=green
+    elif [ "$rssi" -ge -67 ]; then q="bom";   sc=green
+    elif [ "$rssi" -ge -75 ]; then q="ok";    sc=amber
+    else q="fraco"; sc=amber; fi
+    sig="$rssi dBm  ($q)"
+  else sig="--"; sc=gray; fi
+
+  # bluetooth
+  if [ -e /sys/class/bluetooth/hci0 ]; then
+    if hciconfig hci0 2>/dev/null | grep -q "UP RUNNING"; then
+      nc=$(hcitool con 2>/dev/null | grep -c ":")
+      if [ "${nc:-0}" -gt 0 ]; then bt="conectado ($nc)"; btc=green
+      else bt="ligado (sem par)"; btc=cyan; fi
+    else bt="desligado"; btc=gray; fi
+  else bt="ausente"; btc=gray; fi
+
+  # tailnet
   ts=$($TS ip -4 2>/dev/null | head -1)
-  [ -z "$ts" ] && ts="(off)"
+  if [ -n "$ts" ]; then tc=green; else ts="(off)"; tc=red; fi
+
+  # memoria (3.4 sem MemAvailable): usada = total - livre - buffers - cached
+  mem=$(awk '/^MemTotal/{t=$2}/^MemFree/{f=$2}/^Buffers/{b=$2}/^Cached:/{c=$2}END{printf "%d %d",(t-f-b-c)/1024,t/1024}' /proc/meminfo 2>/dev/null)
+  mu=${mem% *}; mt=${mem#* }
+
+  # disco (sistema / e armazenamento de dados)
+  droot=$(df -h / 2>/dev/null | awk 'NR==2{print $3" / "$2}')
+  ddata=$(df -h /mnt/android-data 2>/dev/null | awk 'NR==2{print $3" / "$2}')
+
   up=$(cat /proc/uptime | awk '{h=int($1/3600);m=int(($1%3600)/60);printf "%dh%02dm",h,m}')
   now=$(date '+%d/%m  %H:%M')
   {
     echo "[big][cyan]T211  -  z-one"
     echo "[rule]"
-    echo "[gray]$now     ligado $up"
-    echo ""
+    echo "[gray]$now      ligado $up"
     echo "[big][$bc]bateria $cap%"
-    echo "[$bc]$bst"
-    echo ""
-    echo "[white]wi-fi    $ip"
-    echo "[white]tailnet  $ts"
+    echo "[$bc]$bst   ${temp}C"
+    echo "[rule]"
+    echo "[$wc]wi-fi      $wifi"
+    echo "[$sc]sinal      $sig"
+    echo "[$btc]bluetooth  $bt"
+    echo "[$tc]tailnet    $ts"
+    echo "[rule]"
+    echo "[white]memoria    $mu / $mt MB"
+    echo "[white]disco /    $droot"
+    echo "[white]dados      $ddata"
   } > $TXT
 }
 
