@@ -81,3 +81,17 @@ ate LOW, recarrega ate HIGH). Isso e o efeito de longevidade desejado (nunca fic
 Daemon `overlay/etc/init.d/S70chargectl`: idempotente, com histerese e auto-correcao
 (a cada ciclo calcula o estado desejado e so escreve se `batt_slate_mode` divergir).
 Limiares em `/etc/chargectl.conf` (do usuario; padrao HIGH=80 LOW=60).
+
+## Boot limpo validado — tudo sobe sozinho (16/12/2026)
+
+Apos reflash do kernel #3 (patch bateria) e boot pelo combo:
+- Botao Power (1 clique) -> `poweroff` limpo (watcher S80powerkey). Plugado, o
+  bootloader religa em carga stock; desplugado fica off (limite do bootloader).
+- Boot pelo combo: os 4 servicos sobem sozinhos (uptime ~59s):
+  `S60tailscaled` (reconecta 100.64.0.12 pelo estado salvo), `S70chargectl`,
+  `S80powerkey`, `S90panel` (painel aparece na tela). Wi-Fi .46 e tailnet ok.
+- Bateria 80/60 em acao: ao bater 80% o painel mostra "segurando 80/60" (amarelo)
+  e descarrega devagar ate 60%; depois recarrega. Ciclo ~3h (~8 rasos/dia).
+
+Limite conhecido: o nosso OS so entra pelo combo (boot normal = Android). Fix
+definitivo (boot 24/7 sem combo) = flashar KERNEL, passo grande ainda adiado.
