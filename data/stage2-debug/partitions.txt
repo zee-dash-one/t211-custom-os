@@ -1,0 +1,24 @@
+major minor  #blocks  name
+
+ 179        0    7634944 mmcblk0
+ 179        1       1024 mmcblk0p1
+ 179        2       1024 mmcblk0p2
+ 179        3       4096 mmcblk0p3
+ 179        4       4096 mmcblk0p4
+ 179        5       4096 mmcblk0p5
+ 179        6      12288 mmcblk0p6
+ 179        7       8192 mmcblk0p7
+ 179        8      12288 mmcblk0p8
+ 179        9      12288 mmcblk0p9
+ 179       10      12288 mmcblk0p10
+ 179       11      10240 mmcblk0p11
+ 179       12      16384 mmcblk0p12
+ 179       13       4096 mmcblk0p13
+ 179       14    1472512 mmcblk0p14
+ 179       15     204800 mmcblk0p15
+ 179       16     204800 mmcblk0p16
+ 179       17    5640192 mmcblk0p17
+ 179       48       4096 mmcblk0boot1
+ 179       24       4096 mmcblk0boot0
+ 179       72    1931264 mmcblk1
+ 179       73    1929244 mmcblk1p1

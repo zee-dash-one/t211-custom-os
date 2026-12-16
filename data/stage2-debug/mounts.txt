@@ -1,0 +1,5 @@
+rootfs / rootfs rw 0 0
+proc /proc proc rw,relatime 0 0
+sysfs /sys sysfs rw,relatime 0 0
+devtmpfs /dev devtmpfs rw,relatime,size=416588k,nr_inodes=104147,mode=755 0 0
+/dev/mmcblk0p15 /mnt ext4 rw,relatime,data=ordered 0 0

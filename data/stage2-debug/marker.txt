@@ -1,0 +1,4 @@
+STAGE2_OK
+Wed Dec 16 14:27:41 UTC 2026
+Linux (none) 3.4.113-Entangled-V1.1 #2 SMP PREEMPT Tue Dec 15 23:41:54 -03 2026 armv7l GNU/Linux
+init=/init pid=1 mounted_by=stage2

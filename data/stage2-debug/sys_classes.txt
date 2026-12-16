@@ -1,0 +1,8 @@
+/sys/class/backlight:
+panel
+
+/sys/class/graphics:
+fb0
+fb1
+
+/sys/class/leds:

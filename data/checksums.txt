@@ -14,3 +14,8 @@ ccde2be5a36bce4d85f9b4d701c39f4fb9d0919beeccfd1fdd504a19aebcade8  EFS.img (12 MB
 42832bfa9e6000337b5ae20cd7155d37a1c9a463143e7be84e5e04fe7a86e7c8  KERNEL.img (12 MB, kernel stock 3.4.5)
 177fdffe3c10b39425800ebc9c8eafe0ed0ccac0f3d274dc54dcc8dcfc14203d  PARAM.img (8 MB)
 9fbade63880bcffd79c3a37e3450749a53af33225b43827d6f5a89eb3380d6bb  RECOVERY.img (12 MB, TWRP 2.7.1.0) — confirmado == partição mmcblk0p10 antes do flash
+
+## Stage-2 (16/12) — em ~/t211-backup/ e /data/t211-build/stage2/
+b99b4eba165f750c9ae3e83d89eab189af556531951c7ffd0b4646664355a0e2  stage2.img (5.148.672 B = nosso zImage + initramfs busybox estatico)
+554815c9285163952c5899bee18fb2d9689f2f4a8fbadffb7f2824bc70123327  initramfs.cpio.gz
+44220a6a325c40c03b335bf4814e2b5a0f27889f994d84f5796f4d53146f4f3c  busybox (1.37.0 estatico, armv7, musl)

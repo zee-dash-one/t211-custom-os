@@ -1,0 +1,2 @@
+mmcblk1(SD)=PRESENTE
+mmcblk1p1=presente
