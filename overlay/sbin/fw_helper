@@ -1,0 +1,16 @@
+#!/bin/sh
+# request_firmware user-helper p/ kernel 3.4. Registrado em /proc/sys/kernel/hotplug.
+[ "$SUBSYSTEM" = firmware ] || exit 0
+[ "$ACTION" = add ] || exit 0
+SYS=/sys$DEVPATH
+FW=/lib/firmware/$FIRMWARE
+if [ -f "$FW" ]; then
+  echo 1 > "$SYS/loading" 2>/dev/null
+  cat "$FW" > "$SYS/data"  2>/dev/null
+  echo 0 > "$SYS/loading" 2>/dev/null
+  echo "fw_helper: OK $FIRMWARE" > /dev/kmsg 2>/dev/null
+else
+  echo -1 > "$SYS/loading" 2>/dev/null
+  echo "fw_helper: MISSING $FIRMWARE" > /dev/kmsg 2>/dev/null
+fi
+exit 0

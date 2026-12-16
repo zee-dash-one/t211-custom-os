@@ -1,20 +1,37 @@
 #!/bin/sh
-# Wi-Fi (Marvell 8787) + Bluetooth (btmrvl -> hci0). Firmware via mdev helper (kernel 3.4).
-KR=$(uname -r)
-MODS=/lib/modules/$KR
-case "$1" in
-  start)
-    # registra mdev como helper de hotplug/firmware (3.4 usa user-helper p/ request_firmware)
-    [ -w /proc/sys/kernel/hotplug ] && echo /sbin/mdev > /proc/sys/kernel/hotplug
-    /sbin/mdev -s 2>/dev/null
-    # Wi-Fi: mlan + cola SDIO sd8xxx (firmware mrvl/sd8787_uapsta.bin carregado via mdev)
-    insmod $MODS/mlan.ko 2>/dev/null
-    insmod $MODS/sd8xxx.ko 2>/dev/null
-    # libera energia de radio (wifi/bt)
-    for r in /sys/class/rfkill/rfkill*; do [ -e "$r/state" ] && echo 1 > "$r/state" 2>/dev/null; done
-    # Bluetooth: core + cola SDIO -> cria hci0
-    insmod $MODS/btmrvl.ko 2>/dev/null
-    insmod $MODS/btmrvl_sdio.ko 2>/dev/null
-    ;;
-  stop) ;;
+# Wi-Fi (Marvell 8787) + BT. Firmware/cal via /sbin/fw_helper (3.4 user-helper).
+# Parametros do sd8xxx espelham o MarvellWirelessDaemon do stock (sta_name=wlan => wlan0).
+KR=$(uname -r); MODS=/lib/modules/$KR
+L=/mnt/android-data/T211_STAGE3; mkdir -p $L 2>/dev/null
+log(){ echo "S30hw: $*" >> $L/hw.log 2>/dev/null; echo "S30hw: $*" > /dev/kmsg 2>/dev/null; }
+# argumentos completos (como o boot normal do Android)
+# NOTA: no rootfs real, ${WIFI_MAC} e substituido pelo MAC do proprio aparelho,
+# lido de /efs/wifi/.mac.info (nao versionado aqui por ser identificador de hardware).
+SD8_FULL="drv_mode=5 cfg80211_wext=12 sta_name=wlan wfd_name=p2p max_vir_bss=1 p2p_enh=1 cal_data_cfg=mrvl/cal_data.conf reg_alpha2=EU mac_addr=${WIFI_MAC}"
+# fallback sem mac_addr (caso o formato do param seja recusado); mantem cal/reg p/ 5GHz
+SD8_NOMAC="drv_mode=5 cfg80211_wext=12 sta_name=wlan wfd_name=p2p max_vir_bss=1 p2p_enh=1 cal_data_cfg=mrvl/cal_data.conf reg_alpha2=EU"
+waitwlan(){ n=0; while [ ! -e /sys/class/net/wlan0 ] && [ $n -lt 20 ]; do sleep 1; n=$((n+1)); done; echo $n; }
+case "$1" in start)
+  echo /sbin/fw_helper > /proc/sys/kernel/hotplug 2>/dev/null
+  /sbin/mdev -s 2>/dev/null
+  log "fw_helper=$(cat /proc/sys/kernel/hotplug 2>/dev/null)"
+  insmod $MODS/mlan.ko 2>>$L/hw.log && log "mlan ok" || log "mlan FALHOU"
+  for r in /sys/class/rfkill/rfkill*; do [ -e "$r/state" ] && echo 1 > "$r/state" 2>/dev/null; done
+  insmod $MODS/sd8xxx.ko $SD8_FULL 2>>$L/hw.log && log "sd8xxx ok(full)" || log "sd8xxx FALHOU(full)"
+  w=$(waitwlan)
+  if [ ! -e /sys/class/net/wlan0 ]; then
+    log "sem wlan0 em ${w}s (full); ifaces=$(ls /sys/class/net/ 2>/dev/null|tr '\n' ,); retry sem mac_addr"
+    rmmod sd8xxx 2>>$L/hw.log; sleep 2
+    insmod $MODS/sd8xxx.ko $SD8_NOMAC 2>>$L/hw.log && log "sd8xxx ok(nomac)" || log "sd8xxx FALHOU(nomac)"
+    w=$(waitwlan)
+  fi
+  if [ -e /sys/class/net/wlan0 ]; then
+    log "WLAN0 OK apos ${w}s mac=$(cat /sys/class/net/wlan0/address 2>/dev/null) ifaces=$(ls /sys/class/net/ 2>/dev/null|tr '\n' ,)"
+  else
+    log "WLAN0 AUSENTE apos ${w}s ifaces=$(ls /sys/class/net/ 2>/dev/null|tr '\n' ,) sdio=$(ls /sys/bus/sdio/devices/ 2>/dev/null|tr '\n' ,)"
+  fi
+  insmod $MODS/btmrvl.ko 2>>$L/hw.log
+  insmod $MODS/btmrvl_sdio.ko 2>>$L/hw.log
+  log "hci=$(ls /sys/class/bluetooth/ 2>/dev/null|tr '\n' ,)"
+  ;;
 esac

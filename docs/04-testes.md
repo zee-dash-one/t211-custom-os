@@ -22,7 +22,7 @@ Flash por `dd` na RECOVERY (pré-verificação da região do stage-1 `5d2b2b3f�
 - **Resultado: tela branca + reboot automático ao Android em ~45s.** O init rodou como **PID 1** (confirmado em `marker.txt`: `init=/init pid=1`). Prova que **o NOSSO userspace sobe no nosso kernel** (stage-1 provou "um" userspace/TWRP; este prova **o nosso**).
 - Debug coletado em `/cache/STAGE2/` (cópia durável em `/data/t211-build/stage2/debug/`): kernel `3.4.113-Entangled-V1.1 #2 SMP`; filesystems incl. **ext4/vfat/exfat**; backlight=`panel`, graphics=`fb0`+`fb1`; **cartão SD presente** (`mmcblk1`+`mmcblk1p1`, ~1,84 GB **vfat com 1,1 GB usados**); `/dev/block/loop0` existe; `/proc/last_kmsg` capturou nosso boot (cita 3.4.113).
 
-## Stage-3 — rootfs completo (🟡 construído e gravado, teste de boot pendente, 16/12)
+## Stage-3 — rootfs completo (🟢 SO sobe como PID 1 + BT; 🟡 Wi-Fi em acerto, 16/12)
 Decisão do Hil: **(B) arquivo loop no /data** (não formata nada; o cartão SD tem 1,1 GB de dados dele).
 
 Desenho: RECOVERY leva `zImage` + um initramfs que monta o `/data` do Android, faz `losetup` do `rootfs.ext4` e `switch_root` pra ele.
@@ -31,5 +31,19 @@ Desenho: RECOVERY leva `zImage` + um initramfs que monta o `/data` do Android, f
 - **`/init` do stage-3** (ver `../overlay/init-stage3`): monta proc/sys/devtmpfs, liga backlight, espera `mmcblk0p17`, monta `/data`, `losetup /dev/loop0 /ad/t211/rootfs.ext4`, monta o loop em `/newroot`, **`mount --move`** de `/data`→`/newroot/mnt/android-data` e de dev/proc/sys (busybox switch_root não move), grava marcador pré-pivô e `exec switch_root /newroot /sbin/init`. Em qualquer falha: grava motivo na CACHE+kmsg e reinicia (nunca deixa PID 1 morrer).
 - **rootfs instrumentado**: `S00stage3` (marcador de vida + dead-man: sem IP em wlan0 em ~200s → reboot pro Android), `S45wifi` (sobe wlan0/wpa_supplicant/udhcpc), `S99stage3` (dump dmesg/ip/lsmod). Markers vão em `/mnt/android-data/T211_STAGE3/`.
 - **Escape da senha de uso único**: `/root/.ssh/authorized_keys` (nossa chave) + `S50dropbear` → se o wifi subir, SSH por chave no NOSSO OS. wifi: Android carrega `mlan`+`sd8xxx` sem params → `S30hw` faz igual; wpa de `/etc/wpa_supplicant.conf` (rede do Hil, PSK só na imagem, fora do repo).
-- Imagem `stage3.img` (5,1 MB, sha `1d276b53…`) **gravada na RECOVERY** (pré-check stage-2 `b99b4eba`, releitura `1d276b53`). **Falta o teste físico de boot.**
+- Imagem `stage3.img` (5,1 MB, sha `1d276b53…`) **gravada na RECOVERY** (pré-check stage-2 `b99b4eba`, releitura `1d276b53`).
+
+### Boot test #1 (✅ pivô PASSOU, 16/12)
+Boot pelo combo → logo Samsung (sem tela branca, esperado) → ~4 min → reboot ao Android.
+- **Markers provam SUCESSO do pivô**: sem `/cache/STAGE3_FAIL.txt`; `T211_STAGE3_prepivot.txt = STAGE3_PREPIVOT_OK`; `boot.txt = STAGE3_ROOTFS_ALIVE`, hostname `buildroot`, kernel `3.4.113`, **`pid1_comm=init`** → **o NOSSO SO completo bootou como PID 1**. O reboot foi o dead-man (sem IP).
+- **Firmware OK** (meu `fw_helper` 3.4 funcionou): `fw_helper: OK mrvl/sd8787_uapsta.bin` → `FW download over 461524/461524` → `WLAN FW is active` → `Driver loaded successfully`.
+- **Bluetooth OK**: `hci=hci0` criado. 🎉
+- **Única falha: `wlan0` nunca apareceu.** Causa: o driver criava `mlan0`/`uap0`/`wfd0` (nomes crus do Marvell), e `S30hw`/`S45wifi` procuravam `wlan0`.
+
+### Root-cause do Wi-Fi (resolvido, 16/12)
+Investigação na sessão viva do Android stock:
+- Boot normal usa `-iwlan0 -Dnl80211`. O `wlan0` vem de **`/system/bin/MarvellWirelessDaemon`**, que carrega `sd8xxx` com params. String extraída (linha 395) + apêndices:
+  `drv_mode=5 cfg80211_wext=12 sta_name=wlan wfd_name=p2p max_vir_bss=1 p2p_enh=1 cal_data_cfg=mrvl/cal_data.conf reg_alpha2=EU mac_addr=<MAC do /efs>`
+- **`sta_name=wlan` → é o que renomeia a STA para `wlan0`**; `cfg80211_wext=12` habilita nl80211; `cal_data_cfg`+`reg_alpha2=EU` dão calibração/regulatório p/ 5GHz (a rede-alvo é 5 GHz). MAC real vem de `/efs/wifi/.mac.info`.
+- **Acerto aplicado** no `S30hw` (carrega `sd8xxx` com esses params, com fallback sem `mac_addr`) e no `S45wifi` (`-Dnl80211,wext`, + dump de `scan_results`/`status`). Verificado dentro do `rootfs.ext4` gravado (shas S30hw `b69bf5ce`, S45wifi `70db2e21`; `cal_data.conf`/`reg_alpha2`/`S50dropbear`/`authorized_keys` presentes). **Teste de boot #2 pendente.**
 - Pendente p/ frente: Tailscale com `--tun=userspace-networking` (3.4 não tem nf_tables).
