@@ -1,0 +1,16 @@
+# SHA256 de todos os artefatos (16/12/2026). Binários grandes ficam fora do git:
+#   ~/t211-backup/ (kernel, módulos, stage1, backups de partição, firmware)
+#   /data/t211-build/ (fonte, toolchain, buildroot)
+
+## Kernel e imagem de teste (em ~/t211-backup/)
+edfa411af30bb7e2984dd69e573485676aee78866a40ac46bdf520059ba8072f  zImage (4.332.624 B, 3.4.113-Entangled-V1.1, DEVTMPFS+btmrvl)
+5d2b2b3f0b29044d1bcd0c212f9a3b677f893ffc8d5da5224f2ef6a365928959  stage1_recovery.img (7.507.968 B = zImage + ramdisk TWRP)
+
+## Rootfs (em /data/t211-build/buildroot/output/images/)
+afef62a593b897ae1dd2b944bbabe4ca685db7cd7bf1b23402cb37f56d94fbc9  rootfs.tar (~57 MB)
+
+## Backups das partições do aparelho (em ~/t211-backup/backup-t211/) — IRREPLACEABLE
+ccde2be5a36bce4d85f9b4d701c39f4fb9d0919beeccfd1fdd504a19aebcade8  EFS.img (12 MB)
+42832bfa9e6000337b5ae20cd7155d37a1c9a463143e7be84e5e04fe7a86e7c8  KERNEL.img (12 MB, kernel stock 3.4.5)
+177fdffe3c10b39425800ebc9c8eafe0ed0ccac0f3d274dc54dcc8dcfc14203d  PARAM.img (8 MB)
+9fbade63880bcffd79c3a37e3450749a53af33225b43827d6f5a89eb3380d6bb  RECOVERY.img (12 MB, TWRP 2.7.1.0) — confirmado == partição mmcblk0p10 antes do flash
