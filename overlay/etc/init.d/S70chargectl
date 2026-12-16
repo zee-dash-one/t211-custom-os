@@ -1,8 +1,10 @@
 #!/bin/sh
 # S70chargectl - controle de carga para longevidade (uso 24/7)
-# Para a carga ao atingir HIGH%, retoma ao cair para LOW%.
-# Depende do patch de kernel que faz batt_slate_mode parar a carga de verdade.
-# Limiares configuraveis em /etc/chargectl.conf (do usuario, nunca fixos aqui).
+# Para a carga ao atingir HIGH%, retoma ao cair para LOW% (histerese).
+# Depende do patch de kernel que faz batt_slate_mode parar a carga.
+# Idempotente e auto-corretivo: a cada ciclo calcula o estado desejado e
+# so escreve se batt_slate_mode estiver diferente.
+# Limiares em /etc/chargectl.conf (do usuario, nunca fixos aqui).
 
 HIGH=80
 LOW=60
@@ -12,19 +14,25 @@ LOG=/var/log/chargectl.log
 PIDF=/var/run/chargectl.pid
 [ -f /etc/chargectl.conf ] && . /etc/chargectl.conf
 
-slate() { echo "$1" > "$BATT/batt_slate_mode" 2>/dev/null; }  # 1=para carga, 0=permite
-
 loop() {
-  state=unknown
+  # estado inicial de histerese a partir da capacidade atual
+  cap=$(cat "$BATT/capacity" 2>/dev/null)
+  if [ -n "$cap" ] && [ "$cap" -ge "$HIGH" ]; then hold=1
+  elif [ -n "$cap" ] && [ "$cap" -le "$LOW" ]; then hold=0
+  else hold=$(cat "$BATT/batt_slate_mode" 2>/dev/null); fi
+  [ "$hold" != 1 ] && hold=0
   while true; do
     cap=$(cat "$BATT/capacity" 2>/dev/null)
     if [ -n "$cap" ]; then
-      if [ "$cap" -ge "$HIGH" ] && [ "$state" != hold ]; then
-        slate 1; state=hold
-        echo "$(date) cap=$cap >= $HIGH -> PARA carga" >> "$LOG"
-      elif [ "$cap" -le "$LOW" ] && [ "$state" != charge ]; then
-        slate 0; state=charge
-        echo "$(date) cap=$cap <= $LOW -> RETOMA carga" >> "$LOG"
+      if [ "$cap" -ge "$HIGH" ]; then hold=1
+      elif [ "$cap" -le "$LOW" ]; then hold=0
+      fi   # entre LOW e HIGH: mantem hold anterior (histerese)
+      cur=$(cat "$BATT/batt_slate_mode" 2>/dev/null)
+      [ "$cur" != 1 ] && cur=0
+      if [ "$cur" != "$hold" ]; then
+        echo "$hold" > "$BATT/batt_slate_mode" 2>/dev/null
+        if [ "$hold" = 1 ]; then acao="PARA carga"; else acao="RETOMA carga"; fi
+        echo "$(date) cap=$cap -> $acao (slate=$hold)" >> "$LOG"
       fi
     fi
     sleep "$INTERVAL"
@@ -39,7 +47,7 @@ case "$1" in
   stop)
     [ -f "$PIDF" ] && kill "$(cat "$PIDF")" 2>/dev/null
     rm -f "$PIDF"
-    slate 0   # ao parar o servico, libera a carga normal
+    echo 0 > "$BATT/batt_slate_mode" 2>/dev/null   # libera carga normal
     echo "$(date) chargectl stop -> carga liberada" >> "$LOG"
     ;;
   restart) "$0" stop; sleep 1; "$0" start ;;

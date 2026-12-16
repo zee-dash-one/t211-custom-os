@@ -59,3 +59,25 @@ Bootou e **ficou de pé** (uptime >6,5 min, sem reboot). **Entrei por SSH-chave*
 **ESTADO: o T211 roda nosso Linux próprio, com Wi-Fi/internet, BT e SSH por chave — mas só quando bootado via combo na RECOVERY (KERNEL/boot normal continua Android intacto).**
 
 - Pendente p/ frente: configurar Tailscale (`--tun=userspace-networking`, 3.4 não tem nf_tables) e entrar na tailnet; driver de carga 80/60; UI framebuffer; trigger WOL; (opcional) rebuild do kernel com os panic=0 e, mais pra frente, decidir flashar KERNEL p/ boot 24/7 sem combo.
+
+## Bateria — controle de carga 80/60 (validado 16/12/2026)
+
+Patch de kernel em `sec_battery.c` (ver `kernel/patches/0001-battery-slate-mode-80-60.patch`):
+- `sec_bat_set_charge()` passa a honrar `batt_slate_mode` (nao habilita carga com slate=1).
+- A escrita de `batt_slate_mode` aplica a decisao na hora (placa lt02 usa `CABLE_CHECK_INT`, sem POLLING, entao o caminho de recomputo de cabo nao bastava).
+
+Teste controlado (plugado, kernel build #3):
+
+| Momento | battery/current_now | sec-charger/online |
+|---|---|---|
+| baseline (slate=0) | +724 mA (Charging) | 1 |
+| slate=1 (parar) | -409 mA | 0 |
+| slate=0 (retomar, ~10s) | +740 mA | 1 |
+
+Retomada confirmada estavel por 95s. **Observacao:** com a carga desligada o sistema
+puxa da bateria (~-400 mA), nao do VBUS — logo o daemon cicla 80->60->80 (descarga lenta
+ate LOW, recarrega ate HIGH). Isso e o efeito de longevidade desejado (nunca fica em 100%).
+
+Daemon `overlay/etc/init.d/S70chargectl`: idempotente, com histerese e auto-correcao
+(a cada ciclo calcula o estado desejado e so escreve se `batt_slate_mode` divergir).
+Limiares em `/etc/chargectl.conf` (do usuario; padrao HIGH=80 LOW=60).
