@@ -1,0 +1,21 @@
+#!/bin/sh
+# S01splash - tela de abertura Z-Watcher, cedo no boot (ate o painel assumir).
+SPL=/usr/bin/splash
+RAW=/usr/share/splash/splash_base.raw
+PIDF=/var/run/splash.pid
+BL=/sys/class/backlight/panel/brightness
+case "$1" in
+  start)
+    rm -f /run/splash.stop
+    [ -w "$BL" ] && echo 150 > "$BL" 2>/dev/null   # garante a tela acesa
+    if [ -x "$SPL" ] && [ -f "$RAW" ]; then
+      "$SPL" & echo $! > "$PIDF"
+    fi
+    ;;
+  stop)
+    touch /run/splash.stop 2>/dev/null
+    [ -f "$PIDF" ] && kill "$(cat "$PIDF")" 2>/dev/null
+    rm -f "$PIDF"
+    ;;
+  *) echo "uso: $0 {start|stop}" ;;
+esac

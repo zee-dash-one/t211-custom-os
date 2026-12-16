@@ -82,6 +82,9 @@ collect() {
 
 run() {
   echo "$(date) panel start" >> $LOG
+  # encerra a tela de abertura antes do primeiro desenho do painel
+  touch /run/splash.stop 2>/dev/null
+  [ -f /var/run/splash.pid ] && kill "$(cat /var/run/splash.pid)" 2>/dev/null
   [ -n "$BRIGHT" ] && echo "$BRIGHT" > $BL 2>/dev/null
   last=""
   while true; do
