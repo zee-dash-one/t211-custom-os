@@ -92,6 +92,28 @@ body{background:radial-gradient(1200px 500px at 50% -10%,rgba(124,108,214,.10),t
 .acard .lim .k{color:var(--text3);width:30px;text-align:left}
 .acard .lim b{font-family:"Space Grotesk";color:var(--text);font-weight:600;flex:1;text-align:left}
 .acard .lim .rs{color:var(--text3);font-size:11px}
+/* overlays (config / bt / wifi) abertos pelos icones do topo */
+.chip.tap{cursor:pointer}
+.view.ov{background:var(--bg-deep);z-index:5}
+.back{margin-left:auto;cursor:pointer;color:var(--text3);font-size:12px;border:1px solid var(--border-subtle);padding:4px 11px;border-radius:7px}
+.cfgwrap{display:flex;gap:12px;flex:1;min-height:0}
+.cfgL{flex:1.3}.cfgR{flex:1}
+.cfgt{font-family:"Space Grotesk";font-weight:600;letter-spacing:.1em;font-size:12px;color:var(--text3);margin-bottom:10px}
+.tgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ttile{display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--border-subtle);padding:10px 11px;cursor:pointer}
+.ttile .tic{font-size:17px;color:var(--accent);width:20px;text-align:center}
+.ttile .tn{font-family:"Space Grotesk";font-weight:600;font-size:13px;flex:1}
+.ttile .ts{font-size:10px;padding:2px 7px;border-radius:6px;border:1px solid #75c4b755;color:var(--ok);letter-spacing:.04em}
+.ttile .ts.build{color:var(--warn);border-color:#d2af5f55}
+.crow{display:flex;align-items:center;gap:10px;padding:12px 2px;border-bottom:1px solid var(--border-subtle);font-size:13px}
+.crow:last-child{border-bottom:0}
+.crow .cn{flex:1;color:var(--text2)}
+.crow .cv{font-family:"Space Grotesk";color:var(--text);font-weight:600}
+.slider{flex:1;max-width:140px;height:7px;background:var(--border-subtle);border-radius:4px;position:relative}
+.slider i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,#8f7fe3,#bfb3f5);border-radius:4px}
+.slider b{position:absolute;top:50%;width:15px;height:15px;border-radius:50%;background:var(--accent);transform:translate(-50%,-50%);box-shadow:0 0 8px rgba(183,174,220,.6)}
+.cbtn{cursor:pointer;font-size:12px;padding:5px 12px;border-radius:7px;border:1px solid var(--border-subtle);background:var(--surface);color:var(--text2)}
+.cbtn.warn{color:var(--warn);border-color:#d2af5f55}
 
 /* terminal view */
 .term{flex:1;background:#070a08;border:1px solid var(--border-subtle);padding:12px 14px;font-family:"IBM Plex Mono",monospace;
@@ -115,9 +137,10 @@ body{background:radial-gradient(1200px 500px at 50% -10%,rgba(124,108,214,.10),t
   <div class="top">
     <div class="logo">Z</div><div class="brand">Z-WATCHER</div>
     <div class="spacer"></div>
-    <div class="chip">BT <span style="color:var(--text3)">off</span></div>
-    <div class="chip">Wi-Fi <span class="bars"><i style="height:5px"></i><i style="height:8px"></i><i style="height:11px"></i><i style="height:13px"></i></span></div>
+    <div class="chip tap" data-ov="bt">BT <span style="color:var(--text3)">off</span></div>
+    <div class="chip tap" data-ov="wifi">Wi-Fi <span class="bars"><i style="height:5px"></i><i style="height:8px"></i><i style="height:11px"></i><i style="height:13px"></i></span></div>
     <div class="chip">🔋 76%</div>
+    <div class="chip tap" data-ov="cfg" style="font-size:16px">⚙</div>
     <div style="text-align:right"><div class="clock">18:37</div><div class="date">Ter, 16 Dez</div></div>
   </div>
 
@@ -181,6 +204,46 @@ body{background:radial-gradient(1200px 500px at 50% -10%,rgba(124,108,214,.10),t
           <span class="key" style="margin-left:auto">M1 ▾</span><span class="key">M2 ▾</span><span class="key acc">⌨</span>
         </div>
       </div>
+    </div>
+    <!-- OVERLAY CONFIG -->
+    <div class="view ov" id="cfg">
+      <div class="vh"><b>⚙ CONFIGURAÇÃO</b> <span style="color:var(--text3)">diagnóstico e ajustes</span><span class="back" data-close>✕ fechar</span></div>
+      <div class="cfgwrap">
+        <div class="panel chamfer cfgL">
+          <div class="cfgt">DIAGNÓSTICO</div>
+          <div class="tgrid">
+            <div class="ttile"><span class="tic">✛</span><span class="tn">Touch</span><span class="ts">pronto</span></div>
+            <div class="ttile"><span class="tic">▦</span><span class="tn">Tela</span><span class="ts">pronto</span></div>
+            <div class="ttile"><span class="tic">⊡</span><span class="tn">Botões</span><span class="ts">pronto</span></div>
+            <div class="ttile"><span class="tic">∿</span><span class="tn">Vibração</span><span class="ts">pronto</span></div>
+            <div class="ttile"><span class="tic">◈</span><span class="tn">Sensores</span><span class="ts">pronto</span></div>
+            <div class="ttile"><span class="tic">▰</span><span class="tn">Bateria</span><span class="ts">pronto</span></div>
+            <div class="ttile"><span class="tic">▚</span><span class="tn">Wi-Fi</span><span class="ts">pronto</span></div>
+            <div class="ttile"><span class="tic">♪</span><span class="tn">Som</span><span class="ts build">requer build</span></div>
+            <div class="ttile"><span class="tic">◉</span><span class="tn">Microfone</span><span class="ts build">requer build</span></div>
+            <div class="ttile"><span class="tic">✦</span><span class="tn">Bluetooth</span><span class="ts build">requer build</span></div>
+          </div>
+        </div>
+        <div class="panel chamfer cfgR">
+          <div class="cfgt">AJUSTES</div>
+          <div class="crow"><span class="cn">Brilho</span><span class="slider"><i style="width:59%"></i><b style="left:59%"></b></span></div>
+          <div class="crow"><span class="cn">Carga (manter)</span><span class="cv">60 – 80%</span></div>
+          <div class="crow"><span class="cn">Saúde · limiares</span><span class="cv">aviso 70 · perigo 88</span></div>
+          <div class="crow"><span class="cn">PIN do terminal</span><span class="cv">•••• <span style="color:var(--ok);font-size:11px">definido</span></span></div>
+          <div class="crow"><span class="cn">Data / hora</span><span class="cv">16 Dez · 18:37</span></div>
+          <div class="crow"><span class="cn">Energia</span><span class="cbtn">Reiniciar</span><span class="cbtn warn">Desligar</span></div>
+        </div>
+      </div>
+    </div>
+    <!-- OVERLAY BLUETOOTH (stub) -->
+    <div class="view ov" id="bt">
+      <div class="vh"><b>✦ BLUETOOTH</b> <span style="color:var(--text3)">buscar e parear</span><span class="back" data-close>✕ fechar</span></div>
+      <div class="panel chamfer" style="display:flex;align-items:center;justify-content:center;color:var(--text3)">tela de busca/pareamento — próxima leva (requer bluez no rootfs)</div>
+    </div>
+    <!-- OVERLAY WIFI (stub) -->
+    <div class="view ov" id="wifi">
+      <div class="vh"><b>▚ WI-FI</b> <span style="color:var(--text3)">redes e conexão</span><span class="back" data-close>✕ fechar</span></div>
+      <div class="panel chamfer" style="display:flex;align-items:center;justify-content:center;color:var(--text3)">lista/conexão de redes — próxima leva (via wpa_cli)</div>
     </div>
   </div>
 
@@ -258,13 +321,17 @@ const sd=document.getElementById("srvdisks");
 if(sd)sd.innerHTML=DISKS.map(d=>{const col=C[health(d.pct)[0]];
   return `<div class="dtile"><div class="dh"><span class="dn">${d.n}</span><span class="du">${d.u} · ${d.pct}%</span></div><div class="db"><i style="width:${d.pct}%;background:${col}"></i></div></div>`;}).join("");
 
-const views=[...document.querySelectorAll(".view")];
+const views=[...document.querySelectorAll(".view:not(.ov)")];
 const navs=[...document.querySelectorAll("#nav .b")];
 const dotsEl=document.getElementById("dots");
 views.forEach((_,i)=>{const d=document.createElement("i");if(i===0)d.className="on";dotsEl.appendChild(d);});
 const dots=[...dotsEl.children];
 let cur=0;
-function go(i){cur=(i+views.length)%views.length;
+function closeOv(){document.querySelectorAll(".view.ov").forEach(v=>v.classList.remove("on"));}
+function openOv(id){closeOv();const el=document.getElementById(id);if(el)el.classList.add("on");}
+document.querySelectorAll("[data-ov]").forEach(b=>b.addEventListener("click",()=>openOv(b.dataset.ov)));
+document.querySelectorAll("[data-close]").forEach(b=>b.addEventListener("click",closeOv));
+function go(i){closeOv();cur=(i+views.length)%views.length;
   views.forEach((v,k)=>v.classList.toggle("on",k===cur));
   navs.forEach((v,k)=>v.classList.toggle("on",k===cur));
   dots.forEach((v,k)=>v.classList.toggle("on",k===cur));}
