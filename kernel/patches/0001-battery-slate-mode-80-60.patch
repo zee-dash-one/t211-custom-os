@@ -1,0 +1,30 @@
+# Faz batt_slate_mode parar a carga de verdade (placa lt02 usa CHECK_INT, sem POLLING).
+# Base: sec_battery.c do kernel 3.4.113-Entangled (SamsungGalaxyTab3/android_kernel_samsung_lt02).
+# Usado pelo daemon overlay/etc/init.d/S70chargectl (controle 80/60).
+diff --git a/drivers/battery/sec_battery.c b/drivers/battery/sec_battery.c
+index b4b0d1e5..dae326f3 100644
+--- a/drivers/battery/sec_battery.c
++++ b/drivers/battery/sec_battery.c
+@@ -147,6 +147,11 @@ static int sec_bat_set_charge(
+ 	struct timespec ts;
+ 	ktime_t current_time;
+ 
++	/* 80/60 charge control: slate_mode (userspace) impede habilitar carga.
++	 * Ver batt_slate_mode em sysfs; daemon de userspace alterna 60-80%. */
++	if (enable && battery->slate_mode)
++		enable = false;
++
+ 	val.intval = battery->status;
+ 	psy_do_property("sec-charger", set,
+ 		POWER_SUPPLY_PROP_STATUS, val);
+@@ -2363,6 +2368,10 @@ ssize_t sec_bat_store_attrs(
+ 						POWER_SUPPLY_PROP_POWER_NOW, value);
+ 				}
+ 
++			/* 80/60: aplica a decisao de carga imediatamente
++			 * (placa usa CHECK_INT, sem POLLING de cabo) */
++			sec_bat_set_charge(battery, !battery->slate_mode);
++
+ 			ret = count;
+ 		}
+ 		break;

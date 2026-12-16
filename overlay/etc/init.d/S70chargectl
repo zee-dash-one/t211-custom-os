@@ -1,0 +1,47 @@
+#!/bin/sh
+# S70chargectl - controle de carga para longevidade (uso 24/7)
+# Para a carga ao atingir HIGH%, retoma ao cair para LOW%.
+# Depende do patch de kernel que faz batt_slate_mode parar a carga de verdade.
+# Limiares configuraveis em /etc/chargectl.conf (do usuario, nunca fixos aqui).
+
+HIGH=80
+LOW=60
+INTERVAL=30
+BATT=/sys/class/power_supply/battery
+LOG=/var/log/chargectl.log
+PIDF=/var/run/chargectl.pid
+[ -f /etc/chargectl.conf ] && . /etc/chargectl.conf
+
+slate() { echo "$1" > "$BATT/batt_slate_mode" 2>/dev/null; }  # 1=para carga, 0=permite
+
+loop() {
+  state=unknown
+  while true; do
+    cap=$(cat "$BATT/capacity" 2>/dev/null)
+    if [ -n "$cap" ]; then
+      if [ "$cap" -ge "$HIGH" ] && [ "$state" != hold ]; then
+        slate 1; state=hold
+        echo "$(date) cap=$cap >= $HIGH -> PARA carga" >> "$LOG"
+      elif [ "$cap" -le "$LOW" ] && [ "$state" != charge ]; then
+        slate 0; state=charge
+        echo "$(date) cap=$cap <= $LOW -> RETOMA carga" >> "$LOG"
+      fi
+    fi
+    sleep "$INTERVAL"
+  done
+}
+
+case "$1" in
+  start)
+    echo "$(date) chargectl start (HIGH=$HIGH LOW=$LOW)" >> "$LOG"
+    loop & echo $! > "$PIDF"
+    ;;
+  stop)
+    [ -f "$PIDF" ] && kill "$(cat "$PIDF")" 2>/dev/null
+    rm -f "$PIDF"
+    slate 0   # ao parar o servico, libera a carga normal
+    echo "$(date) chargectl stop -> carga liberada" >> "$LOG"
+    ;;
+  restart) "$0" stop; sleep 1; "$0" start ;;
+  *) echo "uso: $0 {start|stop|restart}" ;;
+esac
