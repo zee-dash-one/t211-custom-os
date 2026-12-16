@@ -1,0 +1,25 @@
+# Mapa de partições do SM-T211 (lt023g) — eMMC mmcblk0, por by-name
+# Fonte: /dev/block/platform/*/by-name/ e /proc/partitions (16/12/2026)
+# ATENÇÃO: boot normal = KERNEL (p9). NUNCA gravar nela nem no SBL/PARAM/EFS sem necessidade.
+
+by-name           device          blocks(1K)   notas
+MRD               mmcblk0p1        1024
+MRD_BK            mmcblk0p2        1024
+BOTA0             mmcblk0p3        4096
+SBL2              mmcblk0p4        4096         bootloader (NÃO tocar)
+SBL               mmcblk0p5        4096         bootloader (NÃO tocar)
+EFS               mmcblk0p6        12288        IMEI/MAC/calibração (backup feito)
+PARAM             mmcblk0p7        8192         (backup feito)
+MODEM             mmcblk0p8        12288
+KERNEL            mmcblk0p9        12288        *** BOOT NORMAL (Android stock) — NÃO tocar ***
+RECOVERY          mmcblk0p10       12288        *** slot de teste (TWRP 2.7.1.0) — flashamos aqui ***
+MISC              mmcblk0p11       10240        BCB (boot-recovery flag) — NÃO tocar
+NVM               mmcblk0p12       16384
+MEP               mmcblk0p13       4096
+SYSTEM            mmcblk0p14       1472512
+CACHE             mmcblk0p15       204800
+HIDDEN            mmcblk0p16       204800
+USER              mmcblk0p17       5640192      /data (userdata, ~5.6G) — candidato p/ hospedar rootfs
+#
+# SD externo: mmcblk1 (~1.9G), mmcblk1p1 — candidato p/ hospedar rootfs (formatar apaga)
+# zram0: 358400 (swap comprimido do Android)
