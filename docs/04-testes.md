@@ -22,7 +22,7 @@ Flash por `dd` na RECOVERY (pré-verificação da região do stage-1 `5d2b2b3f�
 - **Resultado: tela branca + reboot automático ao Android em ~45s.** O init rodou como **PID 1** (confirmado em `marker.txt`: `init=/init pid=1`). Prova que **o NOSSO userspace sobe no nosso kernel** (stage-1 provou "um" userspace/TWRP; este prova **o nosso**).
 - Debug coletado em `/cache/STAGE2/` (cópia durável em `/data/t211-build/stage2/debug/`): kernel `3.4.113-Entangled-V1.1 #2 SMP`; filesystems incl. **ext4/vfat/exfat**; backlight=`panel`, graphics=`fb0`+`fb1`; **cartão SD presente** (`mmcblk1`+`mmcblk1p1`, ~1,84 GB **vfat com 1,1 GB usados**); `/dev/block/loop0` existe; `/proc/last_kmsg` capturou nosso boot (cita 3.4.113).
 
-## Stage-3 — rootfs completo (🟢 SO sobe como PID 1 + BT; 🟡 Wi-Fi em acerto, 16/12)
+## Stage-3 — rootfs completo (✅ SO NO AR: PID 1 + Wi-Fi + Internet + BT + SSH-chave, 16/12)
 Decisão do Hil: **(B) arquivo loop no /data** (não formata nada; o cartão SD tem 1,1 GB de dados dele).
 
 Desenho: RECOVERY leva `zImage` + um initramfs que monta o `/data` do Android, faz `losetup` do `rootfs.ext4` e `switch_root` pra ele.
@@ -46,4 +46,16 @@ Investigação na sessão viva do Android stock:
   `drv_mode=5 cfg80211_wext=12 sta_name=wlan wfd_name=p2p max_vir_bss=1 p2p_enh=1 cal_data_cfg=mrvl/cal_data.conf reg_alpha2=EU mac_addr=<MAC do /efs>`
 - **`sta_name=wlan` → é o que renomeia a STA para `wlan0`**; `cfg80211_wext=12` habilita nl80211; `cal_data_cfg`+`reg_alpha2=EU` dão calibração/regulatório p/ 5GHz (a rede-alvo é 5 GHz). MAC real vem de `/efs/wifi/.mac.info`.
 - **Acerto aplicado** no `S30hw` (carrega `sd8xxx` com esses params, com fallback sem `mac_addr`) e no `S45wifi` (`-Dnl80211,wext`, + dump de `scan_results`/`status`). Verificado dentro do `rootfs.ext4` gravado (shas S30hw `b69bf5ce`, S45wifi `70db2e21`; `cal_data.conf`/`reg_alpha2`/`S50dropbear`/`authorized_keys` presentes). **Teste de boot #2 pendente.**
-- Pendente p/ frente: Tailscale com `--tun=userspace-networking` (3.4 não tem nf_tables).
+### Boot test #3 (🟢 Wi-Fi conectou, mas reboot ~241s, 16/12)
+Com `reg_alpha2=BR` o scan passou a ver as **duas** redes (5GHz -39 e 2.4GHz -33). **wpa `COMPLETED` na 5GHz**, `udhcpc` pegou **IP 192.168.2.46**, `wlan0 UP`. **Wi-Fi 100%.** Porém reiniciou aos ~241s **com IP** (não era o dead-man). `last_kmsg`: `panic ← watchdog(timer_fn) ← kthread`.
+
+### Root-cause do reboot (resolvido, 16/12)
+Nosso kernel foi compilado com os detectores de travamento em **modo debug, panic=1**: `BOOTPARAM_SOFTLOCKUP_PANIC_VALUE=1`, `HARDLOCKUP=1`, `HUNG_TASK=1` (timeout 120s). O stock de produção tem isso off. O gatilho real: o kthread **`kadaptiveup`** (escalonamento de tensão Marvell) fica preso em D-state (espera algo do stack Android que não existe no nosso) → `hung_task` detecta em 2×120s (~241s) → panic.
+- **Fix (sem rebuild de kernel):** `S00stage3` desliga cedo via `/proc/sys/kernel/{softlockup_panic,hung_task_panic,panic_on_oops,watchdog,nmi_watchdog}`. É thread inofensivo; vira só aviso no log.
+
+### Boot test #4 (✅✅ PASSOU — SO NO AR, 16/12)
+Bootou e **ficou de pé** (uptime >6,5 min, sem reboot). **Entrei por SSH-chave** (`ssh -i ~/.ssh/id_tablet_ed25519 root@192.168.2.46`, Dropbear porta 22 — **fim das senhas de uso único**). Confirmado no aparelho: hostname `buildroot`, kernel `3.4.113-Entangled-V1.1`, PID 1 = init, **`hci0`** (BT), **ping 8.8.8.8 ~18ms** (internet), 792 MB RAM livre, rootfs loop 12%, Tailscale instalado. Único ruído: `kadaptiveup blocked >120s` a cada 120s no dmesg (benigno, não reinicia mais).
+
+**ESTADO: o T211 roda nosso Linux próprio, com Wi-Fi/internet, BT e SSH por chave — mas só quando bootado via combo na RECOVERY (KERNEL/boot normal continua Android intacto).**
+
+- Pendente p/ frente: configurar Tailscale (`--tun=userspace-networking`, 3.4 não tem nf_tables) e entrar na tailnet; driver de carga 80/60; UI framebuffer; trigger WOL; (opcional) rebuild do kernel com os panic=0 e, mais pra frente, decidir flashar KERNEL p/ boot 24/7 sem combo.
