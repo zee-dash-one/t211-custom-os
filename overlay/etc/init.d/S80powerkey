@@ -1,0 +1,38 @@
+#!/bin/sh
+# S80powerkey - botao Power (press curto) => poweroff limpo no nosso OS.
+# PMIC 88pm80x_on = /dev/input/event1, emite KEY_POWER (116).
+# input_event (ARM 32-bit, 16 bytes): tv_sec(4) tv_usec(4) type(2) code(2) value(4)
+# od -tu2 -N16 => 8 shorts: type=$5 code=$6 value(low)=$7
+DEV=/dev/input/event1
+LOG=/var/log/powerkey.log
+PIDF=/var/run/powerkey.pid
+
+watch() {
+  echo "$(date) powerkey watch em $DEV" >> "$LOG"
+  while true; do
+    set -- $(od -An -tu2 -N16 "$DEV" 2>/dev/null)
+    [ "$#" -ge 7 ] || { sleep 1; continue; }   # evita busy-loop se od falhar/EOF
+    if [ "$5" = 1 ]; then              # EV_KEY
+      echo "$(date) key code=$6 value=$7" >> "$LOG"
+      if [ "$6" = 116 ] && [ "$7" = 1 ]; then   # KEY_POWER press
+        echo "$(date) KEY_POWER -> poweroff" >> "$LOG"
+        sync
+        /sbin/poweroff
+        break
+      fi
+    fi
+  done
+}
+
+case "$1" in
+  start) watch & echo $! > "$PIDF" ;;
+  stop)
+    [ -f "$PIDF" ] && kill "$(cat "$PIDF")" 2>/dev/null
+    rm -f "$PIDF"
+    # mata od orfao preso lendo o event node (evita leitores duplicados)
+    for p in $(ps 2>/dev/null | grep "od -An" | grep "event1" | grep -v grep | awk '{print $1}'); do
+      kill "$p" 2>/dev/null
+    done
+    ;;
+  *) echo "uso: $0 {start|stop}" ;;
+esac
