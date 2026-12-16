@@ -1,0 +1,63 @@
+#!/bin/sh
+# S90panel - painel de status no framebuffer (via /usr/bin/fbtext).
+# Coleta bateria/wifi/tailnet/uptime e redesenha a cada INTERVAL s.
+# Config do usuario em /etc/panel.conf.
+PANEL=/usr/bin/fbtext
+TXT=/run/panel.txt
+LOG=/var/log/panel.log
+PIDF=/var/run/panel.pid
+INTERVAL=5
+SCALE=3
+BRIGHT=
+TS="tailscale --socket=/var/run/tailscale/tailscaled.sock"
+BL=/sys/class/backlight/panel/brightness
+[ -f /etc/panel.conf ] && . /etc/panel.conf
+
+collect() {
+  B=/sys/class/power_supply/battery
+  cap=$(cat $B/capacity 2>/dev/null)
+  cur=$(cat $B/current_now 2>/dev/null)
+  slate=$(cat $B/batt_slate_mode 2>/dev/null)
+  if [ "$slate" = 1 ]; then bst="segurando 80/60"; bc=amber
+  elif [ "${cur:-0}" -gt 0 ] 2>/dev/null; then bst="carregando"; bc=green
+  else bst="na bateria"; bc=gray; fi
+  ip=$(ip -4 addr show wlan0 2>/dev/null | sed -n 's/.*inet \([0-9.]*\).*/\1/p')
+  [ -z "$ip" ] && ip="(sem rede)"
+  ts=$($TS ip -4 2>/dev/null | head -1)
+  [ -z "$ts" ] && ts="(off)"
+  up=$(cat /proc/uptime | awk '{h=int($1/3600);m=int(($1%3600)/60);printf "%dh%02dm",h,m}')
+  now=$(date '+%d/%m  %H:%M')
+  {
+    echo "[big][cyan]T211  -  z-one"
+    echo "[rule]"
+    echo "[gray]$now     ligado $up"
+    echo ""
+    echo "[big][$bc]bateria $cap%"
+    echo "[$bc]$bst"
+    echo ""
+    echo "[white]wi-fi    $ip"
+    echo "[white]tailnet  $ts"
+  } > $TXT
+}
+
+run() {
+  echo "$(date) panel start" >> $LOG
+  [ -n "$BRIGHT" ] && echo "$BRIGHT" > $BL 2>/dev/null
+  last=""
+  while true; do
+    collect
+    new=$(cat $TXT 2>/dev/null)
+    if [ "$new" != "$last" ]; then   # so redesenha quando muda (evita flicker)
+      $PANEL $TXT $SCALE 2>>$LOG
+      last="$new"
+    fi
+    sleep $INTERVAL
+  done
+}
+
+case "$1" in
+  start) run & echo $! > $PIDF ;;
+  stop)  [ -f $PIDF ] && kill $(cat $PIDF) 2>/dev/null; rm -f $PIDF ;;
+  once)  collect; $PANEL $TXT $SCALE ;;
+  *) echo "uso: $0 {start|stop|once}" ;;
+esac

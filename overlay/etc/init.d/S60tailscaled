@@ -1,19 +1,27 @@
 #!/bin/sh
 # Tailscale: reconecta sozinho usando o estado salvo em /var/lib/tailscale
 # (persistente no rootfs). Login so precisa ser feito uma vez (tailscale up).
+# NB: casar "sbin/tailscaled" (o binario), nunca "tailscaled" solto — senao
+# o grep pega o proprio caminho deste script (/etc/init.d/S60tailscaled) e
+# o daemon nunca sobe. busybox ps simples: PID = coluna 1.
+SOCK=/var/run/tailscale/tailscaled.sock
+
+running() { ps 2>/dev/null | grep "sbin/tailscaled" | grep -v grep; }
+
 case "$1" in
   start)
     mkdir -p /var/lib/tailscale /var/run/tailscale /var/log
-    if ! ps -ef 2>/dev/null | grep -q "[t]ailscaled"; then
+    if [ -z "$(running)" ]; then
       setsid /usr/sbin/tailscaled \
         --state=/var/lib/tailscale/tailscaled.state \
-        --socket=/var/run/tailscale/tailscaled.sock \
+        --socket=$SOCK \
         --port=41641 </dev/null >/var/log/tailscaled.log 2>&1 &
     fi
     ;;
   stop)
-    /usr/bin/tailscale --socket=/var/run/tailscale/tailscaled.sock down 2>/dev/null
-    kill $(ps -ef 2>/dev/null | grep "[t]ailscaled" | awk "{print \$1}") 2>/dev/null
+    /usr/bin/tailscale --socket=$SOCK down 2>/dev/null
+    for p in $(running | awk '{print $1}'); do kill "$p" 2>/dev/null; done
     ;;
-  *) echo "uso: $0 {start|stop}";;
+  restart) "$0" stop; sleep 1; "$0" start ;;
+  *) echo "uso: $0 {start|stop|restart}" ;;
 esac
