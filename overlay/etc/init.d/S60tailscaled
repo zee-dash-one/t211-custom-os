@@ -1,0 +1,19 @@
+#!/bin/sh
+# Tailscale: reconecta sozinho usando o estado salvo em /var/lib/tailscale
+# (persistente no rootfs). Login so precisa ser feito uma vez (tailscale up).
+case "$1" in
+  start)
+    mkdir -p /var/lib/tailscale /var/run/tailscale /var/log
+    if ! ps -ef 2>/dev/null | grep -q "[t]ailscaled"; then
+      setsid /usr/sbin/tailscaled \
+        --state=/var/lib/tailscale/tailscaled.state \
+        --socket=/var/run/tailscale/tailscaled.sock \
+        --port=41641 </dev/null >/var/log/tailscaled.log 2>&1 &
+    fi
+    ;;
+  stop)
+    /usr/bin/tailscale --socket=/var/run/tailscale/tailscaled.sock down 2>/dev/null
+    kill $(ps -ef 2>/dev/null | grep "[t]ailscaled" | awk "{print \$1}") 2>/dev/null
+    ;;
+  *) echo "uso: $0 {start|stop}";;
+esac
