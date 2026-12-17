@@ -1,0 +1,37 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+@font-face{font-family:"Space Grotesk";src:url("../../docs/design/dashboard-mock/fonts/space-grotesk-wght.woff2") format("woff2");font-weight:300 700}
+@font-face{font-family:"Inter";src:url("../../docs/design/dashboard-mock/fonts/inter-wght.woff2") format("woff2");font-weight:100 900}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:1024px;height:600px;overflow:hidden;background:#0b0c12;color:#e8e6f0;font-family:Inter;-webkit-font-smoothing:antialiased}
+body{background:radial-gradient(1200px 500px at 50% -10%,rgba(124,108,214,.10),transparent 60%),#0b0c12}
+.top{height:56px;display:flex;align-items:center;gap:12px;padding:0 18px;border-bottom:1px solid #303140}
+.logo{width:32px;height:32px;border-radius:50%;border:2px solid #b6a4ec;display:flex;align-items:center;justify-content:center;font-family:"Space Grotesk";font-weight:700;color:#b6a4ec;box-shadow:0 0 12px rgba(183,174,220,.45)}
+.brand{font-family:"Space Grotesk";font-weight:600;letter-spacing:.14em;font-size:15px}
+.ctx{margin-left:auto;font-family:"Space Grotesk";font-weight:600;letter-spacing:.1em;font-size:13px;color:#b0adbf}
+.ctx b{color:#b6a4ec}
+.ch{--c:16px;clip-path:polygon(var(--c) 0,calc(100% - var(--c)) 0,100% var(--c),100% calc(100% - var(--c)),calc(100% - var(--c)) 100%,var(--c) 100%,0 calc(100% - var(--c)),0 var(--c))}
+.frame{position:absolute;background:linear-gradient(135deg,rgba(183,174,220,.55),rgba(183,174,220,.16) 50%,rgba(183,174,220,.38));padding:1px}
+.frame>div{width:100%;height:100%;background:linear-gradient(180deg,#171a27,#0e1018)}
+.msg{position:absolute;left:0;right:0;text-align:center}
+.h{font-family:"Space Grotesk";font-weight:600;font-size:30px;letter-spacing:.02em}
+.s{font-size:16px;color:#b0adbf;margin-top:10px}
+.grid{position:absolute;inset:0;background-image:linear-gradient(rgba(119,115,141,.10) 1px,transparent 1px),linear-gradient(90deg,rgba(119,115,141,.10) 1px,transparent 1px);background-size:40px 40px}
+.hint{position:absolute;left:22px;top:14px;font-size:13px;color:#858196;letter-spacing:.04em}
+.btn{position:absolute;top:524px;height:60px;width:200px;display:flex;align-items:center;justify-content:center;font-family:"Space Grotesk";font-weight:600;letter-spacing:.12em;font-size:16px}
+.btn.l{left:16px;color:#b0adbf}.btn.r{left:808px;color:#e8e6f0}
+.btn>span{position:relative;z-index:2}
+.btn .bg{position:absolute;inset:0;background:linear-gradient(135deg,rgba(183,174,220,.5),rgba(183,174,220,.18));padding:1px}
+.btn .bg>div{width:100%;height:100%;background:#181a26}
+.btn.r .bg>div{background:linear-gradient(180deg,rgba(124,108,214,.30),rgba(124,108,214,.08)),#181a26}
+</style></head><body>
+<div class="top"><div class="logo">Z</div><div class="brand">Z-WATCHER</div><div class="ctx">DIAGNÓSTICO · <b>TOUCH</b></div></div>
+<div id="calib" style="display:none">
+  <div class="msg" style="top:250px"><div class="h">Toque no centro do alvo</div><div class="s">4 alvos, um de cada vez — o próximo aparece sozinho</div></div>
+</div>
+<div id="draw" style="display:none">
+  <div class="frame ch" style="left:16px;top:68px;width:992px;height:444px"><div class="ch" style="position:relative"><div class="grid"></div><div class="hint">DESENHE COM OS DEDOS · ATÉ 5 AO MESMO TEMPO</div></div></div>
+  <div class="btn l ch"><div class="bg ch"><div class="ch"></div></div><span>LIMPAR</span></div>
+  <div class="btn r ch"><div class="bg ch"><div class="ch"></div></div><span>SAIR</span></div>
+</div>
+<script>document.getElementById(location.hash.slice(1)||"calib").style.display="block"</script>
+</body></html>

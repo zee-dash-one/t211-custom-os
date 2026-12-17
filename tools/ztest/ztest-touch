@@ -1,0 +1,10 @@
+#!/bin/sh
+# ztest-touch — abre o teste de touch: pausa o painel, roda, devolve o painel
+# uso: ztest-touch [calib|draw]
+LOG=/var/log/ztouch.log
+/etc/init.d/S90panel stop >/dev/null 2>&1
+/usr/bin/ztouch "$@" >"$LOG" 2>&1
+rc=$?
+/etc/init.d/S90panel start >/dev/null 2>&1
+echo "rc=$rc" >>"$LOG"
+exit $rc

@@ -45,6 +45,12 @@ leitura de toque por evdev, texto, troca de telas, chanfro com anti-aliasing) �
 4. **Som + Microfone** (depois de colher o mixer do Android).
 5. **Bluetooth** (depois do bluez no rootfs).
 
+## Resultado — Touch (validado 16/12/2026)
+Calibração pelos 4 alvos: `tela_x ≈ 1,007·toque_y − 6`, `tela_y ≈ 603 − 1,004·toque_x`
+(eixos trocados + Y invertido, como previsto). Erro máximo 5,2 px, gravado em
+`/etc/touch.conf`. Desenho multitoque acompanhou o dedo; chanfros com anti-aliasing
+aprovados pelo Hil na tela real. Painel pausa/volta sem resíduo. Código em `tools/ztest/`.
+
 ## Não-metas (por ora)
 Rotação automática, calibração de sensores, gravação de áudio longa. O "Reiniciar" usa
 `reboot("recovery")` (volta pro nosso SO); desligar continua `poweroff`.
