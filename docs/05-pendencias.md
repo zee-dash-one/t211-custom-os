@@ -1,22 +1,39 @@
-# 05 — Pendências e decisões
+# 05 — Pendências (em 17/12/2026)
 
-## Decisão em aberto (precisa do Hil)
-- **Onde hospedar o rootfs de 200MB** (ver `04-testes.md` stage-3): cartão SD (formata) vs arquivo loop no /data (reversível). O cartão tem algo a preservar?
+Ordem combinada com o Hil. Tudo o que já está pronto está no README, na tabela "O que já funciona".
 
-## Próximos passos técnicos (ordem)
-1. **Stage-2**: construir initramfs BusyBox mínimo + nosso init; gravar na RECOVERY; bootar pelo combo; confirmar marcador em /data (nosso userspace roda).
-2. **Stage-3**: colocar `rootfs.ext4` no destino escolhido; initramfs faz `switch_root`; subir o SO completo.
-3. **Rede**: Wi-Fi em `wlan0`/nl80211 (wpa_supplicant.conf com a rede do Hil); dropbear; **Tailscale** `--tun=userspace-networking` na tailnet existente.
-4. **Bluetooth**: carregar `btmrvl`+`btmrvl_sdio` (hci0), subir `bluetoothd`; testar HID, A2DP (bluez-alsa), BLE. Verificar se `hci0` aparece de fato ao vivo.
-5. **Carga 80/60**: lógica no driver de bateria ou daemon lendo `sec-charger` (SMB358, i2c 2-006a); parar em 80%, voltar em 60%.
-6. **UI framebuffer**: painel leve direto no `/dev/fb0` puxando dados do cockpit (sem X11).
-7. **Ponte de energia**: script no tablet que dispara **WOL** pro servidor (ligar) e `ssh … shutdown` (desligar).
-8. **Limpeza**: tirar os 14 módulos de telefonia do kernel (não vamos usar rádio celular).
+## Para o Hil (físico, sem pressa)
+1. **Testar a tela de Configurações com o dedo**: CONFIG (ou Home) → abrir um teste → responder "Funcionou?" → SAIR.
+   Com o fone ligado, usar **TOCAR BIP** na tela do Bluetooth.
+2. **Próximo boot de verdade**: conferir que `bluetoothd`, `bluealsa` e o `zgate` sobem sozinhos.
+   Até hoje eles foram religados à mão depois do boot, então isso ainda não foi provado num boot.
 
-## Riscos/incógnitas ainda não validados ao vivo
-- `btmrvl_sdio` realmente registra `hci0` neste aparelho (o device-id casa no fonte; falta ver rodando).
-- bluez5 (mgmt API) ↔ BT do kernel 3.4 — possíveis ioctls novos; validar no boot real.
-- Loop-mount do rootfs a partir do /data/SD + `switch_root` no initramfs.
+## Próximos passos técnicos (em ordem)
+1. **Som e microfone do próprio tablet.** Precisa de **uma ida ao Android** pra copiar a configuração do mixer
+   (rotas do codec 88PM805). Depois: `alsa-utils`/`tinyalsa` no rootfs e destravar os blocos Som e Microfone no `zcfg`.
+2. **Ajustes na tela de Configurações**: brilho, faixa de carga (hoje em `/etc/chargectl.conf`), PIN do terminal, data/hora.
+   Os limites são do Hil: sempre lidos de arquivo, nunca fixos no código.
+3. **Telas de Bluetooth e Wi-Fi** (abrem ao tocar nos ícones): buscar e parear aparelhos, escolher rede.
+4. **Terminal na tela** (`zterm-fb`), com barra de atalhos e PIN. Design em `docs/superpowers/specs/2026-12-16-terminal-nativo-design.md`.
+5. **Dashboard com dados reais** (as 5 telas do mockup em `docs/design/dashboard-mock/`), puxando do cockpit.
+6. **Ponte de energia**: WOL pro z-server-01 (ligar) e `ssh … shutdown` (desligar).
+7. **Reiniciar pelo menu**: só depois de testar de propósito o `reboot("recovery")`. O `reboot` comum cai no Android.
+8. **Limpeza**: tirar do kernel os módulos de telefonia (não usamos o rádio celular).
+
+## Limites conhecidos (não são bugs)
+- **Bluetooth 3.0 sem BLE** (HCI versão 5, bit LE desligado). Sensores BLE e teclados/mouses só-BLE não funcionam.
+  O teclado e o mouse do Hil nunca apareceram em busca; o fone TWS aparece na hora.
+- **USB sem dados**: todo acesso é por rede.
+- **Bússola** só fica precisa com o aparelho deitado (sem compensar inclinação).
+- O painel antigo (`fbtext`) pisca ao redesenhar a tela inteira. Some quando o dashboard novo substituir ele.
+
+## Housekeeping
+- O servidor do mockup (`http://192.168.2.37:8789/`) e a regra de firewall `tmp-zpanel-mock` ainda estão ligados,
+  pra o Hil seguir olhando o desenho. Derrubar quando o dashboard for pro aparelho.
 
 ## Feito (para não repetir)
-- Kernel boota + fb + touch (stage-1). Ferramenta de boot.img provada. Firmware extraído. musl 1.2.5 roda no 3.4. Backups de partição feitos e restauráveis. Caminho de resgate validado.
+- Boot por estágios até o SO completo, Wi-Fi, SSH por chave, Tailscale, carga 80/60, splash, painel, Power desliga.
+- Testes de hardware (touch calibrado, tela, botões, vibração, sensores).
+- Bluetooth: kernel #4 sem o BT da Samsung + backports 4.4.2 (patch em `patches/backports/`), bluez 5.79 com plugins
+  de áudio e HID, `bluealsa` como fonte A2DP. Fone pareado e tocando.
+- Tela de Configurações › Diagnóstico (`tools/ztest/`), aberta pelo CONFIG do painel ou pela tecla Home.

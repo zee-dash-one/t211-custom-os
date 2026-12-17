@@ -95,3 +95,24 @@ Apos reflash do kernel #3 (patch bateria) e boot pelo combo:
 
 Limite conhecido: o nosso OS so entra pelo combo (boot normal = Android). Fix
 definitivo (boot 24/7 sem combo) = flashar KERNEL, passo grande ainda adiado.
+
+## Kernel #4 com Bluetooth do backports (17/12)
+Imagem `stage3-v4bt.img` (sha `e1ae8175…`) gravada na RECOVERY sobre a `stage3-v2.img` (`9170adf6…`, guardada como volta).
+Detalhes em `../docs/bluetooth.md` e `../patches/backports/README.md`.
+
+### Boot test #1 (❌ travou no logo, 4 min)
+- Lido pelo Android em `/data/T211_STAGE3/hw.log` e `/proc/last_kmsg`: o Wi-Fi subiu, mas o `btmrvl_sdio` novo também
+  pegou a função `0x911B` (AMP) do chip; `HSCFG command failed` e `FW failed to be active in time` travaram o
+  barramento SDIO, que o Bluetooth divide com o Wi-Fi. Sem rede, nada respondeu.
+- Correção: tirar o `0x911B` da tabela do driver, desligar o power-save (como no driver antigo), carregar o
+  Bluetooth em segundo plano e criar a chave `nobt` pra desligar o BT pelo Android sem regravar nada.
+
+### Boot test #2 (✅ PASSOU)
+- Painel na tela, Wi-Fi ok, driver só na função `0x911A`, nenhum erro de SDIO, nenhuma tarefa travada.
+- `bluetoothd` subia antes do Bluetooth terminar de carregar → o `S30hw` agora reinicia ele (e o `bluealsa`) no fim.
+- Fone TWS pareado, conectado e tocando tons por A2DP.
+
+## Configurações › Diagnóstico (17/12)
+Testado pelo servidor com toques simulados (`ztap`) e capturas do `/dev/fb0` a cada passo:
+painel com CONFIG → grade de testes → Bateria → Bluetooth → "Funcionou?" → volta ao painel, vigia (`zgate`) ativo.
+Falta o teste com o dedo do Hil.
