@@ -20,3 +20,11 @@
 - 0x911B fora da tabela (o driver 3.4 só tinha 0x911A);
 - sem power-save/host-sleep do BT em `btmrvl_setup` (o driver 3.4 não ligava);
 - `S30hw` carrega o BT em segundo plano e pula se existir `/data/T211_STAGE3/nobt`.
+
+## Boot test 2 (16/12/2026) — PASSOU
+Kernel #4 + btmrvl corrigido: painel abriu, Wi-Fi ok (ping 17 ms), `btmrvl_sdio` só na função 0x911A,
+sem erro de firmware e sem trava de SDIO. `bluetoothd` 5.79 **sem patch** conversa com o mgmt 1.10
+(61 comandos), adaptador `Powered: yes`, busca (`scan on`) funciona. Nome no ar: **Z-Watcher**.
+Bateria 80/60 continua ativa no kernel #4.
+- `S40bluetoothd` roda antes do BT terminar de carregar (agora em segundo plano) → o `S30hw`
+  reinicia o daemon no fim do carregamento.

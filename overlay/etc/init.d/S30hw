@@ -41,7 +41,9 @@ case "$1" in start)
     ( for m in compat bluetooth btmrvl btmrvl_sdio hidp rfcomm; do
         insmod $MODS/$m.ko 2>>$L/hw.log && log "$m ok" || log "$m FALHOU"
       done
-      log "hci=$(ls /sys/class/bluetooth/ 2>/dev/null|tr '\n' ,)" ) &
+      log "hci=$(ls /sys/class/bluetooth/ 2>/dev/null|tr '\n' ,)"
+      # o S40bluetoothd roda antes do BT terminar de carregar -> (re)sobe o daemon aqui
+      /etc/init.d/S40bluetoothd restart >/dev/null 2>&1 && log "bluetoothd (re)iniciado" ) &
   else
     insmod $MODS/btmrvl.ko 2>>$L/hw.log
     insmod $MODS/btmrvl_sdio.ko 2>>$L/hw.log
