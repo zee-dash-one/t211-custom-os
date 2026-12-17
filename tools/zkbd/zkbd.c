@@ -90,6 +90,7 @@ static void tap(zkbd_state *s, zout *o, int idx, long ms)
         s->rep.special = rep_special(s, id);
         s->rep.cp = 0;
         s->rep.mods = mods_now(s);
+        s->rep_t0 = ms;
         push(o, s->rep);
         consume(s);
     } else if (streq(id, "shift")) {
@@ -193,7 +194,8 @@ int zkbd_touch(zkbd_state *s, const ztouch *ev, zkey *out, int max)
             if (s->press >= 0) hold(s, s->press);
             break;
         case ZG_REPEAT:
-            if (s->press >= 0 && s->rep.special) push(&o, s->rep);
+            if (s->press >= 0 && s->rep.special && ev->ms - s->rep_t0 <= ZK_REPEAT_MAX_MS)
+                push(&o, s->rep);
             break;
         case ZG_UP_EVENT:
             s->held = 0;

@@ -7,6 +7,11 @@
 
 typedef struct { int x, y, w, h; } zrect;
 
+/* Teto de repeticao: tecla de repeticao (← → ↑ ↓ ⌫) segura ha mais que isso para de emitir ZS_*
+   (continua mostrando como pressionada ate o soltar). E a rede de seguranca para o caso
+   "o kernel acha que o dedo esta na tela e nao esta": a batida viva nao pode repetir para sempre. */
+#define ZK_REPEAT_MAX_MS 10000L
+
 enum { ZM_SHIFT = 1, ZM_CTRL = 2, ZM_ALT = 4 };
 /* ZS_OK = tecla OK (o terminal trata como Enter); ZS_OPEN_* = botoes do painel central. */
 enum { ZS_NONE, ZS_ENTER, ZS_BKSP, ZS_DEL, ZS_TAB, ZS_ESC, ZS_UP, ZS_DOWN, ZS_LEFT, ZS_RIGHT,
@@ -57,6 +62,7 @@ typedef struct zkbd_state {
     int press;                         /* indice em ZK_KEYS sob o dedo, -1 = nenhum */
     zkey rep;                          /* saida repetida enquanto a tecla de repeticao estiver presa */
     long shift_tap_ms;                 /* ultimo toque em ⇧ (para o duplo toque) */
+    long rep_t0;                       /* inicio da repeticao presa (para o teto ZK_REPEAT_MAX_MS) */
     zgstate zg;
     zkbd_popup_fn popup;
     void *popup_ctx;

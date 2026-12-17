@@ -190,7 +190,13 @@ int main(int argc, char **argv)
         ztouch ev;
         zkey keys[8];
 
-        zinput_next(&ev);
+        if (zinput_next(&ev)) {
+            fprintf(stderr, "zkbd-type: erro de leitura do toque (aparelho sumiu?)\n");
+            zinput_close();
+            zui_close();
+            zfont_close();
+            return 1;
+        }
         if (secs && zinput_now_ms() - inicio >= secs * 1000L)
             break;
         if (ev.down == 1 && ev.x >= 824 && ev.y < 60) {       /* canto: 1 s segurado sai */

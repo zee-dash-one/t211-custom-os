@@ -1,4 +1,5 @@
 #define _POSIX_C_SOURCE 200809L
+#include <errno.h>
 #include <stdio.h>
 #include <string.h>
 #include <fcntl.h>
@@ -16,7 +17,11 @@ static struct {
     int fd;
     zin_state z;
     long next_tick;
+    ztouch q[2];
+    int qn, qi;
 } g = { .fd = -1 };
+
+static int clampi(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
 
 void zin_init(zin_state *s, const double a[3], const double b[3])
 {
@@ -29,35 +34,60 @@ void zin_init(zin_state *s, const double a[3], const double b[3])
         s->id[i] = -1;
 }
 
-static int emit(zin_state *s, long ms, ztouch *out)
+static void put(ztouch *o, int down, int x, int y, long ms)
 {
-    double x = s->a[0] * s->rx[s->tracked] + s->a[1] * s->ry[s->tracked] + s->a[2];
-    double y = s->b[0] * s->rx[s->tracked] + s->b[1] * s->ry[s->tracked] + s->b[2];
+    o->down = down;
+    o->x = x;
+    o->y = y;
+    o->ms = ms;
+}
 
-    out->down = s->ended ? 0 : 1;
-    out->x = (int)(x + (x < 0 ? -0.5 : 0.5));
-    out->y = (int)(y + (y < 0 ? -0.5 : 0.5));
-    out->ms = ms;
-    if (s->ended) {
-        s->tracked = -1;
-        s->ended = 0;
-    }
+/* posicao crua do slot rastreado -> tela, com clamp no retangulo da tela */
+static void screen_of(const zin_state *s, int *x, int *y)
+{
+    double rx = s->rx[s->tracked], ry = s->ry[s->tracked];
+    double fx = s->a[0] * rx + s->a[1] * ry + s->a[2];
+    double fy = s->b[0] * rx + s->b[1] * ry + s->b[2];
+
+    *x = clampi((int)(fx < 0 ? fx - 0.5 : fx + 0.5), 0, ZIN_W - 1);
+    *y = clampi((int)(fy < 0 ? fy - 0.5 : fy + 0.5), 0, ZIN_H - 1);
+}
+
+static void release(zin_state *s, long ms, ztouch *o)
+{
+    put(o, 0, s->lx, s->ly, ms);
+    s->tracked = -1;
+    s->ended = 0;
+    s->restart = 0;
     s->changed = 0;
-    return 1;
+}
+
+static void press(zin_state *s, long ms, ztouch *o)
+{
+    screen_of(s, &s->lx, &s->ly);
+    put(o, 1, s->lx, s->ly, ms);
+    s->changed = 0;
 }
 
 int zin_feed(zin_state *s, int type, int code, int value, long ms, ztouch *out)
 {
+    if (type == EV_SYN && code == SYN_DROPPED) {
+        s->need_sync = 1;
+        return 0;
+    }
     if (type == EV_ABS) {
         if (code == ABS_MT_SLOT) {
-            s->cur = value < 0 ? 0 : (value > 9 ? 9 : value);
+            s->cur = clampi(value, 0, 9);
         } else if (code == ABS_MT_TRACKING_ID) {
             if (value >= 0) {
-                s->id[s->cur] = value;
-                if (s->tracked < 0) {
+                if (s->tracked == s->cur && s->id[s->cur] >= 0 && s->id[s->cur] != value) {
+                    s->restart = 1;             /* o soltar do toque antigo se perdeu */
+                    s->changed = 1;
+                } else if (s->tracked < 0) {
                     s->tracked = s->cur;
                     s->changed = 1;
                 }
+                s->id[s->cur] = value;
             } else {
                 s->id[s->cur] = -1;
                 if (s->tracked == s->cur) {
@@ -74,28 +104,47 @@ int zin_feed(zin_state *s, int type, int code, int value, long ms, ztouch *out)
         }
         return 0;
     }
-    if (type == EV_SYN && code == SYN_REPORT && s->changed && s->tracked >= 0)
-        return emit(s, ms, out);
+    if (type == EV_SYN && code == SYN_REPORT && s->changed && s->tracked >= 0) {
+        if (s->ended) {
+            release(s, ms, &out[0]);
+            return 1;
+        }
+        if (s->restart) {                   /* soltar o antigo (ainda rastreado) e tocar de novo */
+            put(&out[0], 0, s->lx, s->ly, ms);
+            s->restart = 0;
+            press(s, ms, &out[1]);
+            return 2;
+        }
+        press(s, ms, &out[0]);
+        return 1;
+    }
+    if (type == EV_SYN && code == SYN_REPORT)
+        s->changed = 0;
     return 0;
 }
 
-void zin_tick(zin_state *s, long ms, int alive, ztouch *out)
+int zin_tick(zin_state *s, long ms, int alive, ztouch *out)
 {
-    if (s->tracked >= 0 && !alive) {
-        s->ended = 1;
-        emit(s, ms, out);
-        return;
+    int rc = 0;
+
+    if (s->tracked < 0) {
+        s->fails = 0;
+        put(out, -1, 0, 0, ms);
+        return 0;
     }
-    if (s->tracked >= 0) {
-        s->changed = 1;     /* batida: sempre tem posicao */
-        s->ended = 0;
-        emit(s, ms, out);
-        s->changed = 0;
-        return;
+    if (alive == -1) {
+        /* erro do ioctl nao e "dedo sumiu": mantem o toque; so conta para o erro do aparelho */
+        if (++s->fails >= ZIN_IOCTL_MAX_FAILS) rc = -1;
+    } else {
+        s->fails = 0;
     }
-    out->down = -1;
-    out->x = out->y = 0;
-    out->ms = ms;
+    if (alive == 0) {
+        release(s, ms, out);
+        return rc;
+    }
+    screen_of(s, &s->lx, &s->ly);
+    put(out, 1, s->lx, s->ly, ms);
+    return rc;
 }
 
 /* ---- aparelho ---- */
@@ -138,6 +187,7 @@ int zinput_open(int grab)
         ioctl(g.fd, EVIOCGRAB, 1);
     zin_init(&g.z, a, b);
     g.next_tick = zinput_now_ms();
+    g.qn = g.qi = 0;
     return 0;
 }
 
@@ -150,36 +200,71 @@ void zinput_close(void)
     g.fd = -1;
 }
 
+/* 1 = dedo vivo, 0 = sem dedo, -1 = o ioctl falhou. Pede so ate o slot rastreado. */
 static int slot_alive(void)
 {
-    int v[11];
+    int v[12], slot = g.z.tracked;
 
-    v[0] = ABS_MT_TRACKING_ID;
-    if (g.z.tracked < 0 || ioctl(g.fd, EVIOCGMTSLOTS(sizeof v), v) < 0)
+    if (slot < 0)
         return 0;
-    return v[1 + g.z.tracked] >= 0;
+    memset(v, 0, sizeof v);
+    v[0] = ABS_MT_TRACKING_ID;
+    if (ioctl(g.fd, EVIOCGMTSLOTS(sizeof(int) * (size_t)(slot + 2)), v) < 0)
+        return -1;
+    return v[1 + slot] >= 0;
 }
 
-void zinput_next(ztouch *out)
+static int tick_now(long now, ztouch *out)
+{
+    g.next_tick = now + TICK_MS;
+    return zin_tick(&g.z, now, slot_alive(), out);
+}
+
+int zinput_next(ztouch *out)
 {
     for (;;) {
-        long now = zinput_now_ms();
+        long now;
         fd_set rs;
         struct timeval tv;
         struct input_event ev;
+        ztouch fila[2];
+        int sel, n, k;
 
-        if (now >= g.next_tick) {
-            g.next_tick = now + TICK_MS;
-            zin_tick(&g.z, now, slot_alive(), out);
-            return;
+        if (g.qi < g.qn) {
+            *out = g.q[g.qi++];
+            if (g.qi == g.qn) g.qi = g.qn = 0;
+            return 0;
         }
+        now = zinput_now_ms();
+        if (now >= g.next_tick)
+            return tick_now(now, out);
         FD_ZERO(&rs);
         FD_SET(g.fd, &rs);
         tv.tv_sec = 0;
         tv.tv_usec = (g.next_tick - now) * 1000L;
-        if (select(g.fd + 1, &rs, NULL, NULL, &tv) > 0 && read(g.fd, &ev, sizeof ev) == sizeof ev) {
-            if (zin_feed(&g.z, ev.type, ev.code, ev.value, zinput_now_ms(), out))
-                return;
+        sel = select(g.fd + 1, &rs, NULL, NULL, &tv);
+        if (sel < 0) {
+            if (errno == EINTR) continue;
+            return -1;
+        }
+        if (sel == 0)
+            continue;
+        n = (int)read(g.fd, &ev, sizeof ev);
+        if (n < 0 && (errno == EAGAIN || errno == EINTR))
+            continue;
+        if (n != (int)sizeof ev)          /* 0 ou erro (ENODEV: o aparelho sumiu) */
+            return -1;
+        if (ev.type == EV_SYN && ev.code == SYN_DROPPED) {
+            /* reconciliacao: o kernel perdeu eventos; pergunta o estado do slot agora */
+            zin_feed(&g.z, ev.type, ev.code, ev.value, zinput_now_ms(), fila);
+            return tick_now(zinput_now_ms(), out);
+        }
+        k = zin_feed(&g.z, ev.type, ev.code, ev.value, zinput_now_ms(), fila);
+        if (k > 0) {
+            g.q[0] = fila[0];
+            g.q[1] = fila[1];
+            g.qi = 0;
+            g.qn = k;
         }
     }
 }
