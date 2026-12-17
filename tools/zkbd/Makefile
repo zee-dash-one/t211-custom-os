@@ -4,7 +4,7 @@ CFLAGS = -std=c99 -Wall -Wextra -O1 -I.
 ARM = /data/t211-build/buildroot/output/host/bin/arm-buildroot-linux-musleabi-gcc
 ARMFLAGS = -O2 -static -Wall -I.
 ARMSTRIP = /data/t211-build/buildroot/output/host/bin/arm-buildroot-linux-musleabi-strip
-TESTS = test_zcalc test_zvar test_zgest test_zfont
+TESTS = test_zcalc test_zvar test_zgest test_zfont test_layout
 ZFONT_SRC = zfont.c zui.c
 # sanitizers so nos testes de host (nunca no arm)
 SANFLAGS = -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer -g
@@ -12,9 +12,9 @@ SANFLAGS = -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omi
 .PHONY: test arm clean
 
 test: $(addprefix build/,$(TESTS)) build/glyph_has
-	./build/test_zcalc && ./build/test_zvar $(CURDIR)/data/variants.conf $(CURDIR)/build/zvar_tmp.conf && ./build/test_zgest && ./build/test_zfont && echo "todos os testes passaram"
+	./build/test_zcalc && ./build/test_zvar $(CURDIR)/data/variants.conf $(CURDIR)/build/zvar_tmp.conf && ./build/test_zgest && ./build/test_zfont && ./build/test_layout && echo "todos os testes passaram"
 
-arm: build/arm/dev_glyphs
+arm: build/arm/dev_glyphs build/arm/zkbd_demo
 
 build/arm/dev_glyphs: test/dev_glyphs.c $(ZFONT_SRC) zfont.h zui.h vendor/stb_truetype.h
 	@mkdir -p build/arm
@@ -37,9 +37,18 @@ build/test_zfont: test/test_zfont.c $(ZFONT_SRC) zfont.h zui.h vendor/stb_truety
 	@mkdir -p build
 	$(CC) $(CFLAGS) $(SANFLAGS) -o $@ test/test_zfont.c $(ZFONT_SRC) -lm
 
+build/test_layout: test/test_layout.c layout_gen.h zkbd.h zkbd_draw.c zui.c zfont.c zui.h zfont.h vendor/stb_truetype.h
+	@mkdir -p build
+	$(CC) $(CFLAGS) $(SANFLAGS) -o $@ test/test_layout.c zkbd_draw.c zui.c zfont.c -lm
+
 build/glyph_has: test/glyph_has.c $(ZFONT_SRC) zfont.h zui.h vendor/stb_truetype.h
 	@mkdir -p build
 	$(CC) $(CFLAGS) -o $@ test/glyph_has.c $(ZFONT_SRC) -lm
+
+build/arm/zkbd_demo: test/zkbd_demo.c zkbd_draw.c layout_gen.h zkbd.h $(ZFONT_SRC) zfont.h zui.h vendor/stb_truetype.h
+	@mkdir -p build/arm
+	$(ARM) $(ARMFLAGS) -o $@ test/zkbd_demo.c zkbd_draw.c $(ZFONT_SRC) -lm
+	$(ARMSTRIP) $@
 
 clean:
 	rm -rf build

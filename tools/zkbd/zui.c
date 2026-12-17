@@ -12,11 +12,13 @@
 
 static uint32_t *canvas;
 static int CW, CH;
+static zrect clipr;            /* recorte de desenho (zui_clip); fora dele put() nao escreve */
 static unsigned char *fbmem;
 static int fbstride;
 
 static void fb_init(int w, int h) {
     CW = w; CH = h;
+    clipr = (zrect){0, 0, w, h};
     free(canvas);
     canvas = calloc((size_t)w * h, sizeof *canvas);
     if (!canvas) { perror("zui: quadro"); exit(1); }
@@ -68,11 +70,24 @@ static void clip(zrect *r) {
     if (r->h < 0) r->h = 0;
 }
 
-/* mistura rgb sobre o pixel com alfa 0..1 */
+void zui_clip(zrect r) {
+    int x1 = r.x + r.w, y1 = r.y + r.h;
+    if (r.x < 0) r.x = 0;
+    if (r.y < 0) r.y = 0;
+    if (x1 > CW) x1 = CW;
+    if (y1 > CH) y1 = CH;
+    clipr = (zrect){r.x, r.y, x1 - r.x, y1 - r.y};
+    if (clipr.w < 0) clipr.w = 0;
+    if (clipr.h < 0) clipr.h = 0;
+}
+
+void zui_clip_reset(void) { clipr = (zrect){0, 0, CW, CH}; }
+
+/* mistura rgb sobre o pixel com alfa 0..1 (so dentro do recorte) */
 static void put(int x, int y, uint32_t rgb, double a) {
     uint32_t *p, d;
     int ai, o[3], s[3], t[3];
-    if (x < 0 || y < 0 || x >= CW || y >= CH || a <= 0) return;
+    if (x < clipr.x || y < clipr.y || x >= clipr.x + clipr.w || y >= clipr.y + clipr.h || a <= 0) return;
     if (a > 1) a = 1;
     ai = (int)(a * 255 + 0.5);
     p = &canvas[y * CW + x];
@@ -85,17 +100,25 @@ static void put(int x, int y, uint32_t rgb, double a) {
 
 void zui_fill(zrect r, uint32_t rgb) {
     clip(&r);
-    for (int y = r.y; y < r.y + r.h; y++)
-        for (int x = r.x; x < r.x + r.w; x++) canvas[y * CW + x] = rgb;
+    int x0 = r.x > clipr.x ? r.x : clipr.x, y0 = r.y > clipr.y ? r.y : clipr.y;
+    int x1 = r.x + r.w < clipr.x + clipr.w ? r.x + r.w : clipr.x + clipr.w;
+    int y1 = r.y + r.h < clipr.y + clipr.h ? r.y + r.h : clipr.y + clipr.h;
+    for (int y = y0; y < y1; y++)
+        for (int x = x0; x < x1; x++) canvas[y * CW + x] = rgb;
 }
 
 void zui_rrect(zrect r, int radius, uint32_t rgb, double alpha) {
     double hx = r.w / 2.0, hy = r.h / 2.0, cx = r.x + hx, cy = r.y + hy;
     double rr = radius;
+    if (r.w <= 0 || r.h <= 0 || alpha <= 0) return;
+    if (rr < 0) rr = 0;
     if (rr > hx) rr = hx;
     if (rr > hy) rr = hy;
-    for (int y = r.y - 1; y <= r.y + r.h; y++)
-        for (int x = r.x - 1; x <= r.x + r.w; x++) {
+    /* so o que cai no quadro: retangulo parcialmente fora nao gera laco fora da tela */
+    int x0 = r.x - 1 < 0 ? 0 : r.x - 1, y0 = r.y - 1 < 0 ? 0 : r.y - 1;
+    int x1 = r.x + r.w + 1 > CW ? CW : r.x + r.w + 1, y1 = r.y + r.h + 1 > CH ? CH : r.y + r.h + 1;
+    for (int y = y0; y < y1; y++)
+        for (int x = x0; x < x1; x++) {
             double qx = fabs(x + 0.5 - cx) - (hx - rr);
             double qy = fabs(y + 0.5 - cy) - (hy - rr);
             double mx = qx > 0 ? qx : 0, my = qy > 0 ? qy : 0;
@@ -104,6 +127,81 @@ void zui_rrect(zrect r, int radius, uint32_t rgb, double alpha) {
             double cov = 0.5 - d;
             if (cov > 1) cov = 1;
             if (cov > 0) put(x, y, rgb, cov * alpha);
+        }
+}
+
+/* distancia do ponto ao segmento */
+static double seg_dist(double px, double py, double ax, double ay, double bx, double by) {
+    double dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy, t = 0;
+    if (l2 > 0) t = ((px - ax) * dx + (py - ay) * dy) / l2;
+    if (t < 0) t = 0;
+    if (t > 1) t = 1;
+    return hypot(px - (ax + t * dx), py - (ay + t * dy));
+}
+
+static void bbox_clip(double x0, double y0, double x1, double y1, int *bx0, int *by0, int *bx1, int *by1) {
+    *bx0 = (int)floor(x0) - 1; *by0 = (int)floor(y0) - 1;
+    *bx1 = (int)ceil(x1) + 1;  *by1 = (int)ceil(y1) + 1;
+    if (*bx0 < 0) *bx0 = 0;
+    if (*by0 < 0) *by0 = 0;
+    if (*bx1 > CW) *bx1 = CW;
+    if (*by1 > CH) *by1 = CH;
+}
+
+void zui_line(double x0, double y0, double x1, double y1, double th, uint32_t rgb, double alpha) {
+    int bx0, by0, bx1, by1;
+    if (th <= 0 || alpha <= 0) return;
+    bbox_clip(fmin(x0, x1) - th, fmin(y0, y1) - th, fmax(x0, x1) + th, fmax(y0, y1) + th, &bx0, &by0, &bx1, &by1);
+    for (int y = by0; y < by1; y++)
+        for (int x = bx0; x < bx1; x++) {
+            double d = seg_dist(x + 0.5, y + 0.5, x0, y0, x1, y1);
+            double cov = th / 2 - d + 0.5;
+            if (cov > 1) cov = 1;
+            if (cov > 0) put(x, y, rgb, cov * alpha);
+        }
+}
+
+void zui_disc(double cx, double cy, double r, uint32_t rgb, double alpha) {
+    int bx0, by0, bx1, by1;
+    if (r <= 0 || alpha <= 0) return;
+    bbox_clip(cx - r, cy - r, cx + r, cy + r, &bx0, &by0, &bx1, &by1);
+    for (int y = by0; y < by1; y++)
+        for (int x = bx0; x < bx1; x++) {
+            double d = hypot(x + 0.5 - cx, y + 0.5 - cy);
+            double cov = r - d + 0.5;
+            if (cov > 1) cov = 1;
+            if (cov > 0) put(x, y, rgb, cov * alpha);
+        }
+}
+
+/* poligono por amostragem 4x4 (even-odd): bordas suaves nos icones pequenos */
+void zui_poly(const double *xy, int n, uint32_t rgb, double alpha) {
+    double mnx = 1e9, mny = 1e9, mxx = -1e9, mxy = -1e9;
+    int bx0, by0, bx1, by1;
+    if (n < 3 || alpha <= 0) return;
+    for (int i = 0; i < n; i++) {
+        if (xy[2 * i] < mnx) mnx = xy[2 * i];
+        if (xy[2 * i] > mxx) mxx = xy[2 * i];
+        if (xy[2 * i + 1] < mny) mny = xy[2 * i + 1];
+        if (xy[2 * i + 1] > mxy) mxy = xy[2 * i + 1];
+    }
+    bbox_clip(mnx, mny, mxx, mxy, &bx0, &by0, &bx1, &by1);
+    for (int y = by0; y < by1; y++)
+        for (int x = bx0; x < bx1; x++) {
+            int hit = 0;
+            for (int sy = 0; sy < 4; sy++)
+                for (int sx = 0; sx < 4; sx++) {
+                    double px = x + (sx + 0.5) / 4, py = y + (sy + 0.5) / 4;
+                    int in = 0;
+                    for (int i = 0, j = n - 1; i < n; j = i++) {
+                        double yi = xy[2 * i + 1], yj = xy[2 * j + 1];
+                        if ((yi > py) != (yj > py) &&
+                            px < (xy[2 * j] - xy[2 * i]) * (py - yi) / (yj - yi) + xy[2 * i])
+                            in = !in;
+                    }
+                    hit += in;
+                }
+            if (hit) put(x, y, rgb, alpha * hit / 16.0);
         }
 }
 
