@@ -26,6 +26,7 @@
 #define PATH_CAP   240
 
 static char dir_path[PATH_CAP] = "/etc/zterm";
+static int fault_write, fault_clear;          /* so testes: falha ao gravar / ao zerar o contador */
 static long long (*clock_fn)(void);
 static const char *(*boot_fn)(void);
 
@@ -59,6 +60,12 @@ int zpin_init(const char *dir)
     if (n == 0 || n > PATH_CAP - 24) return -1;
     memcpy(dir_path, dir, n + 1);
     return 0;
+}
+
+void zpin_test_faults(int write_fail, int clear_fail)
+{
+    fault_write = write_fail;
+    fault_clear = clear_fail;
 }
 
 void zpin_hooks(long long (*clk)(void), const char *(*bid)(void))
@@ -129,6 +136,8 @@ void zpin_sha256(const unsigned char *data, size_t n, unsigned char out[32])
     }
 }
 
+static void wipe(void *p, size_t n) { volatile unsigned char *q = p; while (n--) *q++ = 0; }
+
 /* hash = SHA256(salt||pin), depois iter-1 vezes SHA256(hash||salt) */
 static void pin_hash(const unsigned char *salt, const char *pin, size_t plen, unsigned iter, unsigned char out[32])
 {
@@ -143,12 +152,11 @@ static void pin_hash(const unsigned char *salt, const char *pin, size_t plen, un
         memcpy(t + 32, salt, SALT_LEN);
         zpin_sha256(t, sizeof t, out);
     }
-    memset(buf, 0, sizeof buf);
-    memset(t, 0, sizeof t);
+    wipe(buf, sizeof buf);
+    wipe(t, sizeof t);
 }
 
 /* ---- util ---- */
-static void wipe(void *p, size_t n) { volatile unsigned char *q = p; while (n--) *q++ = 0; }
 
 static int ct_eq(const unsigned char *a, const unsigned char *b, size_t n)
 {
@@ -199,6 +207,7 @@ static int write_atomic(const char *name, const char *data, size_t len)
     int fd, dfd;
     size_t off = 0;
     if (mkpath(fin, sizeof fin, name) || snprintf(tmp, sizeof tmp, "%s.tmp", fin) >= (int)sizeof tmp) return -1;
+    if (fault_write) return -1;
     unlink(tmp);
     fd = open(tmp, O_CREAT | O_EXCL | O_WRONLY, 0600);
     if (fd < 0) return -1;
@@ -339,6 +348,7 @@ static int lock_write(const struct lockrec *L)
 static int lock_clear(void)
 {
     char path[PATH_CAP + 16];
+    if (fault_clear) return -1;
     if (mkpath(path, sizeof path, "pin.lock")) return -1;
     if (unlink(path) == 0 || errno == ENOENT) return 0;
     return -1;
