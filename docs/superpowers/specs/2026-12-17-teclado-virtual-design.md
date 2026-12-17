@@ -28,7 +28,24 @@ Então o terminal local depende do **teclado na tela**. Ele também serve a senh
   bloco (Tab e Enter de 61 px), deixando um vão de ~31 px junto ao centro.
 - **Centro = painel de navegação**: moldura própria, abas ABC/123/#+= como controle segmentado, setas em D-pad,
   📋 e ⚡ como botões-ícone. Não se parece com as teclas de digitar.
-- **Del** (apagar à frente) entrou na linha 4, depois de `?` (decisão minha; o Hil citou Delete mas não o lugar).
+
+## Usabilidade (rodada 3, 17/12/2026)
+- **Toque longo = o "fn" da tecla** (≥ 400 ms; cancela se o dedo arrastar > 12 px). Abre um popup acima da tecla com até
+  2 linhas: **especiais ligados à tecla** (ex.: `e` → ⓔ ℯ ∊ € &) e **acentos** (pt-BR primeiro: é è ê ë ē ė ę ě ẹ).
+  Os acentos seguem o ⇧ (maiúsculos com ⇧ ativo). Seleciona arrastando e soltando, ou tocando depois de soltar.
+  Dígitos viram frações/sobrescritos; pontuação e símbolos têm variantes (¿ ¡ « » “ ” € £ ¥ ≠ ≈ ± …).
+- **Linha 4 da direita**: `! ? @ #`. **Não há tecla Del**: ela é "fn + ⌫" (segurar o ⌫): menu com **Del**, **palavra ^W**
+  e **linha ^U** (os dois últimos são proposta minha).
+- **fn + # = teclado numérico flutuante**: visor, padrão de calculadora (`7 8 9 /`, `4 5 6 *`, `1 2 3 -`, `0 . = +`), ⌫, ✕ e
+  **Send**, que insere o visor no prompt, fecha o painel e limpa. Só ✕ ou Send fecham; tocar fora não.
+- **Som das teclas**, configurável (Configurações › TECLADO): Desligado, **Suave** (padrão) e Datilografia; volume padrão 25%.
+  Cada tipo de tecla soa diferente (letra, espaço, Enter com um "ding" suave, ⌫, modificadoras) e o tom varia ±6%.
+  A tabela de variantes e os sons vão para arquivos de configuração (o Hil edita), nunca fixos no código.
+
+## Custos para a versão real (no aparelho)
+- **Som depende do áudio do aparelho**, que ainda precisa da ida ao Android (mixer do codec). Pelo fone BT o atraso é alto
+  demais para teclado. Enquanto isso, o retorno possível é a **vibração**, que já funciona.
+- **Fonte**: a atual só tem os acentos do português. Para ⓔ ℯ ∊ ẹ ě etc. é preciso uma fonte reduzida (só os glifos usados).
 
 ## Pontos em aberto
 - **🎤** fica esmaecido até o áudio do aparelho funcionar (precisa da ida ao Android).

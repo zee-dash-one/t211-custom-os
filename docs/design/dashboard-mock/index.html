@@ -100,7 +100,7 @@ body{background:radial-gradient(1200px 500px at 50% -10%,rgba(124,108,214,.10),t
 .cfgL{flex:1.3}.cfgR{flex:1}
 .cfgt{font-family:"Space Grotesk";font-weight:600;letter-spacing:.1em;font-size:12px;color:var(--text3);margin-bottom:10px}
 .tgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.ttile{display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--border-subtle);padding:10px 11px;cursor:pointer}
+.ttile{display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--border-subtle);padding:7px 11px;cursor:pointer}
 .ttile .tic{font-size:17px;color:var(--accent);width:20px;text-align:center}
 .ttile .tn{font-family:"Space Grotesk";font-weight:600;font-size:13px;flex:1}
 .ttile .ts{font-size:10px;padding:2px 7px;border-radius:6px;border:1px solid #75c4b755;color:var(--ok);letter-spacing:.04em}
@@ -207,6 +207,24 @@ body.kbd-open .kbd{transform:none}
 .mconf code{font-family:"IBM Plex Mono",monospace;color:var(--warn)}
 .mconf .cbtn{padding:8px 14px;font-size:13px}
 .mconf .cbtn.go{color:var(--fail);border-color:var(--fail)}
+/* v3: popup de variantes, teclado numerico, config do teclado */
+.vpop{position:absolute;z-index:12;padding:8px;border-radius:12px;background:var(--surface);border:1px solid var(--line-strong);box-shadow:0 0 18px rgba(124,108,214,.3);display:flex;flex-direction:column;gap:4px}
+.vrow{display:flex;gap:4px}
+.vc{min-width:44px;height:44px;padding:0 8px;display:flex;align-items:center;justify-content:center;border-radius:9px;font-family:"Inter",sans-serif;font-size:19px;color:var(--text);cursor:pointer;white-space:nowrap}
+.vc.hl{background:var(--accent-muted)}
+.numpad{position:absolute;right:24px;bottom:208px;width:270px;padding:12px 14px;z-index:8;border-radius:12px;background:var(--surface);border:1px solid var(--line-strong);box-shadow:0 0 18px rgba(124,108,214,.25);display:flex;flex-direction:column;gap:8px}
+.npv{height:36px;padding:0 10px;display:flex;align-items:center;border-radius:9px;background:var(--bg-deep);font-family:"IBM Plex Mono",monospace;font-size:18px;color:var(--term)}
+.npc{display:inline-block;width:9px;height:18px;margin-left:2px;background:var(--term);animation:npblink 1s steps(2) infinite}
+@keyframes npblink{to{visibility:hidden}}
+.npg{display:grid;grid-template-columns:repeat(4,52px);gap:6px;justify-content:space-between}
+.np{height:40px;display:flex;align-items:center;justify-content:center;border-radius:9px;background:var(--k1);color:var(--text);font-size:17px;cursor:pointer}
+.np.op{background:var(--accent-muted);color:var(--accent)}
+.npb{display:flex;gap:6px}
+.npb .np{flex:none;width:60px}
+.npb .np.send{flex:1;width:auto;background:var(--accent);color:var(--bg-deep);font-family:"Space Grotesk";font-weight:700;font-size:14px}
+.kseg{display:inline-flex;padding:2px;border-radius:8px;background:var(--bg-deep)}
+.kseg span{padding:4px 9px;border-radius:6px;font-size:12px;color:var(--text3);cursor:pointer}
+.kseg span.on{background:var(--accent-muted);color:var(--accent)}
 </style></head>
 <body>
   <div class="top">
@@ -284,6 +302,9 @@ body.kbd-open .kbd{transform:none}
             <div class="ttile"><span class="tic">◉</span><span class="tn">Microfone</span><span class="ts build">requer build</span></div>
             <div class="ttile"><span class="tic">✦</span><span class="tn">Bluetooth</span><span class="ts build">requer build</span></div>
           </div>
+          <div class="cfgt" style="margin-top:8px;margin-bottom:4px">TECLADO</div>
+          <div class="crow" style="padding:4px 2px"><span class="cn">Som das teclas</span><span class="kseg" id="ksnd"><span data-p="off">Desligado</span><span data-p="suave">Suave</span><span data-p="datil">Datilografia</span></span></div>
+          <div class="crow" style="padding:4px 2px"><span class="cn">Volume</span><input type="range" id="kvol" min="0" max="100" step="5" style="width:110px;accent-color:var(--accent)"><span class="cv" id="kvv">25%</span><span class="cbtn" id="ktest">Testar</span></div>
         </div>
         <div class="panel chamfer cfgR">
           <div class="cfgt">AJUSTES</div>
@@ -419,6 +440,7 @@ const krows=document.getElementById("krows"),mac=document.getElementById("mac"),
 const mconf=document.getElementById("mconf"),cpop=document.getElementById("cpop");
 let cmd="",kOpen=false,layer="abc",lastShift=0,pendMac="";
 const kst={shift:0,ctrl:0,alt:0};
+let npEl=null,vpop=null,PR=null;
 const OUTS={"uptime":" 18:37:02 up 1:12, load 0.08","df -h /":" /dev/loop0  488M  55M  407M  12%  /","tailscale status":" 100.64.0.12   t211-tablet   online"};
 const DANGER=["poweroff","S90panel restart"];
 const HIST=[["/data/t211-build/overlay/etc/init.d","há 2 min"],["100.64.0.12","há 9 min"],["tailscale status","há 14 min"],["sha256sum stage3-v4bt.img","há 1 h"],["https://github.com/zee-dash-one/t211-custom-os","há 3 h"]];
@@ -434,7 +456,7 @@ const F={esc:"Esc",tab:"Tab",shift:"⇧",bk:"⌫",enter:"Enter ↵",ok:"✓ OK"}
 function mk(tag,cls,txt){const d=document.createElement(tag||"div");if(cls)d.className=cls;if(txt!=null)d.textContent=txt;return d;}
 function syncMode(){const ov=!!document.querySelector(".view.ov.on");body.classList.toggle("term-on",!ov&&cur===4);if(ov||cur!==4)closeKbd();}
 function openKbd(){kOpen=true;body.classList.add("kbd-open");}
-function closeKbd(){kOpen=false;body.classList.remove("kbd-open");cpop.hidden=true;mac.hidden=true;krows.hidden=false;mconf.hidden=true;}
+function closeKbd(){kOpen=false;body.classList.remove("kbd-open");cpop.hidden=true;mac.hidden=true;krows.hidden=false;mconf.hidden=true;closePop();if(npEl)npEl.hidden=true;}
 function consume(){if(kst.shift===1)kst.shift=0;if(kst.ctrl===1)kst.ctrl=0;if(kst.alt===1)kst.alt=0;}
 function setMod(d,a){d.classList.toggle("on",kst[a]===1);d.classList.toggle("lock",kst[a]===2);}
 function refreshMods(){document.querySelectorAll("#krows [data-a]").forEach(d=>setMod(d,d.dataset.a));}
@@ -464,14 +486,15 @@ function typeChar(c){
 }
 
 // teclas
-function ck(ch){const up=kst.shift&&/^[a-zç]$/.test(ch);const v=up?ch.toUpperCase():ch;const d=mk("div","k b",v);d.onclick=()=>typeChar(v);return d;}
-function fk(label,fn,cls){const d=mk("div","k "+cls,label);d.onclick=fn;return d;}
+function kindOf(cls){return /ent|ok/.test(cls)?"enter":/del/.test(cls)?"del":"mod";}
+function ck(ch){const up=kst.shift&&/^[a-zç]$/.test(ch);const v=up?ch.toUpperCase():ch;const d=mk("div","k b",v);
+  bind(d,"letter",()=>typeChar(v),ch==="#"?()=>{openNumpad();return true;}:()=>{const rows=varRows(ch);if(!rows)return false;openPop(d,rows);return true;});
+  return d;}
+function fk(label,fn,cls){const d=mk("div","k "+cls,label);d.onclick=fn;d.addEventListener("pointerdown",()=>play(kindOf(cls)));return d;}
 const nopFn=()=>{consume();renderKeys();};
 const bkFn=()=>{cmd=cmd.slice(0,-1);consume();renderIn();renderKeys();};
 const enterFn=()=>{submit();consume();renderKeys();};
-// Del apaga o caractere a frente do cursor; na demo o cursor fica sempre no fim, entao nada muda
-const delFn=nopFn;
-function shiftTap(){const now=Date.now();
+function shiftTap(){play("mod");const now=Date.now();
   if(kst.shift===2)kst.shift=0;
   else if(kst.shift===1&&now-lastShift<450)kst.shift=2;
   else kst.shift=kst.shift===1?0:1;
@@ -479,17 +502,21 @@ function shiftTap(){const now=Date.now();
 function shiftKey(){const d=mk("div","k fn w92","⇧");d.dataset.a="shift";if(layer!=="abc")d.classList.add("fade");d.onclick=shiftTap;setMod(d,"shift");return d;}
 function modKey(a,label,cls){const d=mk("div","k "+cls,label);d.dataset.a=a;setMod(d,a);
   let t=null,fired=false;
-  d.addEventListener("pointerdown",()=>{fired=false;clearTimeout(t);t=setTimeout(()=>{fired=true;kst[a]=2;refreshMods();},450);});
+  d.addEventListener("pointerdown",()=>{play("mod");fired=false;clearTimeout(t);t=setTimeout(()=>{fired=true;kst[a]=2;refreshMods();},450);});
   const up=()=>{if(t===null)return;clearTimeout(t);t=null;if(!fired)kst[a]=kst[a]===0?1:0;refreshMods();};
   d.addEventListener("pointerup",up);
   d.addEventListener("pointercancel",()=>{clearTimeout(t);t=null;});
   d.addEventListener("pointerleave",()=>{clearTimeout(t);t=null;});
   return d;}
+// tecla ⌫: toque apaga; segurar abre popup (Del / palavra ^W / linha ^U)
+function bkKey(){const d=mk("div","k del w92","⌫");
+  bind(d,"del",bkFn,()=>{openPop(d,[[{t:"Del",f:()=>{}},{t:"palavra ^W",f:()=>{cmd=cmd.replace(/\S+\s*$/,"");renderIn();}},{t:"linha ^U",f:()=>{cmd="";renderIn();}}]]);return true;});
+  return d;}
 function blk(items,cls){const b=mk("div","kblk"+(cls?" "+cls:""));items.forEach(x=>b.appendChild(x));return b;}
-function arrow(a){const d=mk("div","kpb",a);d.onclick=nopFn;return d;}
+function arrow(a){const d=mk("div","kpb",a);d.onclick=nopFn;d.addEventListener("pointerdown",()=>play("mod"));return d;}
 function buildPanel(){
   const p=mk("div","kpanel"),seg=mk("div","kpseg");
-  [["abc","ABC"],["n123","123"],["sym","#+="]].forEach(([id,l])=>{const s=mk("div",layer===id?"s on":"s",l);s.onclick=()=>{layer=id;renderKeys();};seg.appendChild(s);});
+  [["abc","ABC"],["n123","123"],["sym","#+="]].forEach(([id,l])=>{const s=mk("div",layer===id?"s on":"s",l);s.onclick=()=>{play("mod");layer=id;renderKeys();};seg.appendChild(s);});
   const r2=mk("div","kprow"),r3=mk("div","kprow");
   const hb=mk("div","kpb");hb.id="khist";hb.innerHTML="<span>📋</span><i>histórico</i>";hb.onclick=toggleCopies;
   const mb=mk("div","kpb");mb.innerHTML="<span>⚡</span><i>macros</i>";mb.onclick=()=>{cpop.hidden=true;mac.hidden=false;krows.hidden=true;};
@@ -500,25 +527,123 @@ function buildPanel(){
 function renderKeys(){
   krows.innerHTML="";
   const S=LAY[layer];
-  // linhas 1-3: tijolos; linha 2 com as letras deslocadas meia tecla
   for(let i=0;i<3;i++){
     const edgeL=i===0?fk(F.esc,nopFn,"fn w92"):i===1?fk(F.tab,nopFn,"fn w61"):shiftKey();
-    const edgeR=i===0?fk(F.bk,bkFn,"del w92"):i===1?fk(F.enter,enterFn,"ent w61"):fk(F.ok,enterFn,"ok w92");
+    const edgeR=i===0?bkKey():i===1?fk(F.enter,enterFn,"ent w61"):fk(F.ok,enterFn,"ok w92");
     const row=mk("div","krow");
     row.append(blk([edgeL,...Array.from(S.l[i]).map(ch=>ck(ch))]),mk("div","kspc"),blk([...Array.from(S.r[i]).map(ch=>ck(ch)),edgeR],i===1?"r2r":""));
     krows.appendChild(row);
   }
   krows.appendChild(buildPanel());
-  // linha 4
   const r4=mk("div","krow");
   const mic=fk("🎤",nopFn,"fn");mic.classList.add("fade");mic.title="microfone: aguardando áudio do aparelho";
   const lb=blk([modKey("ctrl","Ctrl","fn w70"),modKey("alt","Alt","fn w70"),fk("☺",nopFn,"fn"),mic],"bot");
-  const sp=mk("div","k sp","espaço");sp.onclick=()=>{cmd+=" ";consume();renderIn();renderKeys();};
-  const rb=blk([...["!","@","#","?"].map(ch=>ck(ch)),fk("Del",delFn,"del")],"bot");
+  const sp=mk("div","k sp","espaço");sp.onclick=()=>{cmd+=" ";consume();renderIn();renderKeys();};sp.addEventListener("pointerdown",()=>play("space"));
+  const rb=blk(["!","?","@","#"].map(ch=>ck(ch)),"bot");
   r4.append(lb,sp,rb);
   krows.appendChild(r4);
   refreshMods();
 }
+
+// toque longo: engine de press (400ms; cancela com arrasto >12px)
+function bind(el,kind,tap,open){
+  el.addEventListener("pointerdown",e=>{if(PR)return;play(kind);
+    PR={x:e.clientX,y:e.clientY,fired:false,cancel:false,tap,open};
+    PR.t=setTimeout(()=>{const p=PR;if(p&&!p.cancel&&p.open()){p.fired=true;play("pop");}},400);
+    document.addEventListener("pointermove",pmove);document.addEventListener("pointerup",pup);document.addEventListener("pointercancel",pup);});
+}
+function pmove(e){if(!PR)return;
+  if(!PR.fired){if(Math.hypot(e.clientX-PR.x,e.clientY-PR.y)>12)PR.cancel=true;}
+  else{const c=cellAt(e.clientX,e.clientY);if(vpop)vpop.querySelectorAll(".vc").forEach(v=>v.classList.toggle("hl",v===c));}}
+function pup(e){const p=PR;if(!p)return;PR=null;clearTimeout(p.t);
+  document.removeEventListener("pointermove",pmove);document.removeEventListener("pointerup",pup);document.removeEventListener("pointercancel",pup);
+  if(p.fired){if(e.type==="pointerup"){const c=cellAt(e.clientX,e.clientY);if(c)pickCell(c);}return;}
+  if(!p.cancel&&e.type==="pointerup")p.tap();}
+// popup de variantes
+const VT={a:"ⓐ ª ∀ α @|á à â ã ä å ā ą",b:"ⓑ β ♭ ß ฿|—",c:"ⓒ © ¢ ℂ ⊂|ç ć č ĉ ċ",d:"ⓓ ∂ ð ∆ °|ď đ",
+  e:"ⓔ ℯ ∊ € &|é è ê ë ē ė ę ě ẹ",f:"ⓕ ƒ ℉ ∫ ⁄|—",g:"ⓖ ℊ ¶ ∇|ğ ģ ǧ",h:"ⓗ ℏ ħ ♥|—",
+  i:"ⓘ ℹ ∞ ¡|í ì î ï ī į ĩ",j:"ⓙ ʝ ¡|ĵ",k:"ⓚ κ ₭ K|ķ",l:"ⓛ ℓ £ ł|ĺ ļ ľ ŀ",m:"ⓜ µ ℳ ∣|—",
+  n:"ⓝ ℕ ⁿ ∩|ñ ń ň ņ",o:"ⓞ º ° ○ Ω ø|ó ò ô õ ö ō ő œ",p:"ⓟ ¶ ℙ π %|—",q:"ⓠ ℚ ¿|—",
+  r:"ⓡ ® ℝ √|ŕ ř",s:"ⓢ $ § ∑ ß|ś š ş ŝ",t:"ⓣ ™ † ⊤ τ|ť ţ ŧ",u:"ⓤ µ ∪ ∩|ú ù û ü ū ů ű ų",
+  v:"ⓥ ✓ √ ∨|—",w:"ⓦ ω ₩|ŵ",x:"ⓧ × ✗ ∗ χ|—",y:"ⓨ ¥|ý ÿ",z:"ⓩ ℤ|ž ź ż",ç:"Ç ¢ ©",
+  "1":"¹ ½ ⅓ ¼ ⅛","2":"² ⅔","3":"³ ¾","0":"° ⁰ ∅","4":"⁴","5":"⁵ ⅝","6":"⁶","7":"⁷","8":"⁸","9":"⁹",
+  ",":"; : … ·",".":"… · • ¬","-":"– — − ‐","'":"‘ ’ ‚ ‹ ›",'"':"“ ” „ « »","?":"¿ ‽","!":"¡ ‼",
+  "@":"ª º ©","$":"€ £ ¥ ¢ ₿","%":"‰ ‱","/":"÷ \\ ⁄","*":"× • ★ ✱","=":"≠ ≈ ≤ ≥ ∼","+":"± ⊕",
+  "<":"« ≤ ‹",">":"» ≥ ›","(":"[ { ⟨",")":"] } ⟩","_":"‾ ‗"};
+function varRows(ch){const s=VT[ch];if(!s)return null;const parts=s.split("|");const isL=/^[a-zç]$/.test(ch);
+  const rows=[parts[0].trim().split(/\s+/).map(t=>({t,f:()=>typeChar(t)}))];
+  if(parts[1])rows.push(parts[1].trim().split(/\s+/).map(t=>{const u=kst.shift&&isL?t.toUpperCase():t;return {t:u,f:()=>typeChar(u)};}));
+  return rows;}
+function closePop(){if(vpop){vpop.remove();vpop=null;}}
+function openPop(anchor,rows){closePop();
+  const p=mk("div","vpop");
+  rows.forEach(r=>{const rw=mk("div","vrow");r.forEach(c=>{const cell=mk("div","vc",c.t);cell._f=c.f;cell.onclick=()=>pickCell(cell);rw.appendChild(cell);});p.appendChild(rw);});
+  document.body.appendChild(p);vpop=p;
+  const r=anchor.getBoundingClientRect(),w=p.offsetWidth,h=p.offsetHeight;
+  let l=r.left+r.width/2-w/2;l=Math.max(8,Math.min(1024-8-w,l));
+  p.style.left=l+"px";p.style.top=Math.max(4,r.top-h-8)+"px";
+}
+function cellAt(x,y){const e=document.elementFromPoint(x,y);return e&&e.closest?e.closest(".vc"):null;}
+function pickCell(c){const f=c._f;closePop();if(f)f();}
+document.addEventListener("pointerdown",e=>{if(vpop&&!vpop.contains(e.target))closePop();});
+
+// teclado numerico flutuante (fn + #)
+function openNumpad(){buildNP();npEl.hidden=false;}
+function buildNP(){if(npEl)return;
+  npEl=mk("div","numpad");npEl.id="numpad";npEl.hidden=true;
+  const v=mk("div","npv");const vt=mk("span",null,"");const vc=mk("span","npc");v.append(vt,vc);
+  const upd=()=>{vt.textContent=npVal;vc.hidden=npVal.length>0;};
+  const g=mk("div","npg");
+  [["7","8","9","/"],["4","5","6","*"],["1","2","3","-"],["0",".","=","+"]].forEach(r=>r.forEach(ch=>{const op=/[\/*\-+=]/.test(ch);const d=mk("div","np"+(op?" op":""),ch);
+    d.addEventListener("pointerdown",()=>play("letter"));d.onclick=()=>{npVal+=ch;upd();};g.appendChild(d);}));
+  const b=mk("div","npb");
+  const bk=mk("div","np","⌫");bk.addEventListener("pointerdown",()=>play("del"));bk.onclick=()=>{npVal=npVal.slice(0,-1);upd();};
+  const x=mk("div","np","✕");x.addEventListener("pointerdown",()=>play("mod"));x.onclick=()=>{npEl.hidden=true;};
+  const sd=mk("div","np send","✓ Send");sd.addEventListener("pointerdown",()=>play("enter"));
+  sd.onclick=()=>{cmd+=npVal;npVal="";upd();renderIn();npEl.hidden=true;};
+  b.append(bk,x,sd);npEl.append(v,g,b);document.body.appendChild(npEl);upd();
+  npEl._upd=upd;
+}
+let npVal="";
+
+// som das teclas (WebAudio sintetizado)
+const __snd_default={profile:"suave",volume:25,log:[]};
+window.__snd=window.__snd||__snd_default;
+let actx=null;
+function aud(){if(!actx){const C=window.AudioContext||window.webkitAudioContext;if(!C)return null;actx=new C();}if(actx.state==="suspended")actx.resume();return actx;}
+const PROF={suave:{k:.35,lp:2400},datil:{k:.6,lp:0}};
+function nz(c,out,t,dur,type,f,q,g){const n=Math.ceil(c.sampleRate*dur),b=c.createBuffer(1,n,c.sampleRate),d=b.getChannelData(0);
+  for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*(1-i/n);
+  const s=c.createBufferSource();s.buffer=b;const fl=c.createBiquadFilter();fl.type=type;fl.frequency.value=f;fl.Q.value=q;
+  const gn=c.createGain();gn.gain.value=g;s.connect(fl);fl.connect(gn);gn.connect(out);s.start(t);}
+function tn(c,out,t,dur,fr,g){const o=c.createOscillator();o.frequency.value=fr;const gn=c.createGain();
+  gn.gain.setValueAtTime(g,t);gn.gain.exponentialRampToValueAtTime(0.0001,t+dur);o.connect(gn);gn.connect(out);o.start(t);o.stop(t+dur+0.02);}
+const SHAPE={
+  letter:(c,o,t,j)=>{nz(c,o,t,0.012,"bandpass",2000*j,1.2,0.5);tn(c,o,t,0.025,140*j,0.25);},
+  space:(c,o,t,j)=>{nz(c,o,t,0.03,"lowpass",600*j,0.7,0.7);tn(c,o,t,0.03,90*j,0.35);},
+  enter:(c,o,t,j)=>{nz(c,o,t,0.008,"bandpass",2400*j,1,0.6);tn(c,o,t,0.12,1760*j,0.18);},
+  del:(c,o,t,j)=>{nz(c,o,t,0.008,"bandpass",1200*j,1,0.35);tn(c,o,t,0.02,110*j,0.15);},
+  mod:(c,o,t,j)=>{nz(c,o,t,0.005,"highpass",3000*j,0.7,0.3);},
+  pop:(c,o,t,j)=>{SHAPE.mod(c,o,t,j);SHAPE.mod(c,o,t+0.06,j);}
+};
+function play(kind){const P=window.__snd;if(!P.profile||P.profile==="off")return;P.log.push({k:kind,p:P.profile});
+  const c=aud();if(!c||!P.volume)return;const pr=PROF[P.profile]||PROF.suave;
+  const o=c.createGain();o.gain.value=P.volume/100*pr.k;
+  if(pr.lp){const f=c.createBiquadFilter();f.type="lowpass";f.frequency.value=pr.lp;o.connect(f);f.connect(c.destination);}else o.connect(c.destination);
+  const j=0.94+Math.random()*0.12;if(SHAPE[kind])SHAPE[kind](c,o,c.currentTime+0.005,j);}
+function saveKbd(){localStorage.setItem("zw_kbd",JSON.stringify({p:__snd.profile,v:__snd.volume}));}
+function initCfg(){
+  try{const o=JSON.parse(localStorage.getItem("zw_kbd")||"{}");if(o.p)__snd.profile=o.p;if(o.v!=null)__snd.volume=+o.v;}catch(e){}
+  const ks=document.querySelectorAll("#ksnd span");
+  const sync=()=>{ks.forEach(s=>s.classList.toggle("on",s.dataset.p===__snd.profile));kvol.value=__snd.volume;kvv.textContent=__snd.volume+"%";};
+  ks.forEach(s=>s.onclick=()=>{__snd.profile=s.dataset.p;saveKbd();sync();});
+  kvol.oninput=()=>{__snd.volume=+kvol.value;saveKbd();sync();};
+  ktest.onclick=()=>{[["letter",0],["letter",180],["space",360],["enter",600],["del",800],["mod",950]].forEach(([k,t])=>setTimeout(()=>play(k),t));};
+  sync();
+}
+const kvol=document.getElementById("kvol"),kvv=document.getElementById("kvv"),ktest=document.getElementById("ktest");
+initCfg();
+
 // histórico de cópias
 function renderCopies(){
   cpop.innerHTML="";
