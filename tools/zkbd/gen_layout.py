@@ -117,6 +117,7 @@ def main():
         kb = pg.evaluate("() => { const r = document.getElementById('kbd').getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; }")
         if [round(v) for v in kb] != [0, 400, 1024, 200]:
             raise SystemExit("gen_layout: gaveta fora de (0,400,1024,200): %r" % (kb,))
+        gr = pg.evaluate("() => { const r = document.getElementById('kgrip').getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)]; }")
         blocos = []
         for layer in range(3):
             pg.locator("#kbd .kpseg .s").nth(layer).click()
@@ -150,6 +151,7 @@ def main():
         '#include "zkbd.h"',
         "",
         "const zrect ZK_DRAWER = {0, 400, 1024, 200};",
+        "const zrect ZK_GRIP = {%d, %d, %d, %d};" % tuple(gr),
         "",
         "const zkeydef ZK_KEYS[] = {",
     ]

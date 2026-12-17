@@ -32,6 +32,7 @@ void zkbd_icon(const char *name, int cx, int cy, int s, uint32_t rgb, double alp
 
 /* Layout gerado (definido em layout_gen.h, incluido SO por zkbd_draw.c). */
 extern const zrect ZK_DRAWER;
+extern const zrect ZK_GRIP;     /* alca (handle) da gaveta */
 extern const zkeydef ZK_KEYS[];
 extern const int ZK_NKEYS;
 

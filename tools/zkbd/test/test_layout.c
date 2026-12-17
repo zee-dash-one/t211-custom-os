@@ -210,19 +210,130 @@ static void checa_primitivas(void) {
     zui_close();
 }
 
-/* icones: desenham algo, e nao saem do quadro */
+static int acesos(int w, int h) {
+    int n = 0;
+    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) n += px(x, y) != 0;
+    return n;
+}
+
+/* icones: cada um desenha algo sobre quadro LIMPO (zerado antes), e nao sai do quadro.
+   Negativos: alfa 0, nome desconhecido e lado 0 tem de acender 0 pixels. */
 static void checa_icones(void) {
     const char *nomes[] = {"mic", "clip", "bolt", "battery", "temp"};
     zui_open_mem(64, 64);
     for (int i = 0; i < 5; i++) {
+        zui_fill((zrect){0, 0, 64, 64}, 0);
         zkbd_icon(nomes[i], 32, 32, 16, 0xffffffu, 1);
-        int acesos = 0;
-        for (int y = 0; y < 64; y++) for (int x = 0; x < 64; x++) acesos += px(x, y) != 0;
-        CHECA(acesos > 10, "icone vazio");
+        CHECA(acesos(64, 64) > 10, "icone vazio (quadro zerado antes)");
+        zui_fill((zrect){0, 0, 64, 64}, 0);
         zkbd_icon(nomes[i], 0, 0, 40, 0xffffffu, 1);
         zkbd_icon(nomes[i], 63, 63, 40, 0xffffffu, 1);
     }
+    zui_fill((zrect){0, 0, 64, 64}, 0);
+    zkbd_icon("mic", 32, 32, 16, 0xffffffu, 0);
+    CHECA(acesos(64, 64) == 0, "negativo: alfa 0 acendeu pixels");
+    zkbd_icon("nao_existe", 32, 32, 16, 0xffffffu, 1);
+    CHECA(acesos(64, 64) == 0, "negativo: icone desconhecido acendeu pixels");
+    zkbd_icon("clip", 32, 32, 0, 0xffffffu, 1);
+    CHECA(acesos(64, 64) == 0, "negativo: lado 0 acendeu pixels");
     zui_close();
+}
+
+/* ---- medidas literais do mockup (Global Constraints) ---- */
+static const zkeydef *at(int l, int x, int y) {
+    for (int i = 0; i < ZK_NKEYS; i++)
+        if (ZK_KEYS[i].layer == l && ZK_KEYS[i].r.x == x && ZK_KEYS[i].r.y == y) return &ZK_KEYS[i];
+    return NULL;
+}
+static int ok_at(int l, int x, int y, const char *id, int w) {
+    const zkeydef *k = at(l, x, y);
+    return k && strcmp(k->id, id) == 0 && k->r.w == w && k->r.h == 42;
+}
+static int linha_y(int r) { return 417 + 47 * r; }
+
+/* ABC e #+= : blocos de 397 com vao de 10 ate o centro; letras 56; bordas 92; Tab/Enter 61; linha 4 */
+static void checa_medidas_brick(int l) {
+    const int ys[4] = {417, 464, 511, 558};
+    CHECA(ZK_GRIP.h == 12, "alca com altura != 12");
+    CHECA(ZK_DRAWER.y == 400 && ZK_DRAWER.h <= 200, "gaveta: topo ou altura fora");
+    /* linha 1 esquerda 12..409 (397) e direita 615..1012 (397); vao de 10 ate o painel (419..605) */
+    int e_min = 9999, e_max = -1, d_min = 9999, d_max = -1;
+    for (int i = 0; i < ZK_NKEYS; i++) {
+        const zkeydef *k = &ZK_KEYS[i];
+        if (k->layer != l || k->style == ZKS_CENTRO || k->r.y != 417) continue;
+        if (k->r.x < 407) { if (k->r.x < e_min) e_min = k->r.x; if (k->r.x + k->r.w > e_max) e_max = k->r.x + k->r.w; }
+        else { if (k->r.x < d_min) d_min = k->r.x; if (k->r.x + k->r.w > d_max) d_max = k->r.x + k->r.w; }
+    }
+    CHECA(e_min == 12 && e_max - e_min <= 397 && e_max == 409, "bloco esquerdo fora de 12..409");
+    CHECA(d_min == 615 && d_max == 1012, "bloco direito fora de 615..1012");
+    const zkeydef *p = find(l, "panel", -1);
+    CHECA(p && p->r.x == 419 && p->r.w == 186, "centro fora de x=419 w=186");
+    CHECA(p && p->r.x - e_max == 10 && d_min - (p->r.x + p->r.w) == 10, "vao de 10 px ao centro ausente");
+    /* teclas de linha: altura 42 e topos em 417/464/511/558 */
+    for (int i = 0; i < ZK_NKEYS; i++) {
+        const zkeydef *k = &ZK_KEYS[i];
+        if (k->layer != l || k->style == ZKS_CENTRO || !strncmp(k->id, "seg", 3)) continue;
+        int ok_y = 0;
+        for (int r = 0; r < 4; r++) if (k->r.y == ys[r]) ok_y = 1;
+        CHECA(ok_y && k->r.h == 42, "tecla fora dos topos 417/464/511/558 ou altura != 42");
+        /* letras, simbolos das linhas 1-3: 56 ; bordas 92 ; Tab/Enter 61 */
+        if (k->r.y <= 511) {
+            const char *borda[] = {"esc", "shift", "bksp", "ok"};
+            int e = 0;
+            for (int b = 0; b < 4; b++) if (!strcmp(k->id, borda[b])) { CHECA(k->r.w == 92, "borda fora de 92"); e = 1; }
+            if (!strcmp(k->id, "tab") || !strcmp(k->id, "enter")) { CHECA(k->r.w == 61, "tab/enter fora de 61"); e = 1; }
+            if (!e && k->id[0] == 'c') CHECA(k->r.w == 56, "letra/simbolo fora de 56");
+        }
+    }
+    /* linha 2 deslocada meia letra para fora: a (78) contra q (109) */
+    if (l == 0) {
+        CHECA(at(0, 78, 464) && !strcmp(at(0, 78, 464)->id, "c_61"), "linha 2 sem a em x=78");
+        CHECA(at(0, 109, 417) && !strcmp(at(0, 109, 417)->id, "c_71"), "linha 1 sem q em x=109");
+        int d = 109 - 78;
+        CHECA(d >= 28 && d <= 34, "deslocamento da linha 2 fora de 28..34");
+    }
+    /* linha 4: Ctrl 52, fn 50, Alt 52, smile 46, mic 46, @ 46, > 46 ; espaco 330..380 ; direita 46 */
+    CHECA(ok_at(l, 12, 558, "ctrl", 52) && ok_at(l, 69, 558, "fn", 50) && ok_at(l, 124, 558, "alt", 52), "linha 4: Ctrl/fn/Alt fora de 52/50/52");
+    CHECA(ok_at(l, 181, 558, "smile", 46) && ok_at(l, 232, 558, "mic", 46), "linha 4: smile/mic fora de 46");
+    CHECA(ok_at(l, 283, 558, "c_40", 46) && ok_at(l, 334, 558, "c_3e", 46), "linha 4: @ e > fora de 46");
+    const zkeydef *sp = find(l, "space", 558);
+    CHECA(sp && sp->r.w >= 330 && sp->r.w <= 380, "espaco fora de 330..380");
+    CHECA(ok_at(l, 762, 558, "c_21", 46) && ok_at(l, 813, 558, "c_3f", 46) && ok_at(l, 864, 558, "c_23", 46) &&
+          ok_at(l, 915, 558, "c_2f", 46) && ok_at(l, 966, 558, "c_b4", 46), "linha 4: ! ? # / ´ fora de 46");
+}
+
+/* 123: grade reta. esquerda 6 slots iguais de 62 (vao 5); direita numpad 5 colunas 75/76 */
+static void checa_grade123(void) {
+    const int xs[6] = {12, 79, 146, 213, 280, 347};
+    const int ys[3] = {417, 464, 511};
+    for (int r = 0; r < 3; r++) {
+        int n = 0;
+        for (int i = 0; i < ZK_NKEYS; i++) {
+            const zkeydef *k = &ZK_KEYS[i];
+            if (k->layer != 1 || k->r.y != ys[r] || k->r.x >= 407) continue;
+            n++;
+            int ok = 0;
+            for (int c = 0; c < 6; c++) if (k->r.x == xs[c]) ok = 1;
+            CHECA(ok && k->r.w == 62 && k->r.h == 42, "123: tecla da esquerda fora da grade de 62");
+        }
+        CHECA(n == 6, "123: esquerda sem 6 teclas na linha");
+    }
+    /* linha 4 esquerda (ctrl fn alt smile mic space) e numpad na direita */
+    CHECA(ok_at(1, 12, 558, "ctrl", 52) && ok_at(1, 69, 558, "fn", 50) && ok_at(1, 124, 558, "alt", 52), "123 linha 4: Ctrl/fn/Alt");
+    CHECA(ok_at(1, 181, 558, "smile", 46) && ok_at(1, 232, 558, "mic", 46), "123 linha 4: smile/mic");
+    const zkeydef *sp = find(1, "space", 558);
+    CHECA(sp && sp->r.x == 283 && sp->r.w == 322, "123: espaco fora de 283/322 (valor do mock)");
+    /* numpad: colunas e ids por posicao (cols 615,695,776,856,937; larguras 75,76,75,76,75) */
+    const int cx[5] = {615, 695, 776, 856, 937}, cw[5] = {75, 76, 75, 76, 75};
+    const char *ids[4][5] = {
+        {"c_37", "c_38", "c_39", "c_2f", "bksp"},
+        {"c_34", "c_35", "c_36", "c_2a", "enter"},
+        {"c_31", "c_32", "c_33", "c_2d", "ok"},
+        {"c_30", "c_2c", "c_2e", "c_2b", "c_3d"},
+    };
+    for (int r = 0; r < 4; r++)
+        for (int c = 0; c < 5; c++)
+            CHECA(ok_at(1, cx[c], linha_y(r), ids[r][c], cw[c]), "123 numpad: tecla fora da posicao");
 }
 
 int main(void) {
@@ -235,6 +346,9 @@ int main(void) {
     checa_camada_abc_simbolos(0);
     checa_camada_abc_simbolos(2);
     checa_centro(0); checa_centro(1); checa_centro(2);
+    checa_medidas_brick(0);
+    checa_medidas_brick(2);
+    checa_grade123();
 
     /* camada 123: grade de numpad (5 colunas) e sem @ > */
     CHECA(has_id(1, "esc") && has_id(1, "shift") && has_id(1, "bksp") && has_id(1, "enter"), "123 sem bordas");

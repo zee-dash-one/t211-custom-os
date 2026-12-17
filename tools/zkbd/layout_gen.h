@@ -5,6 +5,7 @@
 #include "zkbd.h"
 
 const zrect ZK_DRAWER = {0, 400, 1024, 200};
+const zrect ZK_GRIP = {12, 401, 1000, 12};
 
 const zkeydef ZK_KEYS[] = {
     /* camada 0: ABC */
