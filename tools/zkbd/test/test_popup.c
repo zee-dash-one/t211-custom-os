@@ -180,7 +180,7 @@ static int test_swipe(void)
         row_join(&s, 0, b, sizeof b);
         CHECK(!strcmp(b, "Del palavra ^W linha ^U"));
     }
-    CHECK(nout == 1 && out[0].special == ZS_BKSP);      /* o toque inicial ainda digita ⌫ */
+    CHECK(nout == 0);                                   /* swipe em ⌫ nao digita nada antes da escolha */
     nout = 0;
     for (long t = 100; t < 1600; t += 50)               /* o popup para a repeticao */
         ev(&s, 1, cxk(bk), cyk(bk) - 14, T + t);
@@ -205,7 +205,7 @@ static int test_bksp_cells(void)
         CHECK(c >= 0);
         ev(&s, 1, s.pop.c[c].r.x + 2, s.pop.c[c].r.y + 2, T);
         ev(&s, 0, s.pop.c[c].r.x + 2, s.pop.c[c].r.y + 2, T + 10);
-        CHECK(nout == 2 && out[1].special == sp[i]);
+        CHECK(nout == 1 && out[0].special == sp[i]);      /* so a acao escolhida sai, uma vez */
     }
     return 0;
 }
@@ -213,17 +213,28 @@ static int test_bksp_cells(void)
 static int test_arrows(void)
 {
     zkbd_state s;
-    int l = find("left", 0), d = find("down", 0);
-    int c;
+    int d = find("down", 0);
 
     zkbd_init(&s); nout = 0; T = 1000;
-    swipe_xy(&s, cxk(l), cyk(l), 14);
-    CHECK(s.pop.open == 1 && s.pop.n == 1);
-    c = cell_of(&s, "Home");
-    CHECK(c >= 0 && s.pop.c[c].k.special == ZS_HOME);
-    zkbd_init(&s); T = 1000; nout = 0;
-    swipe_xy(&s, cxk(d), cyk(d), 14);
-    CHECK(cell_of(&s, "PgDn") >= 0);
+    {
+        /* ←, →, ↑, ↓: swipe nao emite nada; escolher a celula emite so a acao (Home/End/PgUp/PgDn) */
+        const char *cel[4] = {"Home", "End", "PgUp", "PgDn"};
+        const int sp[4] = {ZS_HOME, ZS_END, ZS_PGUP, ZS_PGDN};
+        const char *ids[4] = {"left", "right", "up", "down"};
+        int k;
+        for (k = 0; k < 4; k++) {
+            int key = find(ids[k], 0), c;
+            zkbd_init(&s); nout = 0; T = 1000;
+            swipe_xy(&s, cxk(key), cyk(key), 14);
+            CHECK(s.pop.open == 1 && s.pop.n == 1 && nout == 0);
+            c = cell_of(&s, cel[k]);
+            CHECK(c >= 0 && s.pop.c[c].k.special == sp[k]);
+            ev(&s, 1, s.pop.c[c].r.x + 2, s.pop.c[c].r.y + 2, T);
+            ev(&s, 0, s.pop.c[c].r.x + 2, s.pop.c[c].r.y + 2, T + 10);
+            CHECK(nout == 1 && out[0].special == sp[k]);
+        }
+    }
+    (void)d;
     return 0;
 }
 
@@ -421,34 +432,110 @@ static int test_draw(void)
     return 0;
 }
 
-static int test_vib(const char *conf0)
+/* toque rapido em ⌫ emite uma vez so (na soltura); ⌫ segurado repete e vibra uma vez so */
+static int test_rep_tap_and_hold(void)
 {
     zkbd_state s;
-    FILE *f;
-    int a = find("c_61", 0), e = find("c_65", 0);
+    int bk = find("bksp", 0);
+    int i;
+    long t;
 
     zvib_set_sink(vib_stub);
     zvib_enable(1);
     zkbd_init(&s); nout = 0; T = 1000; vibs = 0;
-    tap_xy(&s, cxk(a), cyk(a));
-    tap_xy(&s, cxk(a), cyk(a));
-    tap_xy(&s, cxk(a), cyk(a));
-    CHECK(vibs == 3 && vib_ms == 15);
-    ev(&s, 1, cxk(e), cyk(e), T);                       /* um toque so pulsa uma vez, sem batidas */
-    ev(&s, 1, cxk(e), cyk(e), T + 30);
-    ev(&s, 0, cxk(e), cyk(e), T + 60);
-    CHECK(vibs == 4);
+    tap_xy(&s, cxk(bk), cyk(bk));
+    CHECK(nout == 1 && out[0].special == ZS_BKSP && vibs == 1);
 
-    f = fopen(conf0, "w");
-    CHECK(f != NULL);
-    fprintf(f, "// comentario\n# outro\nvibrar = 0\n");
-    fclose(f);
-    CHECK(zvib_conf_load(conf0) == 0);
     zkbd_init(&s); nout = 0; T = 1000; vibs = 0;
-    tap_xy(&s, cxk(a), cyk(a));
-    CHECK(vibs == 0);
-    CHECK(zvib_conf_load("/nonexistent/zterm.conf") == 1);
-    zvib_enable(1);
+    ev(&s, 1, cxk(bk), cyk(bk), T);
+    CHECK(nout == 0);                                   /* antes de 120 ms nada saiu */
+    for (t = 50; t <= 1500; t += 50)
+        ev(&s, 1, cxk(bk), cyk(bk), T + t);
+    i = nout;
+    CHECK(i >= 10 && out[0].special == ZS_BKSP && out[i - 1].special == ZS_BKSP);
+    CHECK(vibs == 1);                                   /* repeticao nao vibra */
+    ev(&s, 0, cxk(bk), cyk(bk), T + 1550);
+    CHECK(nout <= i + 1);                               /* soltar: no maximo a repeticao que ja vencia (zgest) */
+    return 0;
+}
+
+/* arrasto antes de 120 ms: popup sem nada emitido; depois de 120 ms de repouso a 1a acao ja saiu (trade-off) */
+static int test_rep_dwell(void)
+{
+    zkbd_state s;
+    int bk = find("bksp", 0);
+
+    zkbd_init(&s); nout = 0; T = 1000;
+    ev(&s, 1, cxk(bk), cyk(bk), T);
+    ev(&s, 1, cxk(bk), cyk(bk) - 14, T + 60);
+    CHECK(s.pop.open == 1 && nout == 0);
+    ev(&s, 0, cxk(bk), cyk(bk) - 14, T + 70);
+
+    zkbd_init(&s); nout = 0; T = 1000;
+    ev(&s, 1, cxk(bk), cyk(bk), T);
+    ev(&s, 1, cxk(bk), cyk(bk), T + 130);
+    CHECK(nout == 1 && out[0].special == ZS_BKSP);      /* repousou 120 ms: saiu a 1a acao */
+    ev(&s, 1, cxk(bk), cyk(bk) - 14, T + 150);
+    CHECK(s.pop.open == 1 && nout == 1);                 /* o arrasto ainda abre o popup */
+    return 0;
+}
+
+/* grava conf, carrega e devolve o valor usado; o efeito e conferido contando pulsos (sem zvib_enable) */
+static int carrega(const char *path, const char *conteudo, int *ligado)
+{
+    FILE *f = fopen(path, "w");
+    zkbd_state s;
+    int r;
+
+    if (!f)
+        return -1;
+    fputs(conteudo, f);
+    fclose(f);
+    r = zvib_conf_load(path);
+    zkbd_init(&s); nout = 0; T = 1000; vibs = 0;
+    tap_xy(&s, cxk(find("c_61", 0)), cyk(find("c_61", 0)));
+    *ligado = vibs;
+    return r;
+}
+
+static int test_vib(const char *conf0)
+{
+    static const struct { const char *txt; int val; } casos[] = {
+        {"vibrar=0\n", 0},          /* desliga: primeiro, para ver o religar depois */
+        {"vibrar=1\n", 1},
+        {"vibrar=0\n", 0},
+        {"vibrar=abc\n", 1},        /* lixo = padrao (ligado), nao desliga */
+        {"vibrar=0\n", 0},
+        {"vibrar=\n", 1},           /* vazio = padrao */
+        {"vibrar=0\n", 0},
+        {"vibrar= 1\n", 1},
+        {"vibrar=0\n", 0},
+        {"vibrar = 0  \n", 0},      /* espacos ao redor sao ignorados */
+        {"vibrar=0\r\n", 0},
+        {"vibrar=00\n", 1},         /* so 0 e 1 valem */
+        {"// vibrar=0\n", 1},      /* comentario */
+        {"# vibrar=0\n", 1},
+        {"outra=0\n", 1},          /* chave que nao e a nossa */
+    };
+    size_t i;
+    int ligado, r;
+
+    zvib_set_sink(vib_stub);
+    for (i = 0; i < sizeof casos / sizeof casos[0]; i++) {
+        r = carrega(conf0, casos[i].txt, &ligado);
+        if (r != casos[i].val || ligado != casos[i].val) {
+            fprintf(stderr, "caso %zu [%s]: carregou %d, pulsos %d, esperado %d\n", i, casos[i].txt, r, ligado, casos[i].val);
+            return 1;
+        }
+        n_ok += 2;
+    }
+    {
+        zkbd_state s;
+        CHECK(zvib_conf_load("/nonexistent/zterm.conf") == 1);   /* arquivo ausente = ligado (estava desligado) */
+        zkbd_init(&s); nout = 0; T = 1000; vibs = 0;
+        tap_xy(&s, cxk(find("c_61", 0)), cyk(find("c_61", 0)));
+        CHECK(vibs == 1);
+    }
     return 0;
 }
 
@@ -476,6 +563,8 @@ int main(int argc, char **argv)
     rc |= test_draw();
     rc |= test_two_char();
     rc |= test_later_tap();
+    rc |= test_rep_tap_and_hold();
+    rc |= test_rep_dwell();
     rc |= test_vib(argv[2]);
     if (rc)
         return 1;

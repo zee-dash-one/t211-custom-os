@@ -45,8 +45,19 @@ int zvib_conf_load(const char *path)
         *eq = '\0';
         while (eq > p && (eq[-1] == ' ' || eq[-1] == '\t'))
             *--eq = '\0';
-        if (strcmp(p, "vibrar") == 0)
-            val = atoi(v) != 0;
+        if (strcmp(p, "vibrar") == 0) {
+            /* so "0" desliga e "1" liga (espacos nas pontas ignorados); qualquer outro valor mantem o padrao */
+            while (*v == ' ' || *v == '\t')
+                v++;
+            while (*v && strchr(" \t\r\n", v[strlen(v) - 1]))
+                v[strlen(v) - 1] = '\0';
+            if (strcmp(v, "0") == 0)
+                val = 0;
+            else if (strcmp(v, "1") == 0)
+                val = 1;
+            else
+                val = 1;
+        }
     }
     fclose(f);
     enabled = val;

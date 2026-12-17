@@ -13,8 +13,9 @@ make -s -C "$D" arm
 $SSH 'mkdir -p /tmp/zkbd /etc/zterm'
 cat "$D/build/arm/zkbd-type" | $SSH 'cat > /tmp/zkbd/zkbd-type && chmod 755 /tmp/zkbd/zkbd-type'
 # configuracao: so se o aparelho nao tiver (e do Hil; nao sobrescreve)
-$SSH 'test -f /etc/zterm/variants || cat > /etc/zterm/variants' < "$D/data/variants.conf"
-$SSH 'test -f /etc/zterm/zterm.conf || cat > /etc/zterm/zterm.conf' < "$D/../../overlay/etc/zterm/zterm.conf"
+# grava em arquivo temporario e so troca quando a copia termina (falha no meio nao deixa vazio)
+$SSH 'test -s /etc/zterm/variants || { cat > /etc/zterm/variants.tmp && mv /etc/zterm/variants.tmp /etc/zterm/variants; }' < "$D/data/variants.conf"
+$SSH 'test -s /etc/zterm/zterm.conf || { cat > /etc/zterm/zterm.conf.tmp && mv /etc/zterm/zterm.conf.tmp /etc/zterm/zterm.conf; }' < "$D/../../overlay/etc/zterm/zterm.conf"
 
 OUT=$($SSH <<'REMOTO'
 P=""

@@ -21,6 +21,10 @@
 #define ZG_CANCEL_PX 12
 #define ZG_REP_FIRST_MS 400
 #define ZG_REP_NEXT_MS 70
+/* ⌫ e setas: a 1a acao sai com o dedo parado 120 ms (ou na soltura, se for toque rapido). Assim um
+   arrasto pra cima antes disso abre o popup sem ter digitado nada. Trade-off: arrasto depois dos 120 ms
+   ainda abre o popup, mas a 1a acao ja saiu (o usuario so deixou o dedo parado). */
+#define ZK_REP_DWELL_MS 120
 
 typedef struct { zkey *out; int n, max; } zout;
 
@@ -132,6 +136,29 @@ static int rep_special(const zkbd_state *s, const char *id)
     if (streq(id, "right")) return s->fn ? ZS_END : ZS_RIGHT;
     if (streq(id, "up")) return s->fn ? ZS_PGUP : ZS_UP;
     return s->fn ? ZS_PGDN : ZS_DOWN;     /* down */
+}
+
+/* ---- repeticao (⌫ e setas): a 1a acao nao sai na descida ---- */
+
+/* descida numa tecla de repeticao: grava a saida e arma a 1a acao (sai no repouso, na soltura ou nunca) */
+static void rep_begin(zkbd_state *s, int idx, long ms)
+{
+    s->rep.special = rep_special(s, ZK_KEYS[idx].id);
+    s->rep.cp = 0;
+    s->rep.mods = mods_now(s);
+    s->rep_t0 = ms;
+    s->rep_down = ms;
+    s->rep_armed = 1;
+}
+
+/* emite a 1a acao da tecla de repeticao, se ainda nao saiu */
+static void rep_fire(zkbd_state *s, zout *o)
+{
+    if (!s->rep_armed)
+        return;
+    s->rep_armed = 0;
+    push(o, s->rep);
+    consume(s);
 }
 
 /* ---- popup de variantes ---- */
@@ -303,6 +330,7 @@ static void open_popup(zkbd_state *s, int idx)
     s->pop.key = idx;
     s->pop.hl = -1;
     s->rep.special = 0;          /* a repeticao para: o popup assume o dedo */
+    s->rep_armed = 0;
     zg_reset(s);
 }
 
@@ -392,14 +420,7 @@ static void tap(zkbd_state *s, zout *o, int idx, long ms)
     const char *id = ZK_KEYS[idx].id;
     unsigned bit;
 
-    if (is_rep(id)) {                     /* repete: a saida fica gravada e sai de novo no REPEAT */
-        s->rep.special = rep_special(s, id);
-        s->rep.cp = 0;
-        s->rep.mods = mods_now(s);
-        s->rep_t0 = ms;
-        push(o, s->rep);
-        consume(s);
-    } else if (streq(id, "shift")) {
+    if (streq(id, "shift")) {
         if (s->fn) {
             s->caps = !s->caps;
             if (s->fn == 1) s->fn = 0;
@@ -500,21 +521,27 @@ int zkbd_touch(zkbd_state *s, const ztouch *ev, zkey *out, int max)
         zg_set_repeat(&s->zg, s->press >= 0 && is_rep(ZK_KEYS[s->press].id));
         if (s->press >= 0)
             zvib_press();
+        if (s->press >= 0 && is_rep(ZK_KEYS[s->press].id))
+            rep_begin(s, s->press, ev->ms);
     }
+    if (s->rep_armed && s->press >= 0 && ev->ms - s->rep_down >= ZK_REP_DWELL_MS)
+        rep_fire(s, &o);                  /* repouso: a 1a acao sai sem esperar a soltura */
     n = zg_feed(&s->zg, ev, g, 8);
     for (i = 0; i < n; i++) {
         switch (g[i].t) {
-        case ZG_TAP:
-            if (s->press >= 0) tap(s, &o, s->press, ev->ms);
+        case ZG_TAP:                      /* tecla de repeticao: o TAP da descida nao digita (rep_begin) */
+            if (s->press >= 0 && !is_rep(ZK_KEYS[s->press].id)) tap(s, &o, s->press, ev->ms);
             break;
         case ZG_LONG:
             if (s->press >= 0) hold(s, &o, s->press);
             break;
         case ZG_REPEAT:
-            if (s->press >= 0 && s->rep.special && ev->ms - s->rep_t0 <= ZK_REPEAT_MAX_MS)
+            if (s->press >= 0 && s->rep.special && !s->rep_armed && ev->ms - s->rep_t0 <= ZK_REPEAT_MAX_MS)
                 push(&o, s->rep);
             break;
         case ZG_UP_EVENT:
+            if (s->press >= 0 && is_rep(ZK_KEYS[s->press].id))
+                rep_fire(s, &o);          /* toque rapido em ⌫/seta: a acao sai na soltura */
             s->held = 0;
             s->press = -1;
             s->rep.special = 0;

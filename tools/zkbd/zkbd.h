@@ -85,6 +85,8 @@ typedef struct zkbd_state {
     zkey rep;                          /* saida repetida enquanto a tecla de repeticao estiver presa */
     long shift_tap_ms;                 /* ultimo toque em ⇧ (para o duplo toque) */
     long rep_t0;                       /* inicio da repeticao presa (para o teto ZK_REPEAT_MAX_MS) */
+    int rep_armed;                     /* tecla de repeticao presa, primeira acao ainda nao emitida */
+    long rep_down;                     /* descida da tecla de repeticao (para o tempo de repouso) */
     zgstate zg;
     zkbd_popup pop;
     int swallow;                       /* toque que fechou o popup: engole ate soltar */
