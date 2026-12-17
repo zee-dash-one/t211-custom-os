@@ -19,6 +19,11 @@ int zutf8_next(const char *s, uint32_t *cp);
 /* Largura em pixels do texto (soma dos avancos; tofu tem largura > 0). */
 int zfont_text_w(int px, const char *utf8);
 
+/* Libera fontes e cache (para testes com ASan: nada fica vivo ao sair). */
+void zfont_close(void);
+/* Quantos glifos (cp, px) estao no cache agora (limitado a ZF_CACHE_MAX). */
+int zfont_cache_count(void);
+
 /* Distancia do topo da linha ate a linha de base, em pixels. */
 int zfont_ascent(int px);
 

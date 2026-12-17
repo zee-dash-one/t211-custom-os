@@ -22,7 +22,21 @@ static void fb_init(int w, int h) {
     if (!canvas) { perror("zui: quadro"); exit(1); }
 }
 
-void zui_open_mem(int w, int h) { fb_init(w, h); }
+void zui_open_mem(int w, int h) { fb_init(w, h); fbmem = NULL; }
+
+/* Teste: fb falsa (fakefb, stride dado) no lugar do /dev/fb0. */
+void zui_open_fake(int w, int h, unsigned char *fakefb, int stride) {
+    fb_init(w, h);
+    fbmem = fakefb;
+    fbstride = stride;
+}
+
+void zui_close(void) {
+    free(canvas);
+    canvas = NULL;
+    CW = CH = 0;
+    fbmem = NULL;
+}
 
 void zui_open(void) {
     struct fb_var_screeninfo v;

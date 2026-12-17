@@ -14,19 +14,36 @@
 #pragma GCC diagnostic pop
 
 #define ZF_MAXF 8
-#define ZF_CACHE 512
+#define ZF_CACHE 4096      /* tabela de dispersao (potencia de 2), sondagem linear */
+#define ZF_CACHE_MAX 3072  /* ao atingir, esvazia tudo (libera os bitmaps): memoria limitada */
 
 static struct { stbtt_fontinfo info; unsigned char *data; } fonts[ZF_MAXF];
 static int nfonts;
 
-typedef struct { uint32_t cp; int px, found, w, h, xo, yo, adv; unsigned char *bmp; } zglyph;
+typedef struct { uint32_t cp; int px, used, found, w, h, xo, yo, adv; unsigned char *bmp; } zglyph;
 static zglyph cache[ZF_CACHE];
-static int ncache, cache_next;
+static int ncache;
 
 static void cache_clear(void) {
-    for (int i = 0; i < ncache; i++) stbtt_FreeBitmap(cache[i].bmp, NULL);
-    ncache = cache_next = 0;
+    for (int i = 0; i < ZF_CACHE; i++)
+        if (cache[i].used) stbtt_FreeBitmap(cache[i].bmp, NULL);
+    memset(cache, 0, sizeof cache);
+    ncache = 0;
 }
+
+static unsigned slot_of(uint32_t cp, int px) {
+    uint32_t h = cp * 2654435761u ^ (uint32_t)px * 40503u;
+    h ^= h >> 15;
+    return h & (ZF_CACHE - 1);
+}
+
+void zfont_close(void) {
+    cache_clear();
+    for (int i = 0; i < nfonts; i++) free(fonts[i].data);
+    nfonts = 0;
+}
+
+int zfont_cache_count(void) { return ncache; }
 
 int zfont_init(const char *const *paths, int n) {
     cache_clear();
@@ -80,32 +97,33 @@ int zutf8_next(const char *s, uint32_t *cp) {
 static int tofu_adv(int px) { return px * 6 / 10 + 2; }
 
 static zglyph *glyph(uint32_t cp, int px) {
-    zglyph *g;
+    unsigned i = slot_of(cp, px);
+    zglyph t;
     int fi;
-    for (int i = 0; i < ncache; i++)
+    for (int n = 0; n < ZF_CACHE && cache[i].used; n++, i = (i + 1) & (ZF_CACHE - 1))
         if (cache[i].cp == cp && cache[i].px == px) return &cache[i];
     fi = find_font(cp);
-    if (ncache < ZF_CACHE) g = &cache[ncache++];
-    else {
-        g = &cache[cache_next];
-        cache_next = (cache_next + 1) % ZF_CACHE;
-        stbtt_FreeBitmap(g->bmp, NULL);
-    }
-    memset(g, 0, sizeof *g);
-    g->cp = cp;
-    g->px = px;
-    g->found = fi >= 0;
+    memset(&t, 0, sizeof t);
+    t.cp = cp;
+    t.px = px;
+    t.used = 1;
+    t.found = fi >= 0;
     if (fi >= 0) {
         stbtt_fontinfo *info = &fonts[fi].info;
         float sc = stbtt_ScaleForPixelHeight(info, (float)px);
         int adv, lsb;
         stbtt_GetCodepointHMetrics(info, (int)cp, &adv, &lsb);
-        g->adv = (int)lroundf(adv * sc);
-        g->bmp = stbtt_GetCodepointBitmap(info, 0, sc, (int)cp, &g->w, &g->h, &g->xo, &g->yo);
+        t.adv = (int)lroundf(adv * sc);
+        t.bmp = stbtt_GetCodepointBitmap(info, 0, sc, (int)cp, &t.w, &t.h, &t.xo, &t.yo);
     } else {
-        g->adv = tofu_adv(px);
+        t.adv = tofu_adv(px);
     }
-    return g;
+    if (ncache >= ZF_CACHE_MAX) cache_clear();
+    i = slot_of(cp, px);
+    while (cache[i].used) i = (i + 1) & (ZF_CACHE - 1);   /* ncache < ZF_CACHE: sempre ha vaga */
+    cache[i] = t;
+    ncache++;
+    return &cache[i];
 }
 
 int zfont_get(uint32_t cp, int px, zfglyph *out) {

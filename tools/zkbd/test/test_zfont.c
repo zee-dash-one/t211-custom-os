@@ -80,11 +80,81 @@ int main(void) {
     zui_text(20, -50, -50, 0xe8e6f0, "fora da tela");
     zui_text(20, 290, 70, 0xe8e6f0, "borda direita");
     zui_rrect((zrect){10, 40, 80, 30}, 8, 0x3c3458, 0.5);
-    zui_flush((zrect){0, 0, 300, 80});
-    zui_flush((zrect){-5, -5, 1000, 1000});
     CHECA(zui_get(0, 0) == 0x101119, "fundo preenchido");
     CHECA(zui_get(40, 55) != 0x101119, "retangulo arredondado pintou");
     CHECA(zui_get(10, 40) == 0x101119, "canto arredondado nao pinta o canto");
+    zui_close();
+
+    /* flush real: fb falsa com stride 4096 e guardas em volta; so o retangulo (recortado) pode mudar */
+    {
+        enum { FW = 1024, FH = 600, STR = 4096, G = 64 };
+        static unsigned char mem[G + STR * FH + G];
+        unsigned char *fb = mem + G;
+        static const zrect casos[] = {
+            {-5, -5, 1000, 1000}, {1020, 590, 50, 50}, {0, 0, 0, 0}, {500, 300, -3, -3},
+            {-100, 700, 50, 50}, {300, 100, 40, 20},
+        };
+        int nc = (int)(sizeof casos / sizeof casos[0]);
+        for (int c = 0; c < nc; c++) {
+            zrect r = casos[c];
+            int x0 = r.x < 0 ? 0 : r.x, y0 = r.y < 0 ? 0 : r.y;
+            int x1 = r.x + r.w > FW ? FW : r.x + r.w, y1 = r.y + r.h > FH ? FH : r.y + r.h;
+            int dentro = x1 > x0 && y1 > y0;
+            memset(mem, 0x55, sizeof mem);
+            zui_open_fake(FW, FH, fb, STR);
+            zui_fill((zrect){0, 0, FW, FH}, 0x00C0FFEE);
+            zui_fill((zrect){0, 0, 0, 0}, 0x0);   /* vazio nao mexe */
+            zui_flush(r);
+            int bad = 0;
+            for (int i = 0; i < G; i++) if (mem[i] != 0x55 || mem[G + STR * FH + i] != 0x55) bad++;
+            for (int y = 0; y < FH; y++)
+                for (int x = 0; x < FW; x++) {
+                    unsigned char *p = fb + y * STR + x * 4;
+                    int in = dentro && x >= x0 && x < x1 && y >= y0 && y < y1;
+                    if (in) {
+                        if (p[0] != 0xEE || p[1] != 0xFF || p[2] != 0xC0) bad++;
+                    } else if (p[0] != 0x55 || p[1] != 0x55 || p[2] != 0x55 || p[3] != 0x55) bad++;
+                }
+            /* a faixa de padding (x >= 1024 dentro de cada linha) tambem nao pode mudar */
+            for (int y = 0; y < FH; y++)
+                for (int x = FW * 4; x < STR; x++) if (fb[y * STR + x] != 0x55) bad++;
+            if (bad) { printf("FALHA: flush (%d,%d,%d,%d): %d bytes errados\n", r.x, r.y, r.w, r.h, bad); falhas++; }
+            zui_close();
+        }
+    }
+
+    /* cache de glifos: ~3000 pares (glifo, tamanho) distintos; repetir da o mesmo resultado
+       mesmo com esvaziamentos, e o cache fica limitado */
+    {
+        enum { N = 3000 };
+        static unsigned long sig[N][3];
+        int n = 0, maxc = 0, diff = 0;
+        for (uint32_t cp = 0x21; cp < 0x2400 && n < N; cp++)
+            for (int px = 8; px < 40 && n < N; px++) {
+                zfglyph g;
+                unsigned long soma = 0;
+                zfont_get(cp, px, &g);
+                if (g.bmp) for (int k = 0; k < g.w * g.h; k++) soma = soma * 31 + g.bmp[k];
+                sig[n][0] = soma; sig[n][1] = (unsigned long)(g.adv * 1000 + g.w * 10 + g.h); sig[n][2] = cp;
+                n++;
+                if (zfont_cache_count() > 3072) maxc = zfont_cache_count();
+            }
+        CHECA(n == N, "pares suficientes");
+        CHECA(maxc == 0, "cache nunca passa de 3072");
+        n = 0;
+        for (uint32_t cp = 0x21; cp < 0x2400 && n < N; cp++)
+            for (int px = 8; px < 40 && n < N; px++) {
+                zfglyph g;
+                unsigned long soma = 0;
+                zfont_get(cp, px, &g);
+                if (g.bmp) for (int k = 0; k < g.w * g.h; k++) soma = soma * 31 + g.bmp[k];
+                if (soma != sig[n][0] || (unsigned long)(g.adv * 1000 + g.w * 10 + g.h) != sig[n][1]) diff++;
+                n++;
+            }
+        CHECA(diff == 0, "segunda passada igual a primeira (cache nao corrompe)");
+        CHECA(zfont_cache_count() <= 3072, "memoria limitada");
+    }
+    zfont_close();
 
     if (falhas) { printf("test_zfont: %d falha(s)\n", falhas); return 1; }
     printf("test_zfont: ok\n");

@@ -6,6 +6,8 @@ ARMFLAGS = -O2 -static -Wall -I.
 ARMSTRIP = /data/t211-build/buildroot/output/host/bin/arm-buildroot-linux-musleabi-strip
 TESTS = test_zcalc test_zvar test_zgest test_zfont
 ZFONT_SRC = zfont.c zui.c
+# sanitizers so nos testes de host (nunca no arm)
+SANFLAGS = -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer -g
 
 .PHONY: test arm clean
 
@@ -33,7 +35,7 @@ build/test_zgest: test/test_zgest.c zgest.c zgest.h
 
 build/test_zfont: test/test_zfont.c $(ZFONT_SRC) zfont.h zui.h vendor/stb_truetype.h
 	@mkdir -p build
-	$(CC) $(CFLAGS) -o $@ test/test_zfont.c $(ZFONT_SRC) -lm
+	$(CC) $(CFLAGS) $(SANFLAGS) -o $@ test/test_zfont.c $(ZFONT_SRC) -lm
 
 build/glyph_has: test/glyph_has.c $(ZFONT_SRC) zfont.h zui.h vendor/stb_truetype.h
 	@mkdir -p build
