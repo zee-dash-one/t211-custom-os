@@ -66,7 +66,9 @@ Então o terminal local depende do **teclado na tela**. Ele também serve a senh
 - Falta no mockup: PgUp/PgDn não têm efeito (o terminal da demo não rola). A seleção estilo Android é a rodada 5b.
 
 ## Seleção e cópia estilo Android (rodada 5b — proposta aprovada pelo Hil em 17/12/2026)
-Mockup em construção; este texto é o desenho combinado, a ser validado no navegador antes de ir pro aparelho.
+Mockup feito em 17/12/2026 (aguarda o teste do Hil no navegador); este texto é o desenho combinado.
+Limites conhecidos do mockup: o realce não cobre o prefixo `root@z-watcher:~#` quando a seleção atravessa a linha do prompt; as alças podem ficar
+cortadas pela gaveta perto da borda de baixo; testado só com mouse (não em tela de toque real).
 - **Toque longo no texto do terminal** (≥ 450 ms) seleciona a **palavra** sob o dedo. Aparecem **duas alças** arrastáveis (início e fim)
   e uma **barra flutuante** com **Selecionar tudo · Copiar · Colar · Recortar**. Arrastar uma alça aumenta ou diminui a área, com precisão
   de caractere, atravessando linhas. Toque curto fora limpa a seleção.
