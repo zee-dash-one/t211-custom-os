@@ -27,6 +27,9 @@ int zfont_cache_count(void);
 /* Distancia do topo da linha ate a linha de base, em pixels. */
 int zfont_ascent(int px);
 
+/* Altura de linha da primeira fonte (ascent - descent + lineGap), em pixels. */
+int zfont_line_h(int px);
+
 typedef struct { const unsigned char *bmp; int w, h, xo, yo, adv; } zfglyph;
 
 /* Preenche o glifo (alfa 0..255, w x h, deslocamento xo/yo a partir da base e do pen).

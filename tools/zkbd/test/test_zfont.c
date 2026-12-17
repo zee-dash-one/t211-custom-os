@@ -54,6 +54,8 @@ int main(void) {
         "/usr/share/fonts/truetype/dejavu/DejaVuMathTeXGyre.ttf",
     };
     CHECA(zfont_init(cadeia, 3) == 3, "carregar as 3 fontes");
+    CHECA(zfont_line_h(16) > zfont_ascent(16) && zfont_line_h(16) < 2 * 16, "altura de linha entre ascent e 2 em");
+    CHECA(zfont_line_h(32) > zfont_line_h(16), "altura de linha cresce com o tamanho");
     CHECA(zfont_has('a'), "has a");
     CHECA(zfont_has(0x2460), "has circulado a (FreeSans)");
     CHECA(zfont_has(0x20BF), "has bitcoin (FreeSans)");

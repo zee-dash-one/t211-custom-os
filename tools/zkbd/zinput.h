@@ -37,6 +37,11 @@ void zinput_close(void);
 /* Espera ate ~100 ms e devolve um ztouch (tique ou evento). Devolve -1 em erro de leitura
    (dispositivo sumiu, ENODEV etc.) ou de EVIOCGMTSLOTS repetido: o chamador deve sair. */
 int zinput_next(ztouch *out);
+/* Igual a zinput_next, mas tambem espera o fd xfd (pty, -1 = nenhum). Devolve 0 = out preenchido, 1 = so xfd
+   pronto (out intocado), -1 = erro. Os tiques de 100 ms continuam sendo entregues. */
+int zinput_wait(ztouch *out, int xfd);
+/* 1 se ha toque pronto (sem esperar). */
+int zinput_pending(void);
 long zinput_now_ms(void);
 
 #endif

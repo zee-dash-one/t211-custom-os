@@ -174,6 +174,25 @@ static int loadcal(double a[3], double b[3])
     return n == 6 ? 0 : -1;
 }
 
+/* Posicao atual de cada slot segundo o kernel (EVIOCGMTSLOTS). Sem isso, um toque novo que nao
+   reenvia o Y (igual ao ultimo toque, p. ex. o ENTER antes do terminal abrir) sairia com Y = 0. */
+static void seed_slots(void)
+{
+    static const int codes[2] = {ABS_MT_POSITION_X, ABS_MT_POSITION_Y};
+    int k, i, v[11];
+
+    for (k = 0; k < 2; k++) {
+        memset(v, 0, sizeof v);
+        v[0] = codes[k];
+        if (ioctl(g.fd, EVIOCGMTSLOTS(sizeof v), v) < 0)
+            return;                  /* sem o ioctl: fica como antes (zero) */
+        for (i = 0; i < 10; i++) {
+            if (k == 0) g.z.rx[i] = v[1 + i];
+            else g.z.ry[i] = v[1 + i];
+        }
+    }
+}
+
 int zinput_open(int grab)
 {
     double a[3], b[3];
@@ -186,6 +205,7 @@ int zinput_open(int grab)
     if (grab)
         ioctl(g.fd, EVIOCGRAB, 1);
     zin_init(&g.z, a, b);
+    seed_slots();
     g.next_tick = zinput_now_ms();
     g.qn = g.qi = 0;
     return 0;
@@ -220,7 +240,7 @@ static int tick_now(long now, ztouch *out)
     return zin_tick(&g.z, now, slot_alive(), out);
 }
 
-int zinput_next(ztouch *out)
+int zinput_wait(ztouch *out, int xfd)
 {
     for (;;) {
         long now;
@@ -228,7 +248,7 @@ int zinput_next(ztouch *out)
         struct timeval tv;
         struct input_event ev;
         ztouch fila[2];
-        int sel, n, k;
+        int sel, n, k, top;
 
         if (g.qi < g.qn) {
             *out = g.q[g.qi++];
@@ -240,15 +260,22 @@ int zinput_next(ztouch *out)
             return tick_now(now, out);
         FD_ZERO(&rs);
         FD_SET(g.fd, &rs);
+        top = g.fd;
+        if (xfd >= 0) {
+            FD_SET(xfd, &rs);
+            if (xfd > top) top = xfd;
+        }
         tv.tv_sec = 0;
         tv.tv_usec = (g.next_tick - now) * 1000L;
-        sel = select(g.fd + 1, &rs, NULL, NULL, &tv);
+        sel = select(top + 1, &rs, NULL, NULL, &tv);
         if (sel < 0) {
             if (errno == EINTR) continue;
             return -1;
         }
         if (sel == 0)
             continue;
+        if (!FD_ISSET(g.fd, &rs))      /* so o outro fd (pty) esta pronto: devolve sem toque */
+            return 1;
         n = (int)read(g.fd, &ev, sizeof ev);
         if (n < 0 && (errno == EAGAIN || errno == EINTR))
             continue;
@@ -267,4 +294,21 @@ int zinput_next(ztouch *out)
             g.qn = k;
         }
     }
+}
+
+int zinput_next(ztouch *out)
+{
+    return zinput_wait(out, -1) < 0 ? -1 : 0;
+}
+
+/* 1 se ha toque pronto para zinput_next (fila ou fd com dados); 0 se nao. Nao bloqueia. */
+int zinput_pending(void)
+{
+    fd_set rs;
+    struct timeval tv = {0, 0};
+    if (g.qi < g.qn) return 1;
+    if (g.fd < 0) return 0;
+    FD_ZERO(&rs);
+    FD_SET(g.fd, &rs);
+    return select(g.fd + 1, &rs, NULL, NULL, &tv) > 0;
 }

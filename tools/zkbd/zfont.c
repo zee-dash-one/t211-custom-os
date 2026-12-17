@@ -144,6 +144,16 @@ int zfont_text_w(int px, const char *s) {
     return w;
 }
 
+/* altura de linha (ascent - descent + lineGap) da primeira fonte, em pixels; tamanho da celula do terminal */
+int zfont_line_h(int px) {
+    float sc;
+    int asc, desc, gap;
+    if (!nfonts) return px * 12 / 10;
+    stbtt_GetFontVMetrics(&fonts[0].info, &asc, &desc, &gap);
+    sc = stbtt_ScaleForPixelHeight(&fonts[0].info, (float)px);
+    return (int)lroundf((asc - desc + gap) * sc);
+}
+
 int zfont_ascent(int px) {
     float sc;
     int asc, desc, gap;

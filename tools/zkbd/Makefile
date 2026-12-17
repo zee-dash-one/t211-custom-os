@@ -4,7 +4,7 @@ CFLAGS = -std=c99 -Wall -Wextra -O1 -I.
 ARM = /data/t211-build/buildroot/output/host/bin/arm-buildroot-linux-musleabi-gcc
 ARMFLAGS = -O2 -static -Wall -I.
 ARMSTRIP = /data/t211-build/buildroot/output/host/bin/arm-buildroot-linux-musleabi-strip
-TESTS = test_zcalc test_zvar test_zgest test_zfont test_layout test_zkbd test_popup
+TESTS = test_zcalc test_zvar test_zgest test_zfont test_layout test_zkbd test_popup test_keymap
 ZFONT_SRC = zfont.c zui.c
 # sanitizers so nos testes de host (nunca no arm)
 SANFLAGS = -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer -g
@@ -12,9 +12,9 @@ SANFLAGS = -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omi
 .PHONY: test arm clean
 
 test: $(addprefix build/,$(TESTS)) build/glyph_has
-	./build/test_zcalc && ./build/test_zvar $(CURDIR)/data/variants.conf $(CURDIR)/build/zvar_tmp.conf && ./build/test_zgest && ./build/test_zkbd $(CURDIR)/data/variants.conf && ./build/test_popup $(CURDIR)/data/variants.conf $(CURDIR)/build/popup_vib0.conf && ./build/test_zfont && ./build/test_layout && echo "todos os testes passaram"
+	./build/test_zcalc && ./build/test_zvar $(CURDIR)/data/variants.conf $(CURDIR)/build/zvar_tmp.conf && ./build/test_zgest && ./build/test_zkbd $(CURDIR)/data/variants.conf && ./build/test_popup $(CURDIR)/data/variants.conf $(CURDIR)/build/popup_vib0.conf && ./build/test_zfont && ./build/test_layout && ./build/test_keymap && echo "todos os testes passaram"
 
-arm: build/arm/dev_glyphs build/arm/zkbd_demo build/arm/zkbd-type
+arm: build/arm/dev_glyphs build/arm/zkbd_demo build/arm/zkbd-type build/arm/zterm
 
 build/arm/dev_glyphs: test/dev_glyphs.c $(ZFONT_SRC) zfont.h zui.h vendor/stb_truetype.h
 	@mkdir -p build/arm
@@ -63,6 +63,23 @@ build/test_zkbd: test/test_zkbd.c zinput.c $(KBD_SRC) zinput.h zkbd.h zgest.h la
 build/arm/zkbd-type: zkbd_type.c zinput.c zvar.c zvib.c zkbd.c zgest.c zkbd_draw.c zkbd.h zvar.h zvib.h zinput.h layout_gen.h $(ZFONT_SRC) zfont.h zui.h vendor/stb_truetype.h
 	@mkdir -p build/arm
 	$(ARM) $(ARMFLAGS) -o $@ zkbd_type.c zinput.c $(KBD_SRC) $(ZFONT_SRC) -lm
+	$(ARMSTRIP) $@
+
+build/test_keymap: test/test_keymap.c keymap.c keymap.h zkbd.h
+	@mkdir -p build
+	$(CC) $(CFLAGS) $(SANFLAGS) -o $@ test/test_keymap.c keymap.c
+
+# libvterm (vendorizado): avisos de gcc do proprio codigo de terceiros ficam so nesses objetos
+VT_SRC = $(wildcard vendor/libvterm/src/*.c)
+VT_OBJ = $(patsubst vendor/libvterm/src/%.c,build/arm/vt/%.o,$(VT_SRC))
+build/arm/vt/%.o: vendor/libvterm/src/%.c
+	@mkdir -p build/arm/vt
+	$(ARM) $(ARMFLAGS) -Wno-maybe-uninitialized -Ivendor/libvterm/include -Ivendor/libvterm/src -c -o $@ $<
+
+ZTERM_SRC = zterm.c keymap.c zinput.c zvar.c zvib.c zkbd.c zgest.c zkbd_draw.c $(ZFONT_SRC)
+build/arm/zterm: $(ZTERM_SRC) $(VT_OBJ) keymap.h zkbd.h zinput.h zui.h zfont.h zvar.h zvib.h layout_gen.h vendor/stb_truetype.h
+	@mkdir -p build/arm
+	$(ARM) $(ARMFLAGS) -Ivendor/libvterm/include -o $@ $(ZTERM_SRC) $(VT_OBJ) -lm
 	$(ARMSTRIP) $@
 
 clean:
