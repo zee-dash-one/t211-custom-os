@@ -483,6 +483,10 @@ static int pin_submit(void)
         r = zpin_check(pin_buf);
         pin_clear();
         if (r == 0) return 0;
+        if (r == -2) {                 /* sem escrita em /etc/zterm: nada abre */
+            snprintf(pin_msg, sizeof pin_msg, "Sem escrita em /etc/zterm: nada aberto");
+            return 1;
+        }
         if (r == -1) {
             snprintf(pin_msg, sizeof pin_msg, "PIN errado");
             if (zpin_state() == 3) pin_enter_state(3);

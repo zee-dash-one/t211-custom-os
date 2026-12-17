@@ -103,7 +103,8 @@ run() {
 }
 
 case "$1" in
-  start) [ -f $PIDF ] && kill -0 "$(cat $PIDF)" 2>/dev/null && exit 0   # ja tem laco: nao desenha dois
+  start) P=$(cat $PIDF 2>/dev/null)   # ja tem laco (pid conferido: nao e um pid reciclado): nao desenha dois
+         [ -n "$P" ] && kill -0 "$P" 2>/dev/null && grep -q S90panel "/proc/$P/cmdline" 2>/dev/null && exit 0
          run & echo $! > $PIDF ;;
   stop)  [ -f $PIDF ] && kill $(cat $PIDF) 2>/dev/null; rm -f $PIDF ;;
   once)  collect; $PANEL $TXT $SCALE ;;

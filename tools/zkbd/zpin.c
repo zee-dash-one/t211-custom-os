@@ -425,6 +425,8 @@ int zpin_check(const char *pin)
     if (st) return st;
     p = pin_load(&R);
     if (p != 0) { wipe(&R, sizeof R); return 2; }
+    /* sem escrita no diretorio o contador nao persiste: nunca abre, nem o PIN certo (fecha) */
+    if (access(dir_path, W_OK) != 0) { wipe(&R, sizeof R); return -2; }
     ok = valid_pin(pin);
     if (ok) {
         pin_hash(R.salt, pin, strlen(pin), R.iter, h);
@@ -433,7 +435,7 @@ int zpin_check(const char *pin)
     }
     wipe(&R, sizeof R);
     if (ok) {
-        lock_clear();
+        if (lock_clear() != 0) return -2;      /* nao conseguiu zerar o contador: nao abre */
         return 0;
     }
     /* errado: conta e grava antes de responder, para o erro nao sumir se o processo morrer */
@@ -442,7 +444,7 @@ int zpin_check(const char *pin)
     L.fails = fails;
     L.until = fails >= MAXFAILS ? now_ms() + LOCK_MS : 0;
     strncpy(L.boot, boot_now(), sizeof L.boot - 1);
-    lock_write(&L);
+    if (lock_write(&L) != 0) return -2;        /* sem gravar o erro: nao conta, nao abre */
     return -1;
 }
 

@@ -2,6 +2,7 @@
 #define _DEFAULT_SOURCE
 #include <dirent.h>
 #include <errno.h>
+#include <sys/types.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -261,6 +262,18 @@ static void test_missing_dir_fails_closed(void)
     wipe_dir();
 }
 
+static void test_unwritable_fails_closed(void)
+{
+    setup();
+    CHECK(zpin_set("4711") == 0);
+    if (geteuid() == 0) { wipe_dir(); return; }   /* root ignora permissao: o teste nao se aplica */
+    CHECK(chmod(dir, 0500) == 0);
+    CHECK(zpin_check("0000") == -2);             /* sem escrita: erro, nunca conta de graca */
+    CHECK(zpin_check("4711") == -2);             /* nem o PIN certo abre */
+    CHECK(chmod(dir, 0700) == 0);
+    wipe_dir();
+}
+
 int main(void)
 {
     test_sha256();
@@ -274,6 +287,7 @@ int main(void)
     test_two_sets_differ_and_mode();
     test_bad_pins_rejected();
     test_missing_dir_fails_closed();
+    test_unwritable_fails_closed();
     if (fails_n) { fprintf(stderr, "test_zpin: %d falha(s)\n", fails_n); return 1; }
     printf("test_zpin ok\n");
     return 0;

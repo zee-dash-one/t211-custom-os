@@ -1,7 +1,7 @@
 #!/bin/sh
 # Passos do teste de PIN NO APARELHO (Tarefa 7). Roda no tablet, chamado por dev_pin.sh.
-# Recebe o PIN de teste e um PIN errado pela entrada padrao (nunca por argv, nunca impressos).
-# Nao usa set -x. Tapa com ztap. Capturas em /tmp/zpin (o host puxa e converte).
+# Recebe o PIN de teste (12 digitos) e um PIN errado pela entrada padrao: nunca por argv, nunca impressos.
+# Sem set -x. Toques com ztap. Capturas em /tmp/zpin (o host puxa e converte).
 set -eu
 D=/tmp/zpin
 mkdir -p "$D"
@@ -19,10 +19,10 @@ dig() {
 digits() { s=$1; while [ -n "$s" ]; do c=${s%"${s#?}"}; dig "$c"; s=${s#?}; done; }
 ENTER_NUM() { T 974 485; }
 TERMINAL() { T 784 42; }
-# abre o terminal: toca TERMINAL ate o zterm-run aparecer (3 tentativas; o zgate pode estar subindo)
+# abre o terminal: toca TERMINAL ate o zterm-run aparecer (3 tentativas). Um toque neutro antes:
+# o zgate recem-iniciado perde o primeiro toque (ver relatorio); o neutro (fora das zonas) o acorda.
 open_term() {
   i=0
-  # o zgate recem-iniciado perde o primeiro toque (zfb): um toque neutro antes (fora das zonas) o acorda
   while [ "$(n_wrap)" = 0 ] && [ $i -lt 3 ]; do T 500 300; TERMINAL; sleep 1.5; i=$((i+1)); done
   [ "$(n_wrap)" = 0 ] && echo "CHK abrir_falhou lock=$(test -d /var/run/zterm-run.lock && echo sim || echo nao) zgate=$(ps | grep -c '[z]gate')"
   return 0
@@ -48,47 +48,54 @@ trap 'exit 1' INT TERM HUP
 sleep 2
 echo "CHK zgate=$(ps | grep -c '[z]gate' || true) panel_antes=$(n_start)"
 
-# 1) TERMINAL -> criar PIN -> repetir -> terminal abre
-open_term; cap create0
-echo "CHK tela_criar_sh=$(n_sh) wrap=$(n_wrap)"
-digits "$PIN"; ENTER_NUM; sleep 0.8; cap confirm
+# 1) TERMINAL -> criar PIN (digitado, antes do Enter: so pontos) -> repetir -> terminal abre
+open_term; digits "$PIN"; sleep 0.5; cap typing; ENTER_NUM; sleep 0.8; cap create0
 digits "$PIN"; ENTER_NUM; sleep 2
 cap term_open
 echo "CHK terminal_aberto_sh=$(n_sh) zterm=$(n_zt) panel_sumiu=$(n_start)"
 
-# 2) exit + Enter -> painel volta, nada sobra
+# 2) instancia unica: segundo zterm-run sai na hora e nao cria outro terminal
+RC2=0; /usr/bin/zterm-run </dev/null >/dev/null 2>&1 || RC2=$?; echo "CHK segunda_rc=$RC2 zterm_depois=$(n_zt)"
+
+# 3) exit + Enter -> painel volta, nada sobra
 T 259 438; T 198 532; T 765 438; T 381 438; T 981 485
 echo "CHK saida_tempo_decimos=$(wait_panel) panel=$(n_start) sh=$(n_sh) zterm=$(n_zt) wrap=$(n_wrap)"
 
-# 3) relancar -> pede PIN -> 5 errados -> bloqueio na tela, sem shell
+# 4) relancar -> pede PIN -> 5 errados -> bloqueio na tela, sem shell
 open_term; cap ask
 i=0; while [ $i -lt 5 ]; do digits "$WRONG"; ENTER_NUM; sleep 1; i=$((i+1)); done
 sleep 0.5; cap lock5
 echo "CHK bloqueio_sh=$(n_sh) zterm=$(n_zt)"
 
-# 4) kill -9 do zterm (esta na tela de bloqueio) -> painel em <= 3 s
+# 5) kill -9 do zterm (esta na tela de bloqueio) -> painel em <= 3 s
 ZP=$(ps | grep ' /usr/bin/zterm$' | grep -v grep | awk '{print $1}' | head -1)
 kill -9 "$ZP" 2>/dev/null || true
 echo "CHK kill9_zterm_decimos=$(wait_panel) panel=$(n_start) wrap=$(n_wrap) zterm=$(n_zt)"
 
-# 5) bloqueio persiste apos o restart (a tela pede espera)
+# 6) bloqueio persiste apos o restart do zterm
 open_term; cap lock_persist
 echo "CHK bloqueio_persiste_sh=$(n_sh)"
-ps | grep '[z]term-run' >/dev/null 2>&1 && echo "CHK wrap_aberto_no_bloqueio=1" || true
 sleep 31
 
-# 6) depois do bloqueio: PIN certo abre o terminal; kill -9 do zterm-run -> painel em <= 3 s, sem zterm orfao
+# 7) depois do bloqueio: PIN certo abre o terminal; kill -9 do zterm-run -> painel em <= 3 s, sem zterm orfao
 open_term; digits "$PIN"; ENTER_NUM; sleep 2
 echo "CHK pos_bloqueio_sh=$(n_sh) zterm=$(n_zt) wrap=$(n_wrap)"
 WP=$(cat /var/run/zterm-run.lock/pid 2>/dev/null || true)
 kill -9 "$WP" 2>/dev/null || true
 echo "CHK kill9_wrap_decimos=$(wait_panel) panel=$(n_start) zterm=$(n_zt) sh=$(n_sh)"
 
-# 7) PIN corrompido: forca criar, sem shell
+# 8) lock de instancia com pid morto (pid reciclado/sobra): o zterm-run tem de subir mesmo assim
+mkdir -p /var/run/zterm-run.lock && echo 999999 > /var/run/zterm-run.lock/pid
+open_term; echo "CHK lock_morto_sobe=$(n_wrap)"
+WP=$(cat /var/run/zterm-run.lock/pid 2>/dev/null || true)
+kill -9 "$WP" 2>/dev/null || true
+echo "CHK lock_morto_fim_decimos=$(wait_panel) panel=$(n_start) zterm=$(n_zt)"
+
+# 9) PIN corrompido: forca criar, sem shell
 printf 'garbage\n' > /etc/zterm/pin
 open_term; cap corrupt
 echo "CHK corrompido_sh=$(n_sh) zterm=$(n_zt)"
-WP=$(ps | grep '[z]term-run' | grep -v grep | awk '{print $1}' | head -1)
-[ -n "$WP" ] && kill -9 "$WP" 2>/dev/null || true
+WP=$(cat /var/run/zterm-run.lock/pid 2>/dev/null || true)
+kill -9 "$WP" 2>/dev/null || true
 echo "CHK corrompido_fim_decimos=$(wait_panel) panel=$(n_start) zterm=$(n_zt)"
 echo "steps: fim"
