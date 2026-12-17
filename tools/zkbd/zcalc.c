@@ -332,10 +332,12 @@ void zcalc_format(double v, int fmt, char *out, size_t n)
     }
     snprintf(t, sizeof t, "%.*f", dec, v);
     len = strlen(t);
-    while (t[len - 1] == '0')
-        t[--len] = '\0';
-    if (t[len - 1] == '.')
-        t[--len] = '\0';
+    if (strchr(t, '.')) {
+        while (t[len - 1] == '0')
+            t[--len] = '\0';
+        if (t[len - 1] == '.')
+            t[--len] = '\0';
+    }
     if (strcmp(t, "-0") == 0)
         strcpy(t, "0");
     if (fmt == ZF_PTBR)

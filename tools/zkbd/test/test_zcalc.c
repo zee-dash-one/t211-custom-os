@@ -82,6 +82,26 @@ static int run(void)
     zcalc_format(100, ZF_ISO, buf, sizeof buf);
     CHECK(strcmp(buf, "100") == 0);
 
+    /* numeros grandes e mais de 10 casas: zeros inteiros nao podem sumir */
+    zcalc_format(1e14, ZF_ISO, buf, sizeof buf);
+    CHECK(strcmp(buf, "100000000000000") == 0);
+    zcalc_format(1e15, ZF_ISO, buf, sizeof buf);
+    CHECK(strcmp(buf, "1000000000000000") == 0);
+    zcalc_format(1e16, ZF_ISO, buf, sizeof buf);
+    CHECK(strcmp(buf, "10000000000000000") == 0);
+    zcalc_format(1e15, ZF_PTBR, buf, sizeof buf);
+    CHECK(strcmp(buf, "1.000.000.000.000.000") == 0);
+    CHECK(ev("10^15", 0, &v) == 0);
+    zcalc_format(v, ZF_ISO, buf, sizeof buf);
+    CHECK(strcmp(buf, "1000000000000000") == 0);
+    CHECK(ev("1000000*1000000000", 0, &v) == 0);
+    zcalc_format(v, ZF_ISO, buf, sizeof buf);
+    CHECK(strcmp(buf, "1000000000000000") == 0);
+    zcalc_format(1.0 / 3, ZF_ISO, buf, sizeof buf);
+    CHECK(strcmp(buf, "0.3333333333") == 0);
+    zcalc_format(1.0 / 3, ZF_PTBR, buf, sizeof buf);
+    CHECK(strcmp(buf, "0,3333333333") == 0);
+
     zcalc_group_typing("1234", ZF_PTBR, buf, sizeof buf);
     CHECK(strcmp(buf, "1.234") == 0);
     zcalc_group_typing("-1234567,5", ZF_PTBR, buf, sizeof buf);

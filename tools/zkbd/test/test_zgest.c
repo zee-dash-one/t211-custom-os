@@ -105,15 +105,28 @@ static int run(void)
     CHECK(feed(&s, 1, 100, 100, 469, 16, &c) == 0);
     CHECK(feed(&s, 1, 100, 100, 470, 16, &c) == 1);
 
-    /* vigia: 1 s sem evento para a repeticao; soltar depois nao gera TAP */
+    /* vigia: repeticao comeca (400, 470) e para; o soltar perdido fecha o toque */
     zg_init(&s, 400, 14, 12, 400, 70);
     zg_set_repeat(&s, 1);
     memset(&c, 0, sizeof c);
     feed(&s, 1, 100, 100, 0, 16, &c);
     feed(&s, 1, 100, 100, 100, 16, &c);
-    CHECK(feed(&s, -1, 0, 0, 1200, 16, &c) == 0);
-    feed(&s, 0, 100, 100, 1300, 16, &c);
-    CHECK(c.rep == 0 && c.tap == 1 && c.up == 1);
+    feed(&s, 1, 100, 100, 200, 16, &c);
+    feed(&s, 1, 100, 100, 300, 16, &c);
+    feed(&s, 1, 100, 100, 400, 16, &c);
+    feed(&s, 1, 100, 100, 500, 16, &c);
+    CHECK(c.rep == 2);
+    CHECK(feed(&s, -1, 0, 0, 1600, 16, &c) == 1 && c.up == 1);
+    CHECK(c.rep == 2);
+    feed(&s, 0, 100, 100, 1700, 16, &c);
+    CHECK(c.up == 1 && c.tap == 1);
+
+    /* depois da vigia, novo toque em outro lugar: TAP limpo, sem swipe nem longo */
+    zg_set_repeat(&s, 0);
+    feed(&s, 1, 300, 300, 2000, 16, &c);
+    CHECK(feed(&s, -1, 0, 0, 2100, 16, &c) == 0 && c.lng == 0);
+    feed(&s, 0, 300, 300, 2150, 16, &c);
+    CHECK(c.tap == 2 && c.swipe == 0 && c.lng == 0 && c.up == 2);
 
     /* max limita a saida; o resto sai na proxima chamada */
     zg_init(&s, 400, 14, 12, 400, 70);

@@ -6,7 +6,7 @@ TESTS = test_zcalc test_zvar test_zgest
 .PHONY: test clean
 
 test: $(addprefix build/,$(TESTS))
-	./build/test_zcalc && ./build/test_zvar $(CURDIR)/data/variants.conf && ./build/test_zgest && echo "todos os testes passaram"
+	./build/test_zcalc && ./build/test_zvar $(CURDIR)/data/variants.conf $(CURDIR)/build/zvar_tmp.conf && ./build/test_zgest && echo "todos os testes passaram"
 
 build/test_zcalc: test/test_zcalc.c zcalc.c zcalc.h
 	@mkdir -p build

@@ -37,10 +37,15 @@ int zg_feed(zgstate *s, const ztouch *ev, zgest *out, int max)
         return 0;
     ms = ev->ms;
 
+    /* vigia: sem batida do dedo por 1 s numa tecla com repeticao = soltar perdido;
+       fecha o toque e o proximo down vira um toque novo */
+    if (s->pressed && s->rep_on && ms - s->last_input > ZG_WD_MS) {
+        s->pressed = 0;
+        s->rep_on = 0;
+        emit(out, &n, max, ZG_UP_EVENT, s->lx, s->ly);
+    }
+
     if (s->pressed) {
-        /* vigia: sem batida do dedo por 1 s, para de repetir (perdeu o soltar) */
-        if (s->rep_on && ms - s->last_input > ZG_WD_MS)
-            s->rep_on = 0;
         /* max-1: sempre sobra um lugar para o soltar */
         while (s->rep_on && n < max - 1 && ms >= s->next_rep) {
             emit(out, &n, max, ZG_REPEAT, s->lx, s->ly);

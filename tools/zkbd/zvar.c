@@ -11,11 +11,6 @@ typedef struct { char key[8]; zvarrow row; } zent;
 static zent tab[MAXKEYS];
 static int ntab;
 
-static int u8len(unsigned char c)
-{
-    return c < 0xC0 ? 1 : c < 0xE0 ? 2 : c < 0xF0 ? 3 : 4;
-}
-
 static void add_tok(zvarrow *r, int g, const char *t)
 {
     size_t len = strlen(t);
@@ -40,26 +35,29 @@ static void add_tok(zvarrow *r, int g, const char *t)
     (*cnt)++;
 }
 
-/* chave = esp | ac | ipa ; "|" literal vai como "\|" */
+/* chave = esp | ac | ipa ; "|" literal vai como "\|"; "//" no inicio = comentario */
 static void parse_line(char *line)
 {
     zent z;
     size_t kl, tl;
-    const char *p;
+    const char *p, *sep;
     int g = 0, bad = 0;
 
     line[strcspn(line, "\r\n")] = '\0';
-    if (line[0] == '\0' || line[0] == '#')
+    if (line[0] == '\0' || (line[0] == '/' && line[1] == '/'))
         return;
-    kl = u8len((unsigned char)line[0]);
-    if (kl >= sizeof z.key || strncmp(line + kl, " = ", 3) != 0)
+    sep = strstr(line, " = ");
+    if (!sep)
+        return;
+    kl = (size_t)(sep - line);
+    if (kl == 0 || kl >= sizeof z.key)
         return;
 
     memset(&z, 0, sizeof z);
     memcpy(z.key, line, kl);
     z.key[kl] = '\0';
 
-    p = line + kl + 3;
+    p = sep + 3;
     for (;;) {
         char t[MAXGLYPH];
         while (*p == ' ')
