@@ -88,7 +88,7 @@ Apos reflash do kernel #3 (patch bateria) e boot pelo combo:
 - Botao Power (1 clique) -> `poweroff` limpo (watcher S80powerkey). Plugado, o
   bootloader religa em carga stock; desplugado fica off (limite do bootloader).
 - Boot pelo combo: os 4 servicos sobem sozinhos (uptime ~59s):
-  `S60tailscaled` (reconecta 100.64.0.12 pelo estado salvo), `S70chargectl`,
+  `S60tailscaled` (reconecta na tailnet pelo estado salvo), `S70chargectl`,
   `S80powerkey`, `S90panel` (painel aparece na tela). Wi-Fi .46 e tailnet ok.
 - Bateria 80/60 em acao: ao bater 80% o painel mostra "segurando 80/60" (amarelo)
   e descarrega devagar ate 60%; depois recarrega. Ciclo ~3h (~8 rasos/dia).
