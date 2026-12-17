@@ -1,0 +1,18 @@
+Kernel Samsung lt02 (3.4) numera o canal de gerenciamento como 1
+(HCI_CHANNEL_CONTROL=1); o bluez 5 espera 3. Sem isso o bluetoothd
+falha com "Failed to access management interface" (bind -> EINVAL).
+
+--- a/lib/hci.h	2026-12-16 21:51:24.656025521 -0300
++++ b/lib/hci.h	2026-12-16 21:51:24.657445816 -0300
+@@ -2339,9 +2339,9 @@
+ #define HCI_DEV_NONE	0xffff
+ 
+ #define HCI_CHANNEL_RAW		0
+-#define HCI_CHANNEL_USER	1
++#define HCI_CHANNEL_USER	5
+ #define HCI_CHANNEL_MONITOR	2
+-#define HCI_CHANNEL_CONTROL	3
++#define HCI_CHANNEL_CONTROL	1
+ #define HCI_CHANNEL_LOGGING	4
+ 
+ struct hci_filter {
