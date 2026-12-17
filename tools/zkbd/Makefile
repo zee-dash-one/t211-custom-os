@@ -4,7 +4,7 @@ CFLAGS = -std=c99 -Wall -Wextra -O1 -I.
 ARM = /data/t211-build/buildroot/output/host/bin/arm-buildroot-linux-musleabi-gcc
 ARMFLAGS = -O2 -static -Wall -I.
 ARMSTRIP = /data/t211-build/buildroot/output/host/bin/arm-buildroot-linux-musleabi-strip
-TESTS = test_zcalc test_zvar test_zgest test_zfont test_layout test_zkbd test_popup test_keymap test_cell
+TESTS = test_zcalc test_zvar test_zgest test_zfont test_layout test_zkbd test_popup test_keymap test_cell test_zpin
 ZFONT_SRC = zfont.c zui.c
 # sanitizers so nos testes de host (nunca no arm)
 SANFLAGS = -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer -g
@@ -12,7 +12,7 @@ SANFLAGS = -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omi
 .PHONY: test arm clean
 
 test: $(addprefix build/,$(TESTS)) build/glyph_has
-	./build/test_zcalc && ./build/test_zvar $(CURDIR)/data/variants.conf $(CURDIR)/build/zvar_tmp.conf && ./build/test_zgest && ./build/test_zkbd $(CURDIR)/data/variants.conf && ./build/test_popup $(CURDIR)/data/variants.conf $(CURDIR)/build/popup_vib0.conf && ./build/test_zfont && ./build/test_layout && ./build/test_keymap && ./build/test_cell && echo "todos os testes passaram"
+	./build/test_zcalc && ./build/test_zvar $(CURDIR)/data/variants.conf $(CURDIR)/build/zvar_tmp.conf && ./build/test_zgest && ./build/test_zkbd $(CURDIR)/data/variants.conf && ./build/test_popup $(CURDIR)/data/variants.conf $(CURDIR)/build/popup_vib0.conf && ./build/test_zfont && ./build/test_layout && ./build/test_keymap && ./build/test_cell && ./build/test_zpin && echo "todos os testes passaram"
 
 arm: build/arm/dev_glyphs build/arm/zkbd_demo build/arm/zkbd-type build/arm/zterm
 
@@ -64,6 +64,10 @@ build/arm/zkbd-type: zkbd_type.c zinput.c zvar.c zvib.c zkbd.c zgest.c zkbd_draw
 	@mkdir -p build/arm
 	$(ARM) $(ARMFLAGS) -o $@ zkbd_type.c zinput.c $(KBD_SRC) $(ZFONT_SRC) -lm
 	$(ARMSTRIP) $@
+
+build/test_zpin: test/test_zpin.c zpin.c zpin.h
+	@mkdir -p build
+	$(CC) $(CFLAGS) $(SANFLAGS) -o $@ test/test_zpin.c zpin.c
 
 build/test_keymap: test/test_keymap.c keymap.c keymap.h zkbd.h
 	@mkdir -p build
