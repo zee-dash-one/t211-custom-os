@@ -1,0 +1,49 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+@font-face{font-family:"Space Grotesk";src:url("../../docs/design/dashboard-mock/fonts/space-grotesk-wght.woff2") format("woff2");font-weight:300 700}
+@font-face{font-family:"Inter";src:url("../../docs/design/dashboard-mock/fonts/inter-wght.woff2") format("woff2");font-weight:100 900}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:1024px;height:600px;overflow:hidden;color:#e8e6f0;font-family:Inter;-webkit-font-smoothing:antialiased}
+body{background:radial-gradient(1200px 500px at 50% -10%,rgba(124,108,214,.10),transparent 60%),#0b0c12;position:relative}
+.top{height:56px;display:flex;align-items:center;gap:12px;padding:0 18px;border-bottom:1px solid #303140}
+.logo{width:32px;height:32px;border-radius:50%;border:2px solid #b6a4ec;display:flex;align-items:center;justify-content:center;font-family:"Space Grotesk";font-weight:700;color:#b6a4ec;box-shadow:0 0 12px rgba(183,174,220,.45)}
+.brand{font-family:"Space Grotesk";font-weight:600;letter-spacing:.14em;font-size:15px}
+.ctx{margin-left:auto;font-family:"Space Grotesk";font-weight:600;letter-spacing:.1em;font-size:13px;color:#b0adbf}.ctx b{color:#b6a4ec}
+.ch{--c:14px;clip-path:polygon(var(--c) 0,calc(100% - var(--c)) 0,100% var(--c),100% calc(100% - var(--c)),calc(100% - var(--c)) 100%,var(--c) 100%,0 calc(100% - var(--c)),0 var(--c))}
+.head{position:absolute;left:72px;top:84px}
+.h{font-family:"Space Grotesk";font-weight:600;font-size:28px}
+.s{font-size:15px;color:#b0adbf;margin-top:6px}
+.t{position:absolute;display:flex;flex-direction:column;align-items:center;justify-content:center;background:linear-gradient(135deg,rgba(183,174,220,.45),rgba(183,174,220,.14));padding:1px}
+.t>div{position:absolute;inset:1px;background:linear-gradient(180deg,#1b1e2c,#141621)}
+.t span{position:relative;z-index:2;font-family:"Space Grotesk";font-weight:600;letter-spacing:.1em;font-size:20px}
+.t small{position:relative;z-index:2;font-size:12px;color:#858196;margin-top:6px;letter-spacing:.04em}
+.btn{position:absolute;top:524px;left:808px;height:60px;width:200px;display:flex;align-items:center;justify-content:center;font-family:"Space Grotesk";font-weight:600;letter-spacing:.12em;font-size:16px;background:linear-gradient(135deg,rgba(183,174,220,.5),rgba(183,174,220,.18));padding:1px}
+.btn>div{position:absolute;inset:1px;background:linear-gradient(180deg,rgba(124,108,214,.30),rgba(124,108,214,.08)),#181a26}
+.btn span{position:relative}
+.note{position:absolute;left:72px;top:540px;font-size:13px;color:#d2af5f}
+.center{position:absolute;left:0;right:0;top:230px;text-align:center}
+</style></head><body>
+<div class="top"><div class="logo">Z</div><div class="brand">Z-WATCHER</div><div class="ctx">DIAGNÓSTICO · <b id="ctx"></b></div></div>
+<div id="vibra" class="m" style="display:none">
+  <div class="head"><div class="h">Vibração</div><div class="s">Toque num botão e sinta o aparelho vibrar.</div></div>
+  <div class="t ch" style="left:72px;top:200px;width:280px;height:150px"><div class="ch"></div><span>CURTO</span><small>100 ms</small></div>
+  <div class="t ch" style="left:372px;top:200px;width:280px;height:150px"><div class="ch"></div><span>LONGO</span><small>600 ms</small></div>
+  <div class="t ch" style="left:672px;top:200px;width:280px;height:150px"><div class="ch"></div><span>PULSOS</span><small>3 × 150 ms</small></div>
+  <div class="btn ch"><div class="ch"></div><span>SAIR</span></div>
+</div>
+<div id="botoes" class="m" style="display:none">
+  <div class="head"><div class="h">Botões</div><div class="s">Aperte cada botão físico — o bloco acende quando ele é detectado.</div></div>
+  <div class="t ch" style="left:72px;top:170px;width:280px;height:110px"><div class="ch"></div><span>POWER</span><small>lateral</small></div>
+  <div class="t ch" style="left:372px;top:170px;width:280px;height:110px"><div class="ch"></div><span>VOL +</span><small>lateral</small></div>
+  <div class="t ch" style="left:672px;top:170px;width:280px;height:110px"><div class="ch"></div><span>VOL −</span><small>lateral</small></div>
+  <div class="t ch" style="left:72px;top:300px;width:280px;height:110px"><div class="ch"></div><span>HOME</span><small>frontal</small></div>
+  <div class="t ch" style="left:372px;top:300px;width:280px;height:110px"><div class="ch"></div><span>MENU</span><small>toque, à esquerda</small></div>
+  <div class="t ch" style="left:672px;top:300px;width:280px;height:110px"><div class="ch"></div><span>VOLTAR</span><small>toque, à direita</small></div>
+  <div class="note">⚠ O Power está desarmado durante este teste — pode apertar sem medo.</div>
+  <div class="btn ch"><div class="ch"></div><span>SAIR</span></div>
+</div>
+<div id="tela" class="m" style="display:none">
+  <div class="center"><div class="h">Tela</div><div class="s" style="margin-top:12px">Toque para avançar · 7 padrões: vermelho, verde, azul, branco, preto, degradê e xadrez.</div><div class="s">Procure pontos que não acendem (pixel morto) ou manchas.</div></div>
+</div>
+<script>const m=location.hash.slice(1);document.getElementById(m).style.display="block";
+document.getElementById("ctx").textContent={vibra:"VIBRAÇÃO",botoes:"BOTÕES",tela:"TELA"}[m];</script>
+</body></html>

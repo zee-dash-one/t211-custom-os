@@ -10,6 +10,27 @@ anti-aliasing) + desenho em C (discos/linhas suavizados) + toque multitoque tipo
   tela em paisagem: eixos trocados + Y invertido). Erro máximo 5,2 px. Multitoque até 5 dedos.
 - Botões LIMPAR / SAIR; sai sozinho após 90 s sem toque (calibração: 180 s por alvo).
 
+## Vibração, Botões, Tela (`zhw`) — validados no aparelho em 16/12/2026
+`ztest vibra botoes tela` roda em sequência (pausa/devolve o painel; log `/var/log/ztest.log`).
+Todos os testes fazem `EVIOCGRAB` nos teclados → **o Power fica desarmado** enquanto rodam.
+
+- **Vibração:** `/sys/class/timed_output/vibrator/enable` (ms). Curto 100, longo 600, pulsos 3×150 — ok.
+- **Botões: 6/6.** Mapa real descoberto:
+
+  | Botão | Dispositivo | Código |
+  |---|---|---|
+  | Power | event1 (88pm80x_on) | 116 KEY_POWER |
+  | Vol + | event8 (gpio-keys) | 115 KEY_VOLUMEUP |
+  | Vol − | event8 (gpio-keys) | 114 KEY_VOLUMEDOWN |
+  | Home | event8 (gpio-keys) | 172 KEY_HOMEPAGE |
+  | Menu (toque) | event0 (sec_touchscreen) | 139 KEY_MENU |
+  | Voltar (toque) | event0 (sec_touchscreen) | 158 KEY_BACK |
+
+  Obs.: as teclas de toque também emitem às vezes o código **251** junto com o Menu (sem uso).
+  O event2 (88pm800_hook_vol) não emitiu nada — volume vem pelo gpio-keys.
+- **Tela:** vermelho, verde, azul, branco, preto, degradê e xadrez (casas de 40 px; a versão de
+  1 px virava cinza liso nessa densidade). Sem pixel morto relatado.
+
 ## Gerar as telas
     # renderiza screens.html#calib e #draw em 1024x600 (chromium/playwright) -> PNG
     python3 -I png2raw.py calib.png touch_calib.raw   # PNG -> BGRX cru do fb
