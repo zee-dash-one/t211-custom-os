@@ -6,7 +6,13 @@
 #      dev_term.sh vi12     so 12 aberturas de vi com :q (conta quantas passaram)
 # Para o S90panel antes e o volta SEMPRE ao sair (trap com kill + wait). Capturas em build/shots/term_*.png.
 # Nao reinicia o aparelho. Falha de qualquer passo (inclusive VI_RETRY) sai com codigo 1.
+# DESATIVADO SOZINHO (Tarefa 7): o zterm agora pede o PIN antes de qualquer shell e o build de produto
+# nao tem --shell. Para rodar o terminal no aparelho use test/dev_pin.sh (cria o PIN de teste, abre o terminal
+# e apaga o PIN). Este script so sai com erro para nao dar falso positivo; os passos do roteiro ficam no
+# dev_term_plan.py para reuso depois do PIN.
 set -eu
+echo "FALHOU: dev_term.sh nao roda sozinho desde a Tarefa 7 (zterm pede PIN; use test/dev_pin.sh)" >&2
+exit 1
 D=$(cd "$(dirname "$0")/.." && pwd)
 H="-i /home/melchior/.ssh/id_tablet_ed25519 -o IdentitiesOnly=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=8"
 SSH="ssh $H -p 22 root@192.168.2.46"

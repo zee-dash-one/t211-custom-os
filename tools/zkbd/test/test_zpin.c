@@ -274,6 +274,109 @@ static void test_unwritable_fails_closed(void)
     wipe_dir();
 }
 
+static int file_has(const char *name, const char *needle)
+{
+    char p[600], b[1024];
+    FILE *f;
+    size_t n;
+    snprintf(p, sizeof p, "%s/%s", dir, name);
+    f = fopen(p, "rb");
+    if (!f) return 0;
+    n = fread(b, 1, sizeof b - 1, f);
+    fclose(f);
+    b[n] = 0;
+    return strstr(b, needle) != NULL;
+}
+
+/* (a) contador nao grava: errado vira -2 e o certo tambem nao abre */
+static void test_counter_write_fail(void)
+{
+    setup();
+    CHECK(zpin_set("4711") == 0);
+    zpin_test_faults(1, 1);
+    CHECK(zpin_check("0000") == -2);
+    CHECK(zpin_check("4711") == -2);
+    zpin_test_faults(0, 0);
+    CHECK(zpin_check("4711") == 0);
+    wipe_dir();
+}
+
+/* (b) PIN certo, mas nao consegue zerar o contador: -2, nao abre */
+static void test_clear_fail_no_open(void)
+{
+    setup();
+    CHECK(zpin_set("4711") == 0);
+    CHECK(zpin_check("0000") == -1);
+    zpin_test_faults(0, 1);
+    CHECK(zpin_check("4711") == -2);
+    zpin_test_faults(0, 0);
+    CHECK(zpin_check("4711") == 0);
+    wipe_dir();
+}
+
+/* (c) zpin_set zera o contador de erros */
+static void test_set_clears_counter(void)
+{
+    setup();
+    CHECK(zpin_set("4711") == 0);
+    CHECK(zpin_check("0000") == -1);
+    CHECK(zpin_check("0000") == -1);
+    CHECK(zpin_fails() == 2);
+    CHECK(zpin_set("918273645091") == 0);
+    CHECK(zpin_fails() == 0);
+    CHECK(zpin_check("918273645091") == 0);
+    wipe_dir();
+}
+
+/* (d) bloqueio expira em 30 s: o erro seguinte conta 1 de 5 (nao herda o bloqueio nem vira estado 2) */
+static void test_expiry_counts_one(void)
+{
+    int i;
+    setup();
+    CHECK(zpin_set("4711") == 0);
+    for (i = 0; i < 5; i++) zpin_check("0000");
+    CHECK(zpin_state() == 3);
+    fake_now += 30000;
+    CHECK(zpin_check("0000") == -1);
+    CHECK(zpin_fails() == 1);
+    CHECK(zpin_state() == 0);
+    CHECK(zpin_check("4711") == 0);
+    wipe_dir();
+}
+
+/* (e) contagem de iteracoes absurda no arquivo: rejeitada na hora (estado 2), sem calcular */
+static void test_iter_absurd(void)
+{
+    static const char *bad[] = {
+        "ZPIN1 4000000000 00112233445566778899aabbccddeeff 0000000000000000000000000000000000000000000000000000000000000000\n",
+        "ZPIN1 1000001 00112233445566778899aabbccddeeff 0000000000000000000000000000000000000000000000000000000000000000\n",
+    };
+    size_t i;
+    for (i = 0; i < sizeof bad / sizeof bad[0]; i++) {
+        setup();
+        put("pin", bad[i]);
+        CHECK(zpin_state() == 2);
+        CHECK(zpin_check("4711") == 2);
+        wipe_dir();
+    }
+}
+
+/* (f) o PIN em claro nao vai para pin nem pin.lock (nem com erros gravados) */
+static void test_pin_not_in_files(void)
+{
+    setup();
+    CHECK(zpin_set("918273645091") == 0);
+    CHECK(zpin_check("918273645092") == -1);
+    CHECK(zpin_check("918273645092") == -1);
+    CHECK(file_has("pin.lock", "ZLOCK1"));
+    CHECK(file_has("pin", "ZPIN1"));
+    CHECK(!file_has("pin", "918273645091"));
+    CHECK(!file_has("pin.lock", "918273645091"));
+    CHECK(!file_has("pin", "918273645092"));
+    CHECK(!file_has("pin.lock", "918273645092"));
+    wipe_dir();
+}
+
 int main(void)
 {
     test_sha256();
@@ -288,6 +391,12 @@ int main(void)
     test_bad_pins_rejected();
     test_missing_dir_fails_closed();
     test_unwritable_fails_closed();
+    test_counter_write_fail();
+    test_clear_fail_no_open();
+    test_set_clears_counter();
+    test_expiry_counts_one();
+    test_iter_absurd();
+    test_pin_not_in_files();
     if (fails_n) { fprintf(stderr, "test_zpin: %d falha(s)\n", fails_n); return 1; }
     printf("test_zpin ok\n");
     return 0;

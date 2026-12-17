@@ -19,11 +19,11 @@ dig() {
 digits() { s=$1; while [ -n "$s" ]; do c=${s%"${s#?}"}; dig "$c"; s=${s#?}; done; }
 ENTER_NUM() { T 974 485; }
 TERMINAL() { T 784 42; }
-# abre o terminal: toca TERMINAL ate o zterm-run aparecer (3 tentativas). Um toque neutro antes:
-# o zgate recem-iniciado perde o primeiro toque (ver relatorio); o neutro (fora das zonas) o acorda.
+# abre o terminal: toca TERMINAL ate o zterm-run aparecer (3 tentativas). OPEN_TRIES = toques dados.
 open_term() {
   i=0
-  while [ "$(n_wrap)" = 0 ] && [ $i -lt 3 ]; do T 500 300; TERMINAL; sleep 1.5; i=$((i+1)); done
+  while [ "$(n_wrap)" = 0 ] && [ $i -lt 3 ]; do TERMINAL; sleep 1.5; i=$((i+1)); done
+  OPEN_TRIES=$i
   [ "$(n_wrap)" = 0 ] && echo "CHK abrir_falhou lock=$(test -d /var/run/zterm-run.lock && echo sim || echo nao) zgate=$(ps | grep -c '[z]gate')"
   return 0
 }
@@ -49,7 +49,8 @@ sleep 2
 echo "CHK zgate=$(ps | grep -c '[z]gate' || true) panel_antes=$(n_start)"
 
 # 1) TERMINAL -> criar PIN (digitado, antes do Enter: so pontos) -> repetir -> terminal abre
-open_term; digits "$PIN"; sleep 0.5; cap typing; ENTER_NUM; sleep 0.8; cap create0
+open_term; echo "CHK abrir_tentativas=$OPEN_TRIES"
+digits "$PIN"; sleep 0.5; cap typing; ENTER_NUM; sleep 0.8; cap create0
 digits "$PIN"; ENTER_NUM; sleep 2
 cap term_open
 echo "CHK terminal_aberto_sh=$(n_sh) zterm=$(n_zt) panel_sumiu=$(n_start)"
@@ -60,12 +61,17 @@ RC2=0; /usr/bin/zterm-run </dev/null >/dev/null 2>&1 || RC2=$?; echo "CHK segund
 # 3) exit + Enter -> painel volta, nada sobra
 T 259 438; T 198 532; T 765 438; T 381 438; T 981 485
 echo "CHK saida_tempo_decimos=$(wait_panel) panel=$(n_start) sh=$(n_sh) zterm=$(n_zt) wrap=$(n_wrap)"
+# I1: depois da saida normal o S90panel stop tem de derrubar o laco, e o start religa exatamente 1
+/etc/init.d/S90panel stop >/dev/null 2>&1; sleep 1; echo "CHK stop_normal_loops=$(n_start)"
+/etc/init.d/S90panel start >/dev/null 2>&1; sleep 1; echo "CHK start_normal_loops=$(n_start)"
 
 # 4) relancar -> pede PIN -> 5 errados -> bloqueio na tela, sem shell
 open_term; cap ask
 i=0; while [ $i -lt 5 ]; do digits "$WRONG"; ENTER_NUM; sleep 1; i=$((i+1)); done
 sleep 0.5; cap lock5
 echo "CHK bloqueio_sh=$(n_sh) zterm=$(n_zt)"
+sleep 3; cap lock5b                 # M5: o contador tem de ter descido nestes 3 s
+
 
 # 5) kill -9 do zterm (esta na tela de bloqueio) -> painel em <= 3 s
 ZP=$(ps | grep ' /usr/bin/zterm$' | grep -v grep | awk '{print $1}' | head -1)
@@ -83,6 +89,9 @@ echo "CHK pos_bloqueio_sh=$(n_sh) zterm=$(n_zt) wrap=$(n_wrap)"
 WP=$(cat /var/run/zterm-run.lock/pid 2>/dev/null || true)
 kill -9 "$WP" 2>/dev/null || true
 echo "CHK kill9_wrap_decimos=$(wait_panel) panel=$(n_start) zterm=$(n_zt) sh=$(n_sh)"
+# I1 depois de kill -9 do zterm-run
+/etc/init.d/S90panel stop >/dev/null 2>&1; sleep 1; echo "CHK stop_kill9_loops=$(n_start)"
+/etc/init.d/S90panel start >/dev/null 2>&1; sleep 1; echo "CHK start_kill9_loops=$(n_start)"
 
 # 8) lock de instancia com pid morto (pid reciclado/sobra): o zterm-run tem de subir mesmo assim
 mkdir -p /var/run/zterm-run.lock && echo 999999 > /var/run/zterm-run.lock/pid

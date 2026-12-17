@@ -28,7 +28,7 @@ if $SSH 'test -e /etc/zterm/pin'; then echo "PIN_EXISTENTE no aparelho: parei se
 $SSH 'mkdir -p /tmp/zpin/old && cp -f /usr/bin/zterm-run /usr/bin/zgate /usr/bin/fbtext /etc/init.d/S90panel /tmp/zpin/old/ 2>/dev/null; true'
 deploy() { cat "$1" | $SSH "cat > $2.new && chmod $3 $2.new && mv -f $2.new $2"; }
 deploy "$D/build/arm/zterm" /usr/bin/zterm 755
-deploy "$R/overlay/usr/bin/zterm-run" /usr/bin/zterm-run 755
+deploy "${ZRUN_SRC:-$R/overlay/usr/bin/zterm-run}" /usr/bin/zterm-run 755   # ZRUN_SRC: so para o teste de mutacao
 deploy "$D/build/arm/zgate" /usr/bin/zgate 755
 deploy "$D/build/arm/fbtext" /usr/bin/fbtext 755
 deploy "$R/overlay/etc/init.d/S90panel" /etc/init.d/S90panel 755
@@ -58,9 +58,14 @@ grep -q "^CHK lock_morto_sobe=[12]$" "$OUT" || fail "lock com pid morto impediu 
 grep -q "^CHK lock_morto_fim_decimos=[0-9]* panel=1 zterm=0$" "$OUT" || fail "lock morto: painel/orfao depois do kill"
 grep -q "^CHK corrompido_sh=0 " "$OUT" || fail "PIN corrompido abriu o shell"
 grep -q "^CHK corrompido_fim_decimos=[0-9]* panel=1 zterm=0$" "$OUT" || fail "PIN corrompido: painel/orfao"
+grep -q "^CHK abrir_tentativas=1$" "$OUT" || fail "primeiro toque em TERMINAL nao abriu (tentativas: $(grep -o 'abrir_tentativas=[0-9]*' "$OUT" | head -1))"
+grep -q "^CHK stop_normal_loops=0$" "$OUT" || fail "saida normal: S90panel stop nao derrubou o laco (SIG_IGN herdado?)"
+grep -q "^CHK start_normal_loops=1$" "$OUT" || fail "saida normal: S90panel start nao deu exatamente 1 laco"
+grep -q "^CHK stop_kill9_loops=0$" "$OUT" || fail "kill -9: S90panel stop nao derrubou o laco"
+grep -q "^CHK start_kill9_loops=1$" "$OUT" || fail "kill -9: S90panel start nao deu exatamente 1 laco"
 grep -q "^steps: fim" "$OUT" || fail "roteiro nao chegou ao fim"
 
-for c in typing create0 term_open ask lock5 lock_persist corrupt; do
+for c in typing create0 term_open ask lock5 lock5b lock_persist corrupt; do
   $SSH "cat /tmp/zpin/$c.raw" > "$D/build/shots/pin_$c.raw" 2>/dev/null || true
   [ -s "$D/build/shots/pin_$c.raw" ] && python3 -I "$D/test/fb2png.py" "$D/build/shots/pin_$c.raw" "$D/build/shots/pin_$c.png"
 done
