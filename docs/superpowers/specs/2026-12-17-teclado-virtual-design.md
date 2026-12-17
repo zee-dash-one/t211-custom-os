@@ -65,6 +65,21 @@ Então o terminal local depende do **teclado na tela**. Ele também serve a senh
 - **Pontinho** de "esta tecla tem variantes" em todas as teclas com popup. Linha 4: `fn Ctrl Alt ☺ 🎤 @ >` | espaço | `! ? # / ´`.
 - Falta no mockup: PgUp/PgDn não têm efeito (o terminal da demo não rola). A seleção estilo Android é a rodada 5b.
 
+## Calculadora no painel numérico (rodada 7, 17/12/2026)
+- **Posição da fn**: passou a ser **entre Ctrl e Alt** na linha 4: `Ctrl fn Alt ☺ 🎤 @ >` | espaço | `! ? # / ´` (nas 3 camadas). No painel numérico a fn segue na esquerda.
+- O painel flutuante (fn + #) ganhou o seletor **NUM | CALC** (mesmo padrão do ABC/123/#+=), o **destino** ("→ Terminal") e o ✕. O modo fica lembrado.
+- **CALC é um auxílio**: a pessoa faz a conta, vê o resultado e **manda só o resultado** ao campo de destino (✓ Enviar insere na posição do cursor, fecha
+  o painel e guarda o valor em `Ans`). Visor de 2 linhas (expressão; resultado, com o parcial apagado enquanto digita). Mesma grade do NUM; à esquerda:
+  `( ) %`, `√ ^ ±`, `π Ans C`, `fn x² 1/x`.
+- **Avaliador próprio, sem `eval`**: `+ − * / ^ √ ( ) %`, precedência, unários, parênteses fechados sozinhos. `%` à moda de calculadora
+  (`200+10% = 220`, `200*10% = 20`, `50% = 0,5`). Erro (ex.: divisão por zero) aparece em vermelho e **não envia**.
+- **Formato dos números** (decisão do Hil): **ISO** (sem milhar, decimal `.`, padrão) ou **PT-BR** (milhar `.`, decimal `,`). Troca num toque pelo chip do cabeçalho
+  do CALC, ou em Configurações › TECLADO › "Formato dos números" (os dois ficam sincronizados). Só a exibição e o envio mudam; o valor interno é cru.
+  Em PT-BR o milhar é agrupado enquanto se digita. As teclas `,` e `.` entram as duas como decimal.
+- **Popup do ✓ Enviar** (toque longo / arrasto pra cima / fn), com **prévia** de cada opção: **resultado** (formatado), **expressão = resultado** (some quando a
+  conta é só um número) e **número puro** (sempre cru/ISO, o certo para colar num comando).
+- Não testado no mockup: o envio do "número puro" até o prompt e o formato numa mensagem de erro.
+
 ## Seleção e cópia estilo Android (rodada 5b — proposta aprovada pelo Hil em 17/12/2026)
 Mockup feito em 17/12/2026 (aguarda o teste do Hil no navegador); este texto é o desenho combinado.
 Limites conhecidos do mockup: o realce não cobre o prefixo `root@z-watcher:~#` quando a seleção atravessa a linha do prompt; as alças podem ficar

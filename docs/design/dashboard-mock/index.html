@@ -266,6 +266,34 @@ body.kbd-open .kbd{transform:none}
 .sbar.bcur .sb.cp,.sbar.bcur .sb.cu{display:none}
 .toast{position:fixed;left:50%;bottom:214px;transform:translateX(-50%);padding:6px 14px;border-radius:10px;background:var(--surface);border:1px solid var(--line-strong);color:var(--text);font-family:"Inter",sans-serif;font-size:13px;opacity:0;pointer-events:none;transition:opacity .15s;z-index:13}
 .toast.on{opacity:1}
+.np{height:38px}
+.npL{grid-auto-rows:38px}
+.npR{grid-template-rows:repeat(4,38px)}
+.nph{display:flex;align-items:center;gap:8px;height:26px}
+.nseg span{padding:3px 9px;border-radius:7px;font-size:12px;color:var(--text3);cursor:pointer;font-family:"Space Grotesk",sans-serif;font-weight:600;letter-spacing:.04em}
+.nseg span.on{background:var(--accent-muted);color:var(--accent)}
+.nfmt{font-family:"IBM Plex Mono",monospace;font-size:11px;padding:2px 7px;border-radius:6px;background:var(--bg-deep);color:var(--accent);cursor:pointer;white-space:nowrap}
+.nfmt[hidden]{display:none}
+.ndest{margin-left:auto;font-size:12px;color:var(--text3);font-family:"Inter",sans-serif;white-space:nowrap}
+.nph .npx{position:static;width:24px;height:24px;flex:none}
+.calcv{height:60px;padding:4px 10px;border-radius:9px;background:var(--bg-deep);display:flex;flex-direction:column;justify-content:center;overflow:hidden;font-family:"IBM Plex Mono",monospace}
+.calcv[hidden]{display:none}
+.cexp{font-size:15px;color:var(--text2);white-space:nowrap;overflow-x:auto;scrollbar-width:none;text-align:right}
+.cres{font-size:24px;line-height:1.2;color:var(--text);text-align:right;white-space:nowrap;min-height:29px}
+.cres .part{color:var(--text3)}
+.cres .err{color:var(--fail)}
+.cres small{font-size:12px;color:var(--fail)}
+.calcv.shk{animation:cshk .35s}
+@keyframes cshk{0%,100%{transform:translateX(0)}25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+.fexa{font-family:"IBM Plex Mono",monospace;font-size:12px;color:var(--text3);margin-left:8px}
+.cfgL .ttile{padding:4px 11px}
+.cfgL .tgrid{gap:6px}
+.np.send{white-space:nowrap;font-size:13px}
+.panel.cfgL,.panel.cfgR{min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;-ms-overflow-style:none}
+.panel.cfgL::-webkit-scrollbar,.panel.cfgR::-webkit-scrollbar{display:none}
+.vc.vc2{height:auto;flex-direction:column;align-items:flex-start;justify-content:center;padding:6px 10px;gap:1px}
+.vc2 .vl{font-size:14px;color:var(--text)}
+.vc2 .vp{font-size:11px;color:var(--text3);font-family:"IBM Plex Mono",monospace}
 </style></head>
 <body>
   <div class="top">
@@ -346,6 +374,7 @@ body.kbd-open .kbd{transform:none}
           <div class="cfgt" style="margin-top:8px;margin-bottom:4px">TECLADO</div>
           <div class="crow" style="padding:4px 2px"><span class="cn">Som das teclas</span><span class="kseg" id="ksnd"><span data-p="off">Desligado</span><span data-p="suave">Suave</span><span data-p="datil">Datilografia</span></span></div>
           <div class="crow" style="padding:4px 2px"><span class="cn">Volume</span><input type="range" id="kvol" min="0" max="100" step="5" style="width:110px;accent-color:var(--accent)"><span class="cv" id="kvv">25%</span><span class="cbtn" id="ktest">Testar</span></div>
+          <div class="crow" style="padding:4px 2px"><span class="cn">Formato dos números</span><span class="kseg" id="kfmt"><span data-f="iso">ISO</span><span data-f="ptbr">PT-BR</span></span><span class="fexa">1234.5 / 1.234,5</span></div>
         </div>
         <div class="panel chamfer cfgR">
           <div class="cfgt">AJUSTES</div>
@@ -774,7 +803,7 @@ function renderKeys(){
     const r4=mk("div","krow");
     const mic=fk("🎤",nopFn,"fn w46");mic.classList.add("fade");mic.title="microfone: aguardando áudio do aparelho";
     const sp=mk("div","k sp","espaço");sp.onclick=()=>{ins(" ");consume();renderIn();renderKeys();};sp.addEventListener("pointerdown",()=>{play("space");fnTouch();});
-    r4.append(blk([fnKey("k fn w50"),modKey("ctrl","Ctrl","fn w52"),modKey("alt","Alt","fn w52"),fk("☺",nopFn,"fn w46"),mic,sp],"wide"),blk(R[3],"g123"));
+    r4.append(blk([modKey("ctrl","Ctrl","fn w52"),fnKey("k fn w50"),modKey("alt","Alt","fn w52"),fk("☺",nopFn,"fn w46"),mic,sp],"wide"),blk(R[3],"g123"));
     krows.appendChild(r4);
     refreshMods();return;
   }
@@ -790,7 +819,7 @@ function renderKeys(){
   // linha 4 (igual em todas as camadas)
   const r4=mk("div","krow");
   const mic=fk("🎤",nopFn,"fn w46");mic.classList.add("fade");mic.title="microfone: aguardando áudio do aparelho";
-  const lb=blk([fnKey("k fn w50"),modKey("ctrl","Ctrl","fn w52"),modKey("alt","Alt","fn w52"),fk("☺",nopFn,"fn w46"),mic,ck("@"),ck(">")],"bot");
+  const lb=blk([modKey("ctrl","Ctrl","fn w52"),fnKey("k fn w50"),modKey("alt","Alt","fn w52"),fk("☺",nopFn,"fn w46"),mic,ck("@"),ck(">")],"bot");
   const sp=mk("div","k sp","espaço");sp.onclick=()=>{ins(" ");consume();renderIn();renderKeys();};sp.addEventListener("pointerdown",()=>{play("space");fnTouch();});
   const rb=blk(["!","?","#","/","´"].map(ch=>ck(ch)),"bot");
   r4.append(lb,sp,rb);
@@ -842,7 +871,7 @@ function varRows(ch){if(layer==="n123"&&PADV[ch])return padRows(ch,pIns);const s
 function closePop(){if(vpop){vpop.remove();vpop=null;}}
 function openPop(anchor,rows){closePop();
   const p=mk("div","vpop");
-  rows.forEach(r=>{const rw=mk("div","vrow");r.forEach(c=>{const cell=mk("div","vc",c.t);cell._f=c.f;cell.onclick=()=>pickCell(cell);rw.appendChild(cell);});p.appendChild(rw);});
+  rows.forEach(r=>{const rw=mk("div","vrow");r.forEach(c=>{const cell=c.p?mk("div","vc vc2"):mk("div","vc",c.t);if(c.p){cell.append(mk("span","vl",c.t),mk("span","vp",c.p));}cell._f=c.f;cell.onclick=()=>pickCell(cell);rw.appendChild(cell);});p.appendChild(rw);});
   document.body.appendChild(p);vpop=p;
   const r=anchor.getBoundingClientRect(),w=p.offsetWidth,h=p.offsetHeight;
   let l=r.left+r.width/2-w/2;l=Math.max(8,Math.min(1024-8-w,l));
@@ -861,30 +890,142 @@ function padRows(ch,ins){const s=PADV[ch]||VT[ch];if(!s)return null;
 // teclado numerico flutuante (fn + #): visor, direita numerica 5x4, esquerda simbolos 3x4
 function openNumpad(){buildNP();npEl.hidden=false;}
 function npIns(t){npVal+=t;npEl._upd();}
+// calculadora (CALC) e painel numerico (NUM) no mesmo painel flutuante
+let NUMFMT="iso",npMode="num",LASTANS=null;
+let EXPR="",RES=null,ERR=null,EVALD=false;
+// avaliador proprio (sem eval): + - * / ^ √ ( ) % pi, precedencia, % de calculadora
+function evalE(s){
+  let i=0;const n=s.length;const fail=m=>{throw new Error(m);};
+  if(!s)fail("expressão vazia");
+  function num(){const m=/^(\d+\.?\d*|\.\d+)(e[+-]?\d+)?/.exec(s.slice(i));if(!m)return null;i+=m[0].length;return +m[0];}
+  function primary(){
+    if(i>=n)fail("expressão incompleta");
+    if(s[i]==="("){i++;const v=addE().v;if(i<n&&s[i]===")")i++;return {v};}
+    if(s[i]==="π"){i++;return {v:Math.PI};}
+    const v=num();if(v===null)fail("expressão inválida");return {v};}
+  function postfix(){const r=primary();if(i<n&&s[i]==="%"){i++;return {v:r.v/100,pct:true};}return r;}
+  function pow(){const b=postfix();if(i<n&&s[i]==="^"){i++;const e=unary();const v=Math.pow(b.v,e.v);if(!isFinite(v))fail("número muito grande");return {v};}return b;}
+  function unary(){
+    if(i<n&&s[i]==="-"){i++;return {v:-unary().v};}
+    if(i<n&&s[i]==="+"){i++;return unary();}
+    if(i<n&&s[i]==="√"){i++;const r=unary();if(r.v<0)fail("raiz de número negativo");return {v:Math.sqrt(r.v)};}
+    return pow();}
+  function mul(){let a=unary();let pct=a.pct;
+    while(i<n&&(s[i]==="*"||s[i]==="/")){const op=s[i++];const b=unary();
+      if(op==="/"){if(b.v===0)fail("divisão por zero");a={v:a.v/b.v};}else a={v:a.v*b.v};pct=false;}
+    return {v:a.v,pct};}
+  function addE(){let a=mul();
+    while(i<n&&(s[i]==="+"||s[i]==="-")){const op=s[i++];const b=mul();const bv=b.pct?a.v*b.v:b.v;a={v:op==="+"?a.v+bv:a.v-bv};}
+    return a;}
+  const r=addE();
+  if(i<n)fail(s[i]===")"?"parênteses em excesso":"expressão inválida");
+  if(!isFinite(r.v))fail("número muito grande");
+  return r.v;}
+function tryEval(s){try{return evalE(s);}catch(e){return null;}}
+// formato: ISO (1234567.89) ou PT-BR (1.234.567,89); so exibicao e envio
+function fmtN(v){v=Number(v.toPrecision(12));if(v===0)return "0";const a=Math.abs(v);let s;
+  if(a>=1e12||a<1e-6)s=v.toExponential(9).replace(/\.?0+e/,"e");
+  else{s=String(v);if(s.split(".")[1]&&s.split(".")[1].length>10)s=v.toFixed(10);if(s.indexOf(".")>=0)s=s.replace(/0+$/,"").replace(/\.$/,"");}
+  return s;}
+const groupInt=s=>s.replace(/\B(?=(\d{3})+(?!\d))/g,".");
+const decSep=()=>NUMFMT==="ptbr"?",":".";
+function fmtD(v){const r=fmtN(v);
+  if(r.indexOf("e")>=0)return r.replace(".",decSep());
+  const p=r.split(".");return (NUMFMT==="ptbr"?groupInt(p[0]):p[0])+(p[1]!==undefined?decSep()+p[1]:"");}
+// expressao exibida: numeros formatados; * e / viram × ÷ (so na tela)
+function fmtNumsIn(s){return s.replace(/\d+(\.\d*)?/g,m=>{const p=m.split(".");
+  return (NUMFMT==="ptbr"?groupInt(p[0]):p[0])+(p[1]!==undefined?decSep()+p[1]:"");});}
+const numStr=v=>String(v);
+const NEWSTART="0123456789.(π√";
+function calcSync(){const r=npEl&&npEl._refs;if(!r)return;
+  r.cexp.textContent=fmtNumsIn(EXPR).replace(/\*/g,"×").replace(/\//g,"÷");
+  r.cexp.scrollLeft=r.cexp.scrollWidth;
+  let h;
+  if(ERR)h='<span class="err">erro</span> <small>'+ERR+'</small>';
+  else if(EVALD)h=fmtD(RES);
+  else{const p=EXPR?tryEval(EXPR):null;h=p===null?"":'<span class="part">'+fmtD(p)+'</span>';}
+  r.cres.innerHTML=h;}
+function fmtSync(){const c=npEl&&npEl._refs;if(!c)return;
+  c.chip.textContent=NUMFMT==="ptbr"?"PT-BR · 1.234,5":"ISO · 1234.5";
+  document.querySelectorAll("#kfmt span").forEach(s=>s.classList.toggle("on",s.dataset.f===NUMFMT));
+  calcSync();}
+function setFmt(f){NUMFMT=f;saveKbd();fmtSync();}
+function calcErr(m){ERR=m;RES=null;EVALD=false;calcSync();const cv=npEl._refs.cv;cv.classList.remove("shk");void cv.offsetWidth;cv.classList.add("shk");}
+function calcReset(){EXPR="";RES=null;ERR=null;EVALD=false;calcSync();}
+function calcIns(t){if(t===",")t=".";
+  if(EVALD){EXPR=NEWSTART.includes(t[0])?"":numStr(RES);EVALD=false;RES=null;}
+  ERR=null;EXPR+=t;calcSync();}
+function calcSign(){if(EVALD){EXPR=numStr(RES);EVALD=false;RES=null;}
+  ERR=null;const m=/(\d+\.?\d*|\.\d+)$/.exec(EXPR);if(!m){calcSync();return;}
+  const pre=EXPR.slice(0,m.index);
+  if(pre.endsWith("-")&&(pre.length===1||/[+\-*/^(√]$/.test(pre.slice(0,-1))))EXPR=pre.slice(0,-1)+m[0];
+  else if(!pre)EXPR="-"+m[0];
+  else EXPR=pre+"(-"+m[0]+")";
+  calcSync();}
+function calcInv(){if(EVALD){EXPR=numStr(RES);EVALD=false;RES=null;}
+  ERR=null;const m=/(\d+\.?\d*|\.\d+)$/.exec(EXPR);
+  if(m)EXPR=EXPR.slice(0,m.index)+"1/("+m[0]+")";else EXPR+="1/(";
+  calcSync();}
+function calcSq(){if(EVALD){EXPR=numStr(RES);EVALD=false;RES=null;}ERR=null;EXPR+="^2";calcSync();}
+function calcAns(){if(LASTANS===null)return;calcIns("("+numStr(LASTANS)+")");}
+function calcBack(){EXPR=EXPR.slice(0,-1);RES=null;EVALD=false;ERR=null;calcSync();}
+function calcEq(){if(!EXPR||EVALD)return;
+  try{RES=evalE(EXPR);EVALD=true;ERR=null;LASTANS=RES;calcSync();}catch(e){calcErr(e.message);}}
+function sendRaw(t){ins(t);npEl.hidden=true;calcReset();renderIn();}
+function calcSend(){if(!EXPR)return;if(!EVALD){calcEq();if(ERR)return;}sendRaw(fmtD(RES));}
+function calcSendPop(d){if(!EXPR)return false;if(!EVALD){calcEq();if(ERR)return false;}
+  const res=fmtD(RES),rows=[[{t:"resultado",p:res,f:calcSend}]];
+  if(!/^-?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/.test(EXPR)){const exp=fmtNumsIn(EXPR)+" = "+res;rows.push([{t:"expressão = resultado",p:exp,f:()=>sendRaw(exp)}]);}
+  rows.push([{t:"número puro",p:fmtN(RES),f:()=>sendRaw(fmtN(RES))}]);
+  openPop(d,rows);return true;}
+function npIns(t){npVal+=t;npEl._upd();}
+function NPI(t){return npMode==="calc"?calcIns(t):npIns(t);}
+function NPBK(){if(npMode==="calc")calcBack();else{npVal=npVal.slice(0,-1);npEl._upd();}}
+function NPSEND(){if(npMode==="calc")calcSend();else{ins(npVal);npVal="";npEl._upd();renderIn();npEl.hidden=true;}}
+// tecla do painel: toque/popup/fn pelo mesmo motor de bind
+function npK(label,cls,tap,popCh){
+  const d=mk("div","np"+(cls?" "+cls:""),label);
+  if(popCh&&(PADV[popCh]||VT[popCh]))d.classList.add("hasv");
+  bind(d,"letter",tap,popCh?()=>{const rows=padRows(popCh,t=>NPI(t));if(!rows)return false;openPop(d,rows);return true;}:null,false);
+  return d;}
+function renderNP(){const r=npEl._refs;const calc=npMode==="calc";
+  r.seg.querySelectorAll("span").forEach(s=>s.classList.toggle("on",s.dataset.m===npMode));
+  r.v.hidden=calc;r.cv.hidden=!calc;r.chip.hidden=!calc;
+  r.L.innerHTML="";r.R.innerHTML="";
+  const at=(el,c,rw,rs)=>{el.style.gridColumn=String(c);el.style.gridRow=rs?rw+" / span "+rs:String(rw);return el;};
+  if(!calc){
+    ["(",")","%","$","#","°","±","≈","≠"].forEach(ch=>r.L.appendChild(npK(ch,"",()=>npIns(ch),ch)));
+    r.L.appendChild(fnKey("np fnk"));r.L.appendChild(npK("^","",()=>npIns("^"),"^"));r.L.appendChild(npK("√","",()=>npIns("√"),"√"));
+  }else{
+    ["(",")","%"].forEach(ch=>r.L.appendChild(npK(ch,"",()=>calcIns(ch),ch)));
+    r.L.appendChild(npK("√","",()=>calcIns("√"),"√"));r.L.appendChild(npK("^","",()=>calcIns("^"),"^"));r.L.appendChild(npK("±","",calcSign,"±"));
+    r.L.appendChild(npK("π","",()=>calcIns("π")));r.L.appendChild(npK("Ans","",calcAns));r.L.appendChild(npK("C","",calcReset));
+    r.L.appendChild(fnKey("np fnk"));r.L.appendChild(npK("x²","",calcSq));r.L.appendChild(npK("1/x","",calcInv));
+  }
+  [["7","8","9","/"],["4","5","6","*"],["1","2","3","-"],["0",",",".","+"]].forEach((row,ri)=>row.forEach((ch,ci)=>{
+    r.R.appendChild(at(npK(ch,/[\/*\-+]/.test(ch)?"op":"",()=>NPI(ch),ch),ci+1,ri+1));}));
+  const bk=mk("div","np bk","⌫");bind(bk,"del",NPBK,null,true);r.R.appendChild(at(bk,5,1));
+  const eq=npK("=","op",()=>{if(calc)calcEq();else npIns("=");},"=");r.R.appendChild(at(eq,5,2));
+  const sd=mk("div","np send",calc?"✓ Enviar":"✓ Send");
+  bind(sd,"enter",NPSEND,calc?()=>calcSendPop(sd):null,false);
+  r.R.appendChild(at(sd,5,3,2));
+  fmtSync();npEl._upd();}
 function buildNP(){if(npEl)return;
   npEl=mk("div","numpad");npEl.id="numpad";npEl.hidden=true;
-  const vw=mk("div","npvw"),v=mk("div","npv");const vt=mk("span",null,"");const vc=mk("span","npc");v.append(vt,vc);
+  const hd=mk("div","nph"),seg=mk("div","kseg nseg");
+  [["num","NUM"],["calc","CALC"]].forEach(([m,l])=>{const s=mk("span",null,l);s.dataset.m=m;s.onclick=()=>{npMode=m;saveKbd();renderNP();};seg.appendChild(s);});
+  const chip=mk("span","nfmt","");chip.onclick=()=>setFmt(NUMFMT==="iso"?"ptbr":"iso");
+  const dest=mk("span","ndest","→ Terminal");
   const x=mk("div","npx","✕");x.addEventListener("pointerdown",()=>play("mod"));x.onclick=()=>{npEl.hidden=true;};
-  vw.append(v,x);
-  const upd=()=>{vt.textContent=npVal;vc.hidden=npVal.length>0;};
-  const pad=ch=>{const d=mk("div","np"+(/[\/*\-+=]/.test(ch)?" op":""),ch);
-    if(PADV[ch]||VT[ch])d.classList.add("hasv");
-    bind(d,"letter",()=>npIns(ch),()=>{const rows=padRows(ch,npIns);if(!rows)return false;openPop(d,rows);return true;},false);
-    return d;};
-  const at=(el,c,r,rs)=>{el.style.gridColumn=String(c);el.style.gridRow=rs?r+" / span "+rs:String(r);return el;};
-  const L=mk("div","npL"),R=mk("div","npR");
-  [["(",")","%"],["$","#","°"],["±","≈","≠"]].forEach(r=>r.forEach(ch=>L.appendChild(pad(ch))));
-  const fnp=fnKey("np fnk");L.appendChild(fnp);L.appendChild(pad("^"));L.appendChild(pad("√"));
-  [["7","8","9","/"],["4","5","6","*"],["1","2","3","-"],["0",",",".","+"]].forEach((row,ri)=>row.forEach((ch,ci)=>R.appendChild(at(pad(ch),ci+1,ri+1))));
-  const bk=mk("div","np bk","⌫");bind(bk,"del",()=>{npVal=npVal.slice(0,-1);npEl._upd();},null,true);R.appendChild(at(bk,5,1));
-  R.appendChild(at(pad("="),5,2));
-  const sd=mk("div","np send","✓ Send");sd.addEventListener("pointerdown",()=>play("enter"));
-  sd.onclick=()=>{ins(npVal);npVal="";npEl._upd();renderIn();npEl.hidden=true;};
-  R.appendChild(at(sd,5,3,2));
-  const g=mk("div","npg");g.append(L,R);
-  npEl.append(vw,g);document.body.appendChild(npEl);
-  npEl._upd=upd;upd();
-}
+  hd.append(seg,chip,dest,x);
+  const vw=mk("div","npvw"),v=mk("div","npv");const vt=mk("span",null,"");const vc=mk("span","npc");v.append(vt,vc);
+  const cv=mk("div","calcv"),cexp=mk("div","cexp"),cres=mk("div","cres");cv.append(cexp,cres);
+  vw.append(v,cv);
+  const g=mk("div","npg"),L=mk("div","npL"),R=mk("div","npR");g.append(L,R);
+  npEl.append(hd,vw,g);document.body.appendChild(npEl);
+  npEl._upd=()=>{vt.textContent=npVal;vc.hidden=npVal.length>0;};
+  npEl._refs={seg,chip,L,R,v,cv,cexp,cres};
+  renderNP();}
 let npVal="";
 
 // som das teclas (WebAudio sintetizado)
@@ -912,11 +1053,13 @@ function play(kind){const P=window.__snd;if(!P.profile||P.profile==="off")return
   const o=c.createGain();o.gain.value=P.volume/100*pr.k;
   if(pr.lp){const f=c.createBiquadFilter();f.type="lowpass";f.frequency.value=pr.lp;o.connect(f);f.connect(c.destination);}else o.connect(c.destination);
   const j=0.94+Math.random()*0.12;if(SHAPE[kind])SHAPE[kind](c,o,c.currentTime+0.005,j);}
-function saveKbd(){localStorage.setItem("zw_kbd",JSON.stringify({p:__snd.profile,v:__snd.volume}));}
+function saveKbd(){localStorage.setItem("zw_kbd",JSON.stringify({p:__snd.profile,v:__snd.volume,numfmt:NUMFMT,m:npMode}));}
 function initCfg(){
-  try{const o=JSON.parse(localStorage.getItem("zw_kbd")||"{}");if(o.p)__snd.profile=o.p;if(o.v!=null)__snd.volume=+o.v;}catch(e){}
+  try{const o=JSON.parse(localStorage.getItem("zw_kbd")||"{}");if(o.p)__snd.profile=o.p;if(o.v!=null)__snd.volume=+o.v;if(o.numfmt)NUMFMT=o.numfmt;if(o.m)npMode=o.m;}catch(e){}
   const ks=document.querySelectorAll("#ksnd span");
-  const sync=()=>{ks.forEach(s=>s.classList.toggle("on",s.dataset.p===__snd.profile));kvol.value=__snd.volume;kvv.textContent=__snd.volume+"%";};
+  const kf=document.querySelectorAll("#kfmt span");
+  const sync=()=>{ks.forEach(s=>s.classList.toggle("on",s.dataset.p===__snd.profile));kf.forEach(s=>s.classList.toggle("on",s.dataset.f===NUMFMT));kvol.value=__snd.volume;kvv.textContent=__snd.volume+"%";};
+  kf.forEach(s=>s.onclick=()=>{setFmt(s.dataset.f);sync();});
   ks.forEach(s=>s.onclick=()=>{__snd.profile=s.dataset.p;saveKbd();sync();});
   kvol.oninput=()=>{__snd.volume=+kvol.value;saveKbd();sync();};
   ktest.onclick=()=>{[["letter",0],["letter",180],["space",360],["enter",600],["del",800],["mod",950]].forEach(([k,t])=>setTimeout(()=>play(k),t));};
