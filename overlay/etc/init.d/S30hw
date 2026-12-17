@@ -34,10 +34,14 @@ case "$1" in start)
     log "WLAN0 AUSENTE apos ${w}s ifaces=$(ls /sys/class/net/ 2>/dev/null|tr '\n' ,) sdio=$(ls /sys/bus/sdio/devices/ 2>/dev/null|tr '\n' ,)"
   fi
   log "conjunto de modulos: $MODS (bt4=$BT4)"
-  if [ $BT4 = 1 ]; then
-    for m in compat bluetooth btmrvl btmrvl_sdio hidp rfcomm; do
-      insmod $MODS/$m.ko 2>>$L/hw.log && log "$m ok" || log "$m FALHOU"
-    done
+  if [ -e $L/nobt ]; then
+    log "BT pulado ($L/nobt existe)"
+  elif [ $BT4 = 1 ]; then
+    # em segundo plano: se o BT travar, rede e painel sobem mesmo assim
+    ( for m in compat bluetooth btmrvl btmrvl_sdio hidp rfcomm; do
+        insmod $MODS/$m.ko 2>>$L/hw.log && log "$m ok" || log "$m FALHOU"
+      done
+      log "hci=$(ls /sys/class/bluetooth/ 2>/dev/null|tr '\n' ,)" ) &
   else
     insmod $MODS/btmrvl.ko 2>>$L/hw.log
     insmod $MODS/btmrvl_sdio.ko 2>>$L/hw.log

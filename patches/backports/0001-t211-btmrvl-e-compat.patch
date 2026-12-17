@@ -1,0 +1,40 @@
+--- a/drivers/bluetooth/btmrvl_sdio.c	2016-02-18 19:41:36.000000000 -0200
++++ b/drivers/bluetooth/btmrvl_sdio.c	2026-12-16 22:53:48.863252679 -0300
+@@ -230,9 +230,7 @@
+ 	/* Marvell SD8787 Bluetooth device */
+ 	{ SDIO_DEVICE(SDIO_VENDOR_ID_MARVELL, 0x911A),
+ 			.driver_data = (unsigned long)&btmrvl_sdio_sd8787 },
+-	/* Marvell SD8787 Bluetooth AMP device */
+-	{ SDIO_DEVICE(SDIO_VENDOR_ID_MARVELL, 0x911B),
+-			.driver_data = (unsigned long)&btmrvl_sdio_sd8787 },
++	/* T211: funcao AMP 0x911B removida (firmware nao responde e trava o SDIO compartilhado com o Wi-Fi) */
+ 	/* Marvell SD8797 Bluetooth device */
+ 	{ SDIO_DEVICE(SDIO_VENDOR_ID_MARVELL, 0x912A),
+ 			.driver_data = (unsigned long)&btmrvl_sdio_sd8797 },
+--- a/drivers/bluetooth/btmrvl_main.c	2016-02-18 19:41:36.000000000 -0200
++++ b/drivers/bluetooth/btmrvl_main.c	2026-12-16 22:53:48.863450241 -0300
+@@ -551,10 +551,9 @@
+ 
+ 	btmrvl_pscan_window_reporting(priv, 0x01);
+ 
+-	priv->btmrvl_dev.psmode = 1;
+-	btmrvl_enable_ps(priv);
+-
+-	btmrvl_send_hscfg_cmd(priv);
++	/* T211: sem power-save/host-sleep do BT (o driver 3.4 que funcionava nao ligava;
++	 * o chip divide o SDIO com o Wi-Fi) */
++	priv->btmrvl_dev.psmode = 0;
+ 
+ 	return 0;
+ }
+--- a/compat/compat-3.6.c	2016-02-18 19:41:36.000000000 -0200
++++ b/compat/compat-3.6.c	2026-12-16 22:25:34.776706926 -0300
+@@ -149,7 +149,7 @@
+ EXPORT_SYMBOL_GPL(sg_alloc_table_from_pages);
+ 
+ /* whoopsie ! */
+-#ifndef CONFIG_COMMON_CLK
++#if !defined(CONFIG_COMMON_CLK) && !defined(CONFIG_HAVE_CLK)
+ int clk_enable(struct clk *clk)
+ {
+ 	return 0;

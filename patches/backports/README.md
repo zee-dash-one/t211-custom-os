@@ -12,3 +12,11 @@
   recompilados). `S30hw` escolhe esse conjunto quando o kernel não tem BT embutido.
 - Imagem: `stage3-v4bt.img` (sha256 e1ae8175…5655). Rollback: `stage3-v2.img` (9170adf6…a02f),
   as duas em `/data/t211/imgs/` no aparelho.
+
+## Boot test 1 (16/12/2026) — travou na abertura
+`btmrvl_sdio` do backports casou também com a função **AMP 0x911B** do 8787; o firmware não respondeu
+("FW failed to be active in time") e o barramento SDIO, dividido com o Wi-Fi, travou
+(`__mmc_claim_host` em sd8xxx e btmrvl). Correções (`0001-t211-btmrvl-e-compat.patch`):
+- 0x911B fora da tabela (o driver 3.4 só tinha 0x911A);
+- sem power-save/host-sleep do BT em `btmrvl_setup` (o driver 3.4 não ligava);
+- `S30hw` carrega o BT em segundo plano e pula se existir `/data/T211_STAGE3/nobt`.
