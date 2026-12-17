@@ -1,0 +1,5 @@
+#!/bin/sh
+# Abre a tela de Config por cima do painel e devolve o painel ao sair.
+/etc/init.d/S90panel stop
+/usr/bin/zcfg >>/var/log/ztest.log 2>&1
+/etc/init.d/S90panel start

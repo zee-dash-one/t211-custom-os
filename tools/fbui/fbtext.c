@@ -83,7 +83,7 @@ int main(int argc, char **argv) {
         while (n && (p[n-1] == '\n' || p[n-1] == '\r')) p[--n] = 0;
         int s = base;
         unsigned int c = fg;
-        int rule = 0;
+        int rule = 0, corner = 0;
         /* tokens [..] no inicio */
         while (*p == '[') {
             char *e = strchr(p, ']');
@@ -99,7 +99,20 @@ int main(int argc, char **argv) {
             else if (!strcmp(tok, "cyan"))  c = accent;
             else if (!strcmp(tok, "blue"))  c = pack(95, 150, 235);
             else if (!strcmp(tok, "rule"))  rule = 1;
+            else if (!strcmp(tok, "corner")) corner = 1;
             p = e + 1;
+        }
+        if (corner) {
+            /* botao fixo no canto superior direito (nao ocupa linha). O zgate
+             * le toques nesse canto: x >= xres-200, y < 100. */
+            int tw = (int)strlen(p) * GW * base, bw = tw + 32, bh = GH * base + 20;
+            int bx = vi.xres - bw - 16, by = 16;
+            unsigned int lav = pack(182, 164, 236);
+            fillrect(bx, by, bw, bh, pack(40, 36, 62));
+            fillrect(bx, by, bw, 2, lav); fillrect(bx, by + bh - 2, bw, 2, lav);
+            fillrect(bx, by, 2, bh, lav); fillrect(bx + bw - 2, by, 2, bh, lav);
+            text(bx + 16, by + 10, p, base, pack(232, 230, 240));
+            continue;
         }
         int lh = GH * s + s + s;
         if (rule) {

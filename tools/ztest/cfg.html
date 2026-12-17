@@ -1,0 +1,88 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+@font-face{font-family:"Space Grotesk";src:url("../../docs/design/dashboard-mock/fonts/space-grotesk-wght.woff2") format("woff2");font-weight:300 700}
+@font-face{font-family:"Inter";src:url("../../docs/design/dashboard-mock/fonts/inter-wght.woff2") format("woff2");font-weight:100 900}
+@font-face{font-family:"Plex";src:url("../../docs/design/dashboard-mock/fonts/plex-mono-400.woff2") format("woff2");font-weight:400}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:1024px;height:600px;overflow:hidden;color:#e8e6f0;font-family:Inter;-webkit-font-smoothing:antialiased;background:#0b0c12}
+.scr{display:none;position:absolute;inset:0;background:radial-gradient(1200px 500px at 50% -10%,rgba(124,108,214,.10),transparent 60%),#0b0c12}
+.top{height:56px;display:flex;align-items:center;gap:12px;padding:0 18px;border-bottom:1px solid #303140}
+.logo{width:32px;height:32px;border-radius:50%;border:2px solid #b6a4ec;display:flex;align-items:center;justify-content:center;font-family:"Space Grotesk";font-weight:700;color:#b6a4ec;box-shadow:0 0 12px rgba(183,174,220,.45)}
+.brand{font-family:"Space Grotesk";font-weight:600;letter-spacing:.14em;font-size:15px}
+.ctx{margin-left:auto;font-family:"Space Grotesk";font-weight:600;letter-spacing:.1em;font-size:13px;color:#b0adbf}.ctx b{color:#b6a4ec}
+.ch{--c:14px;clip-path:polygon(var(--c) 0,calc(100% - var(--c)) 0,100% var(--c),100% calc(100% - var(--c)),calc(100% - var(--c)) 100%,var(--c) 100%,0 calc(100% - var(--c)),0 var(--c))}
+.h{position:absolute;left:24px;top:70px;font-family:"Space Grotesk";font-weight:600;font-size:22px}
+.hs{position:absolute;left:24px;top:100px;font-size:13px;color:#858196}
+.t{position:absolute;width:184px;height:168px;background:#3a3550}
+.t>.in{position:absolute;inset:1px;background:#171a27}
+.tn{position:absolute;left:16px;top:16px;font-family:"Space Grotesk";font-weight:600;font-size:19px}
+.td{position:absolute;left:16px;top:46px;font-size:12px;color:#858196;width:150px;line-height:1.35}
+.btn{position:absolute;height:60px;display:flex;align-items:center;justify-content:center;font-family:"Space Grotesk";font-weight:600;letter-spacing:.12em;font-size:16px;background:linear-gradient(135deg,rgba(183,174,220,.5),rgba(183,174,220,.18))}
+.btn>div{position:absolute;inset:1px;background:linear-gradient(180deg,rgba(124,108,214,.30),rgba(124,108,214,.08)),#181a26}.btn span{position:relative}
+.foot{position:absolute;left:24px;top:546px;font-size:12px;color:#77738d}
+.card{position:absolute;background:linear-gradient(135deg,rgba(183,174,220,.45),rgba(183,174,220,.14))}
+.card>.in{position:absolute;inset:1px;background:#14161f}
+.row{position:absolute;left:24px;font-size:15px;color:#b0adbf;font-family:"Space Grotesk";font-weight:600}
+.big{position:absolute;width:300px;height:160px;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:6px;font-family:"Space Grotesk";font-weight:700;font-size:30px;letter-spacing:.06em}
+.big small{font-size:13px;font-weight:500;letter-spacing:0;font-family:Inter;color:#b0adbf}
+.ok{background:#75c4b7}.ok>div{background:linear-gradient(180deg,rgba(117,196,183,.28),rgba(117,196,183,.08)),#141a1c}.ok span{color:#75c4b7}
+.no{background:#d93526}.no>div{background:linear-gradient(180deg,rgba(217,53,38,.28),rgba(217,53,38,.08)),#1c1416}.no span{color:#ff8a7d}
+.big>div{position:absolute;inset:2px}.big span,.big small{position:relative}
+/* sprites de estado: faixa 156x26 sobre a cor do bloco */
+#spr{background:#171a27}
+.sp{position:absolute;left:0;width:156px;height:26px;display:flex;align-items:center;gap:7px;font-family:"Space Grotesk";font-weight:600;font-size:15px}
+.sp i{font-style:normal;font-size:16px;width:16px;text-align:center}
+/* atlas mono */
+#atl{background:#000}
+.c{position:absolute;width:14px;height:30px;line-height:30px;text-align:center;font-family:Plex;font-size:22px;color:#fff}
+</style></head><body>
+
+<div class="scr" id="main">
+ <div class="top"><div class="logo">Z</div><div class="brand">Z-WATCHER</div><div class="ctx">CONFIGURAÇÕES · <b>DIAGNÓSTICO</b></div></div>
+ <div class="h">Diagnóstico</div>
+ <div class="hs">toque num teste para abrir — ✓ ok · × falhou · △ precisa de algo antes</div>
+ <div id="tiles"></div>
+ <div class="foot">Ajustes (brilho, carga, PIN) chegam numa próxima versão · volta ao painel após 2 min parado</div>
+ <div class="btn ch" style="left:808px;top:524px;width:200px"><div class="ch"></div><span>SAIR</span></div>
+</div>
+
+<div class="scr" id="confirm">
+ <div class="top"><div class="logo">Z</div><div class="brand">Z-WATCHER</div><div class="ctx">CONFIGURAÇÕES · <b>DIAGNÓSTICO</b></div></div>
+ <div class="h" style="top:110px;left:0;width:1024px;text-align:center;font-size:30px">O teste funcionou?</div>
+ <div class="hs" style="top:156px;left:0;width:1024px;text-align:center;font-size:14px">a resposta fica guardada com a data, no bloco do teste</div>
+ <div class="big ch ok" style="left:196px;top:250px"><div class="ch"></div><span>✓ SIM</span><small>funcionou como esperado</small></div>
+ <div class="big ch no" style="left:528px;top:250px"><div class="ch"></div><span>× NÃO</span><small>algo não funcionou</small></div>
+ <div class="btn ch" style="left:808px;top:524px;width:200px"><div class="ch"></div><span>PULAR</span></div>
+</div>
+
+<div class="scr" id="info">
+ <div class="top"><div class="logo">Z</div><div class="brand">Z-WATCHER</div><div class="ctx">CONFIGURAÇÕES · <b id="ictx">X</b></div></div>
+ <div class="h" id="ih">X</div><div class="hs" id="ihs">valores ao vivo</div>
+ <div class="card ch" style="left:24px;top:132px;width:976px;height:372px"><div class="in ch"></div><div id="rows"></div></div>
+ <div id="extra"></div>
+ <div class="btn ch" style="left:808px;top:524px;width:200px"><div class="ch"></div><span>VOLTAR</span></div>
+</div>
+
+<div class="scr" id="spr"></div>
+<div class="scr" id="atl"></div>
+
+<script>
+const T=[["Touch","alvos, multitoque e desenho"],["Tela","cores, degradê e xadrez"],["Botões","Power, volume, Home, Menu, Voltar"],["Vibração","curto, longo e pulsos"],["Sensores","nível, bússola, luz, proximidade"],
+["Bateria","nível, corrente e carga 80/60"],["Wi-Fi","rede, sinal e IP"],["Bluetooth","adaptador, pareados e bip no fone"],["Som","alto-falante do tablet"],["Microfone","gravar e ouvir de volta"]];
+const tl=document.getElementById("tiles");
+T.forEach((t,i)=>{const x=24+(i%5)*196,y=136+Math.floor(i/5)*184;
+ tl.insertAdjacentHTML("beforeend",`<div class="t ch" style="left:${x}px;top:${y}px"><div class="in ch"></div><div class="tn">${t[0]}</div><div class="td">${t[1]}</div></div>`)});
+const INFO={bat:["BATERIA","Bateria",["Nível","Estado","Corrente","Temperatura","Faixa de carga","Controle 80/60"]],
+ wifi:["WI-FI","Wi-Fi",["Estado","Rede","Sinal","IP local","Tailnet"]],
+ bt:["BLUETOOTH","Bluetooth",["Adaptador","Nome","Pareados","Conectado","Áudio"]]};
+const S=[["#75c4b7","✓","ok"],["#ff8a7d","×","falhou"],["#858196","○","não testado"],["#d2af5f","△","requer Android"],["#b6a4ec","…","rodando"]];
+const sp=document.getElementById("spr");
+S.forEach((s,i)=>sp.insertAdjacentHTML("beforeend",`<div class="sp" style="top:${i*30}px;color:${s[0]}"><i>${s[1]}</i>${s[2]}</div>`));
+const CH=[];for(let c=32;c<127;c++)CH.push(String.fromCharCode(c));for(const c of "áâãàçéêíóôõúÁÉÍÓÚÇ°")CH.push(c);
+const at=document.getElementById("atl");CH.forEach((c,i)=>at.insertAdjacentHTML("beforeend",`<div class="c" style="left:${(i%64)*14}px;top:${Math.floor(i/64)*30}px">${c==" "?"&nbsp;":c}</div>`));
+function show(){const h=location.hash.slice(1)||"main";document.querySelectorAll(".scr").forEach(e=>e.style.display="none");
+ let id=h; if(INFO[h]){id="info";const d=INFO[h];document.getElementById("ictx").textContent=d[0];document.getElementById("ih").textContent=d[1];
+  document.getElementById("rows").innerHTML=d[2].map((r,i)=>`<div class="row" style="top:${28+i*56}px">${r}</div>`).join("");
+  document.getElementById("extra").innerHTML=h=="bt"?`<div class="btn ch" style="left:552px;top:524px;width:240px"><div class="ch"></div><span>TOCAR BIP</span></div>`:"";}
+ document.getElementById(id).style.display="block";}
+window.onhashchange=show;show();
+</script></body></html>

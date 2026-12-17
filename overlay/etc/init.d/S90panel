@@ -39,13 +39,15 @@ collect() {
     sig="$rssi dBm  ($q)"
   else sig="--"; sc=gray; fi
 
-  # bluetooth
+  # bluetooth (bluez 5: bluetoothctl; so consulta com o daemon de pe, senao ele espera pra sempre)
   if [ -e /sys/class/bluetooth/hci0 ]; then
-    if hciconfig hci0 2>/dev/null | grep -q "UP RUNNING"; then
-      nc=$(hcitool con 2>/dev/null | grep -c ":")
-      if [ "${nc:-0}" -gt 0 ]; then bt="conectado ($nc)"; btc=green
-      else bt="ligado (sem par)"; btc=cyan; fi
-    else bt="desligado"; btc=gray; fi
+    if [ -f /var/run/bluetoothd.pid ] && kill -0 "$(cat /var/run/bluetoothd.pid)" 2>/dev/null; then
+      if bluetoothctl show 2>/dev/null | grep -q "Powered: yes"; then
+        con=$(bluetoothctl devices Connected 2>/dev/null | cut -d' ' -f3- | head -1)
+        if [ -n "$con" ]; then bt="conectado  $con"; btc=green
+        else bt="ligado (nada conectado)"; btc=cyan; fi
+      else bt="desligado"; btc=gray; fi
+    else bt="servico parado"; btc=amber; fi
   else bt="ausente"; btc=gray; fi
 
   # tailnet
@@ -63,6 +65,7 @@ collect() {
   up=$(cat /proc/uptime | awk '{h=int($1/3600);m=int(($1%3600)/60);printf "%dh%02dm",h,m}')
   now=$(date '+%d/%m  %H:%M')
   {
+    echo "[corner]CONFIG"
     echo "[big][cyan]T211  -  z-one"
     echo "[rule]"
     echo "[gray]$now      ligado $up"

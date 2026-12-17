@@ -1,0 +1,17 @@
+#!/bin/sh
+# zbt-bip — conecta o 1o aparelho de audio pareado e toca um bip. Imprime 1 linha de resultado.
+for mac in $(bluetoothctl devices Paired 2>/dev/null | awk '{print $2}'); do
+  inf=$(bluetoothctl info $mac 2>/dev/null)
+  echo "$inf" | grep -q "Audio Sink" || continue
+  nome=$(echo "$inf" | sed -n 's/^\tName: //p')
+  echo "$inf" | grep -q "Connected: yes" || bluetoothctl --timeout 8 connect $mac >/dev/null 2>&1
+  n=0; P=""
+  while [ -z "$P" ] && [ $n -lt 6 ]; do
+    P=$(bluealsa-cli list-pcms 2>/dev/null | grep "dev_$(echo $mac | tr : _)/a2dpsrc/sink" | head -1)
+    [ -n "$P" ] || { sleep 1; n=$((n+1)); }
+  done
+  [ -n "$P" ] || { echo "não conectou em $nome (ligado e por perto?)"; exit 1; }
+  tone 660 1.2 | bluealsa-cli open "$P" && { echo "bip tocado em $nome"; exit 0; }
+  echo "falhou ao tocar em $nome"; exit 1
+done
+echo "nenhum fone ou caixa pareado"; exit 1

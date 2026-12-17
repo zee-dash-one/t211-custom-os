@@ -55,3 +55,22 @@ Instalar: `/usr/bin/ztouch`, `/usr/bin/ztest-touch`, `/usr/share/ztest/touch_{ca
 
 ## Compilar
     arm-buildroot-linux-musleabi-gcc -O2 -static ztouch.c -o ztouch -lm
+
+## Configurações › Diagnóstico (zcfg)
+
+Abre pelo botão **CONFIG** no canto do painel ou pela tecla **Home**.
+
+- `zgate` (serviço `S91zgate`) vigia toque no canto (x ≥ 824, y < 100) e a tecla Home sem pegar a entrada
+  pra si; ao disparar roda `zcfg-run`, que para o painel, abre o `zcfg` e religa o painel.
+- `zcfg`: grade dos 10 testes com estado em palavra + forma (✓ ok, × falhou, ○ não testado, △ requer Android).
+  - Testes em tela cheia (Touch, Tela, Botões, Vibração, Sensores) chamam `ztouch`/`zhw` direto; o zcfg solta a
+    entrada antes e retoma depois, e pergunta "Funcionou?". A resposta vai pra `/var/lib/ztest/<teste>` com a data.
+  - Bateria, Wi-Fi e Bluetooth abrem telas de valores ao vivo (atualizam a cada 2 s). A de Bluetooth tem
+    **TOCAR BIP** (`zbt-bip`: conecta o 1º fone/caixa pareado e toca um tom) e depois pergunta.
+  - Som e Microfone ficam travados até copiarmos a configuração de áudio do Android.
+  - Volta ao painel em SAIR, Home ou 2 min sem toque. Power não é capturado (continua desligando).
+- `zfb.h`: base comum (fb, desenho, toque calibrado, dígitos e fonte mono com acentos) usada por zhw, zcfg, zgate, ztap.
+- `ztap X Y` / `ztap key 172`: injeta toque ou tecla — serve pra testar as telas remotamente.
+- Fundos e selos saem de `cfg.html` (render no chromium → `png2raw.py`); a fonte mono (`mono22.a8`) também.
+- Lição: `bluetoothctl --timeout N` sempre espera N segundos; sem ele responde em ~30 ms. Só chamar com o
+  bluetoothd de pé (conferir o pid antes), senão espera pra sempre.
