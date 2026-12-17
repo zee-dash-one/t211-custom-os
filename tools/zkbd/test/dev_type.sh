@@ -32,7 +32,7 @@ for i in $(seq 30); do T 198 532; done
 ztap hold 966 438 2000 >/dev/null; sleep 0.3
 T 981 485
 # Caps por toque longo em ⇧ (58,532) e a -> A
-ztap hold 58 532 600 >/dev/null; sleep 0.3
+ztap hold 58 532 700 >/dev/null; sleep 0.3
 T 106 485; T 981 485
 sleep 1
 echo "--- log"

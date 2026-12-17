@@ -23,6 +23,14 @@ static struct {
 
 static int clampi(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
 
+/* Decide se o tique de tempo sai antes de ler o toque. Com eventos ja na fila do kernel, o tique
+   NAO pode sair: a reconciliacao (alive=0) leria o slot ja solto e soltaria um toque que ainda nao
+   foi lido (toque perdido quando o zterm esta ocupado, p. ex. redesenhando). Testado no host. */
+int zin_tick_due(long now, long next_tick, int touch_ready)
+{
+    return now >= next_tick && !touch_ready;
+}
+
 void zin_init(zin_state *s, const double a[3], const double b[3])
 {
     int i;
@@ -240,6 +248,17 @@ static int tick_now(long now, ztouch *out)
     return zin_tick(&g.z, now, slot_alive(), out);
 }
 
+/* 1 se ha eventos do toque esperando a leitura (select com tempo zero; nao bloqueia) */
+static int touch_ready(void)
+{
+    fd_set rs;
+    struct timeval tv = {0, 0};
+    if (g.fd < 0) return 0;
+    FD_ZERO(&rs);
+    FD_SET(g.fd, &rs);
+    return select(g.fd + 1, &rs, NULL, NULL, &tv) > 0;
+}
+
 int zinput_wait(ztouch *out, int xfd)
 {
     for (;;) {
@@ -256,7 +275,7 @@ int zinput_wait(ztouch *out, int xfd)
             return 0;
         }
         now = zinput_now_ms();
-        if (now >= g.next_tick)
+        if (zin_tick_due(now, g.next_tick, touch_ready()))
             return tick_now(now, out);
         FD_ZERO(&rs);
         FD_SET(g.fd, &rs);
@@ -266,7 +285,8 @@ int zinput_wait(ztouch *out, int xfd)
             if (xfd > top) top = xfd;
         }
         tv.tv_sec = 0;
-        tv.tv_usec = (g.next_tick - now) * 1000L;
+        /* prazo vencido com toque na fila: espera zero (tv negativo daria EINVAL no select) */
+        tv.tv_usec = g.next_tick > now ? (g.next_tick - now) * 1000L : 0;
         sel = select(top + 1, &rs, NULL, NULL, &tv);
         if (sel < 0) {
             if (errno == EINTR) continue;

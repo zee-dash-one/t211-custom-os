@@ -77,6 +77,16 @@ static int feed_raw(zin_state *z, int type, int code, int value, long ms, ztouch
     return zin_feed(z, type, code, value, ms, out);
 }
 
+/* tique de tempo so sai com o relogio vencido e sem toque na fila (bug: sem isso um slot ja solto
+   no kernel soltava um toque ainda nao lido, quando o zterm estava ocupado) */
+static int test_tick_due(void)
+{
+    CHECK(zin_tick_due(100, 200, 0) == 0);      /* antes do prazo */
+    CHECK(zin_tick_due(200, 200, 0) == 1);      /* no prazo, sem toque na fila */
+    CHECK(zin_tick_due(900, 200, 1) == 0);      /* atrasado, mas ha toque na fila: le primeiro */
+    return 0;
+}
+
 static int test_zinput(void)
 {
     zin_state z;
@@ -386,6 +396,7 @@ int main(int argc, char **argv)
         fprintf(stderr, "uso: test_zkbd VARIANTS.conf\n");
         return 2;
     }
+    if (test_tick_due()) return 1;
     if (test_zinput()) return 1;
     if (test_zkbd_real_path()) return 1;
     if (test_zkbd_cases()) return 1;

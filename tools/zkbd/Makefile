@@ -4,7 +4,7 @@ CFLAGS = -std=c99 -Wall -Wextra -O1 -I.
 ARM = /data/t211-build/buildroot/output/host/bin/arm-buildroot-linux-musleabi-gcc
 ARMFLAGS = -O2 -static -Wall -I.
 ARMSTRIP = /data/t211-build/buildroot/output/host/bin/arm-buildroot-linux-musleabi-strip
-TESTS = test_zcalc test_zvar test_zgest test_zfont test_layout test_zkbd test_popup test_keymap
+TESTS = test_zcalc test_zvar test_zgest test_zfont test_layout test_zkbd test_popup test_keymap test_cell
 ZFONT_SRC = zfont.c zui.c
 # sanitizers so nos testes de host (nunca no arm)
 SANFLAGS = -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer -g
@@ -12,7 +12,7 @@ SANFLAGS = -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omi
 .PHONY: test arm clean
 
 test: $(addprefix build/,$(TESTS)) build/glyph_has
-	./build/test_zcalc && ./build/test_zvar $(CURDIR)/data/variants.conf $(CURDIR)/build/zvar_tmp.conf && ./build/test_zgest && ./build/test_zkbd $(CURDIR)/data/variants.conf && ./build/test_popup $(CURDIR)/data/variants.conf $(CURDIR)/build/popup_vib0.conf && ./build/test_zfont && ./build/test_layout && ./build/test_keymap && echo "todos os testes passaram"
+	./build/test_zcalc && ./build/test_zvar $(CURDIR)/data/variants.conf $(CURDIR)/build/zvar_tmp.conf && ./build/test_zgest && ./build/test_zkbd $(CURDIR)/data/variants.conf && ./build/test_popup $(CURDIR)/data/variants.conf $(CURDIR)/build/popup_vib0.conf && ./build/test_zfont && ./build/test_layout && ./build/test_keymap && ./build/test_cell && echo "todos os testes passaram"
 
 arm: build/arm/dev_glyphs build/arm/zkbd_demo build/arm/zkbd-type build/arm/zterm
 
@@ -81,6 +81,16 @@ build/arm/zterm: $(ZTERM_SRC) $(VT_OBJ) keymap.h zkbd.h zinput.h zui.h zfont.h z
 	@mkdir -p build/arm
 	$(ARM) $(ARMFLAGS) -Ivendor/libvterm/include -o $@ $(ZTERM_SRC) $(VT_OBJ) -lm
 	$(ARMSTRIP) $@
+
+HOST_VT_OBJ = $(patsubst vendor/libvterm/src/%.c,build/host/vt/%.o,$(VT_SRC))
+# libvterm para o teste de host (com ASan/UBSan; avisos do codigo de terceiros suprimidos so aqui)
+build/host/vt/%.o: vendor/libvterm/src/%.c
+	@mkdir -p build/host/vt
+	$(CC) -std=c99 -O1 -w $(SANFLAGS) -Ivendor/libvterm/include -Ivendor/libvterm/src -c -o $@ $<
+
+build/test_cell: test/test_cell.c zcell.h $(HOST_VT_OBJ)
+	@mkdir -p build
+	$(CC) $(CFLAGS) $(SANFLAGS) -Ivendor/libvterm/include -o $@ test/test_cell.c $(HOST_VT_OBJ)
 
 clean:
 	rm -rf build

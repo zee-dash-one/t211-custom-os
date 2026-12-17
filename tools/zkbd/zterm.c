@@ -22,6 +22,7 @@
 #include "zfont.h"
 #include "zvar.h"
 #include "zvib.h"
+#include "zcell.h"
 
 #define TPX 18                    /* px da fonte do terminal (DejaVu Sans Mono) */
 #define MAXROWS 64
@@ -187,7 +188,7 @@ static void draw_cell(int r, int c, const VTermScreenCell *cell)
     char s[32];
     int k = 0, i;
 
-    if (cell->width == 0) return;          /* segunda metade de caractere largo: ja pintada */
+    if (zcell_cont(cell)) return;          /* segunda metade de caractere largo: ja pintada pela primeira */
     rc.x = c * cw; rc.y = r * ch; rc.w = cell->width * cw; rc.h = ch;
     fg = col_rgb(cell->fg, 1, cell->attrs.bold);
     bg = col_rgb(cell->bg, 0, 0);
@@ -433,6 +434,7 @@ static int child_gone(void)
     int st;
     if (child <= 0) return 1;
     if (waitpid(child, &st, WNOHANG) == child) {
+        kill(-child, SIGHUP);        /* o shell saiu sozinho: derruba os jobs de fundo do grupo */
         child = -1;
         return 1;
     }
@@ -474,7 +476,15 @@ static int open_pty(char *slave_name, size_t cap)
 }
 
 /* filho: nova sessao, tty de controle, 0/1/2 no slave, sem outros fds, shell de login */
-static void child_exec(const char *slave_name)
+/* falha antes do exec: manda o errno ao pai pelo pipe (CLOEXEC) e sai; sem isso o pai nao sabe */
+static void child_fail(int wfd, int code)
+{
+    int e = errno;
+    if (write(wfd, &e, sizeof e) < 0) { /* o pai vera so o fim do pipe */ }
+    _exit(code);
+}
+
+static void child_exec(const char *slave_name, int wfd)
 {
     int fd, i, maxfd;
     sigset_t all;
@@ -482,7 +492,7 @@ static void child_exec(const char *slave_name)
 
     setsid();
     fd = open(slave_name, O_RDWR);
-    if (fd < 0) _exit(126);
+    if (fd < 0) child_fail(wfd, 126);
     ioctl(fd, TIOCSCTTY, 0);
     dup2(fd, 0);
     dup2(fd, 1);
@@ -496,7 +506,7 @@ static void child_exec(const char *slave_name)
     setenv("TERM", "xterm-256color", 1);
     setenv("HOME", "/root", 1);
     execl("/bin/sh", "sh", "-l", (char *)NULL);
-    _exit(127);
+    child_fail(wfd, 127);
 }
 
 static void usage(void)
@@ -509,6 +519,7 @@ int main(int argc, char **argv)
     int secs = 0, grab = 1, i, zr, rc = 0;
     long t0;
     char slave[64];
+    int ep[2];
     struct sigaction sa;
     ztouch ev;
 
@@ -540,6 +551,11 @@ int main(int argc, char **argv)
         return 1;
     }
     vt = vterm_new(rows, cols);
+    if (!vt) {
+        fprintf(stderr, "%s: sem memoria para o libvterm\n", LOG_NAME);
+        close(master);
+        return 1;
+    }
     vterm_set_utf8(vt, 1);
     vterm_output_set_callback(vt, cb_output, NULL);
     vts = vterm_obtain_screen(vt);
@@ -548,13 +564,38 @@ int main(int argc, char **argv)
     vterm_screen_reset(vts, 1);
     apply_size();
 
+    if (pipe(ep) < 0) {
+        fprintf(stderr, "%s: pipe falhou\n", LOG_NAME);
+        close(master);
+        return 1;
+    }
+    fcntl(ep[0], F_SETFD, FD_CLOEXEC);
+    fcntl(ep[1], F_SETFD, FD_CLOEXEC);
     child = fork();
     if (child < 0) {
         fprintf(stderr, "%s: fork falhou\n", LOG_NAME);
+        close(ep[0]); close(ep[1]);
+        close(master);
         return 1;
     }
-    if (child == 0)
-        child_exec(slave);
+    if (child == 0) {
+        close(ep[0]);
+        child_exec(slave, ep[1]);
+    }
+    close(ep[1]);
+    {
+        int e = 0;
+        ssize_t got = read(ep[0], &e, sizeof e);
+        close(ep[0]);
+        if (got == (ssize_t)sizeof e) {  /* o filho nao conseguiu o shell (exec/open): sai com erro */
+            int st;
+            fprintf(stderr, "%s: nao abriu o shell: %s\n", LOG_NAME, strerror(e));
+            waitpid(child, &st, 0);
+            child = -1;
+            close(master);
+            return 1;
+        }
+    }
 
     if (zinput_open(grab)) {
         fprintf(stderr, "%s: sem toque (event0 ou /etc/touch.conf)\n", LOG_NAME);

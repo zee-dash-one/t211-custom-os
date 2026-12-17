@@ -1,11 +1,16 @@
 #!/usr/bin/env python3
 # Gera o roteiro de shell (para o aparelho, via ssh sh -s) do teste do terminal (Tarefa 6).
 # As coordenadas de cada tecla vem do layout gerado (layout_gen.h): centro da tecla, na camada certa.
-# Uso: dev_term_plan.py CAMINHO_DA_ZKBD > roteiro.sh
+# Uso: dev_term_plan.py CAMINHO_DA_ZKBD [full|vi12] > roteiro.sh
+#   full: roteiro completo (dev_term.sh).   vi12: 12 aberturas de vi com :q (dev_term.sh vi12).
+# Tempo entre toques: GAP segundos (padrao 0,25; mesma base de tempo do ztap e do redesenho).
+import os
 import re
 import sys
 
 D = sys.argv[1]
+MODO = sys.argv[2] if len(sys.argv) > 2 else "full"
+GAP = os.environ.get("ZT_GAP", "0.25")
 TECLA = re.compile(r'\{"([^"]+)", "((?:[^"\\]|\\.)*)", (\d), \{(\d+), (\d+), (\d+), (\d+)\}')
 keys = {}
 for linha in open(D + "/layout_gen.h", encoding="utf-8"):
@@ -82,41 +87,63 @@ def eco(rotulo, comando):
     out.append("echo %s=%s" % (rotulo, comando))
 
 
-out.append("trap 'exit 1' INT TERM HUP")
-out.append("T() { ztap \"$1\" \"$2\" >/dev/null; sleep 0.25; }")
-out.append("H() { ztap hold \"$1\" \"$2\" \"$3\" >/dev/null; sleep 0.3; }")
-out.append("P=")
-out.append("trap 'kill $P 2>/dev/null; /etc/init.d/S90panel start' EXIT")
-out.append("/etc/init.d/S90panel stop")
-out.append("mkdir -p /tmp/zterm; rm -f /tmp/ztok /tmp/ztvi /tmp/ztbig /tmp/zterm/*.raw")
-out.append("seq 1 200000 > /tmp/zterm/big")
-out.append("printf '\\377\\376\\303(\\n\\364\\217\\277\\277\\n' > /tmp/ztbad")
-out.append("/tmp/zterm/zterm --seconds 240 --nograb --trace 2>/tmp/zterm/err.log &")
-out.append("P=$!")
-espera(2)
+def cabecalho(com_big):
+    out.append("trap 'exit 1' INT TERM HUP")
+    out.append("T() { ztap \"$1\" \"$2\" >/dev/null; sleep %s; }" % GAP)
+    out.append("H() { ztap hold \"$1\" \"$2\" \"$3\" >/dev/null; sleep 0.3; }")
+    out.append("P=")
+    out.append("trap 'kill $P 2>/dev/null; wait $P 2>/dev/null; /etc/init.d/S90panel start' EXIT")
+    out.append("/etc/init.d/S90panel stop")
+    out.append("mkdir -p /tmp/zterm; rm -f /tmp/ztok /tmp/ztvi /tmp/ztbig /tmp/zterm/*.raw")
+    if com_big:
+        out.append("seq 1 200000 > /tmp/zterm/big")
+    out.append("printf '\\377\\376\\303(\\n\\364\\217\\277\\277\\n' > /tmp/ztbad")
+    out.append("printf '\\344\\270\\255\\n\\357\\274\\241\\n' > /tmp/ztwide")
+    out.append("/tmp/zterm/zterm --seconds 240 --nograb --trace 2>/tmp/zterm/err.log &")
+    out.append("P=$!")
+    espera(2)
+
+
+def vi_passo(i):
+    """abre vi, manda :q, mede; se o vi ficou, reenvia ESC :q (diagnostico) e marca. Traz o trace do passo."""
+    out.append("VI_L0=$(wc -l < /tmp/zterm/err.log)")
+    digita("vi /tmp/ztvi"); enter(); espera(1.5)
+    eco("VI_OPEN%s" % i, "$(pidof vi || true)")
+    shot("vi%s" % i)
+    digita(":q"); espera(0.4); shot("vi_q%s" % i if i else "vi_q"); enter(); espera(1.2)
+    out.append("if pidof vi >/dev/null 2>&1; then echo VI_RETRY%s=1; key_fail=1; fi" % i)
+    out.append("if pidof vi >/dev/null 2>&1; then")
+    key("esc", 0); digita(":q"); enter(); espera(1.2)
+    out.append("fi")
+    eco("VI_AFTER%s" % i, "$(pidof vi || true)")
+    out.append("echo VI_TRACE%s_BEGIN; tail -n +$((VI_L0+1)) /tmp/zterm/err.log; echo VI_TRACE%s_END" % (i, i))
+
+
+if MODO == "vi12":
+    cabecalho(False)
+    for n in range(1, 13):
+        vi_passo(str(n))
+    out.append("echo FIM")
+    print("\n".join(out))
+    sys.exit(0)
+
+cabecalho(True)
 # 1) oi e a versao do kernel
 digita("echo oi; uname -r"); enter(); espera(1.2); shot("oi")
 # 2) marcador por arquivo (sem depender de ler a tela)
 digita("echo ok > /tmp/ztok"); enter(); espera(0.8)
-# 3) ls com cor na raiz (diretorios coloridos); depois popup da tecla e (segurar) e fechar por toque fora
+# 3) ls com cor na raiz; popup da tecla e (segurar) e fechar por toque fora
 digita("ls --color /"); enter(); espera(1.2); shot("ls")
 segura(*keys[("c_65", 0)], 450); espera(0.6); shot("pop")
 tap(900, 120); espera(0.8); shot("pop_fechado")
-# 4) vi: abre, confere o processo, depois :q
-digita("vi /tmp/ztvi"); enter(); espera(1.5)
-eco("VI_OPEN", "$(pidof vi || true)")
-shot("vi")
-digita(":q"); espera(0.4); shot("vi_q"); enter(); espera(1.2)
-# vi as vezes perde o "q" digitado (ver relatorio): reenvia ESC, :q uma vez e marca VI_RETRY
-out.append("if pidof vi >/dev/null 2>&1; then echo VI_RETRY=1; echo LOG_BEGIN; cat /tmp/zterm/err.log; echo LOG_END; fi")
-out.append("if pidof vi >/dev/null 2>&1; then")
-key("esc", 0); digita(":q"); enter(); espera(1.2)
-out.append("fi")
-eco("VI_AFTER", "$(pidof vi || true)")
-# 5) UTF-8 ruim e U+10FFFF na saida do shell: o app tem de continuar vivo
+# 4) vi: abre, :q; o trace de teclas do passo sai sempre (VI_TRACE)
+vi_passo("")
+# 5) UTF-8 ruim e U+10FFFF; caractere largo (U+4E2D) e fullwidth (U+FF21): o app tem de continuar vivo
 digita("cat /tmp/ztbad"); enter(); espera(1.2)
 shot("bad")
 eco("ALIVE_BAD", "$(kill -0 $P 2>/dev/null && echo 1 || echo 0)")
+digita("cat /tmp/ztwide"); enter(); espera(1.2)
+shot("wide")
 # 5b) alca: esconde a gaveta (terminal com 600 px), aba de baixo mostra de novo
 out.append("T 512 405"); espera(0.8); shot("oculta")
 out.append("T 512 596"); espera(0.8)

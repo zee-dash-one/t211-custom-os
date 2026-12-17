@@ -40,6 +40,8 @@ int zinput_next(ztouch *out);
 /* Igual a zinput_next, mas tambem espera o fd xfd (pty, -1 = nenhum). Devolve 0 = out preenchido, 1 = so xfd
    pronto (out intocado), -1 = erro. Os tiques de 100 ms continuam sendo entregues. */
 int zinput_wait(ztouch *out, int xfd);
+/* Parte pura: 1 se o tique de tempo deve sair agora (vencido e sem eventos do toque na fila). */
+int zin_tick_due(long now, long next_tick, int touch_ready);
 /* 1 se ha toque pronto (sem esperar). */
 int zinput_pending(void);
 long zinput_now_ms(void);
