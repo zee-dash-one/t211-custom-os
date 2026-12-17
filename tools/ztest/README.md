@@ -31,6 +31,23 @@ Todos os testes fazem `EVIOCGRAB` nos teclados → **o Power fica desarmado** en
 - **Tela:** vermelho, verde, azul, branco, preto, degradê e xadrez (casas de 40 px; a versão de
   1 px virava cinza liso nessa densidade). Sem pixel morto relatado.
 
+## Sensores (`zhw sensores`) — validado no aparelho em 16/12/2026
+Valores ao vivo com **atlas de dígitos** (Space Grotesk pré-renderizada, alfa 8 bits:
+`glyph44.a8` 30×52 e `glyph22.a8` 15×26, charset `0123456789-.° `) — a base de todo texto
+dinâmico do motor. Gerado por `atlas.html` + `atlas2a8.py`.
+
+- **Acelerômetro** (event3, bma2x2): 16384 ≈ 1 g. Bolha de nível sobe pro lado alto
+  (a 1ª versão rolava pro lado baixo — invertido o sinal dos dois eixos). Verde quando nivelado.
+- **Bússola** (event4, bmm050): rumo por atan2; calibração hard-iron automática (min/máx ao
+  dar uma volta completa). Sem compensação de inclinação.
+- **Luz** (event6, EV_REL code 9 = lux): barra em escala log até ~1000 lux.
+- **Proximidade**: lida em `/sys/class/sensors/proximity_sensor/raw_data` (só emite evento ao
+  mudar); acende quando `raw ≥ prox_thresh` (10). Funcionou.
+- **Grip**: `/sys/class/sensors/grip_sensor/raw_data` (ligar com `onoff=1`); acende quando
+  desvia >15% da base. Reage mais na **parte de cima** do aparelho (antena do sensor fica lá).
+- Enable dos sensores em `/sys/devices/virtual/input/input3..7/enable` — o teste liga ao entrar
+  e desliga ao sair. Sai por SAIR ou 5 min sem toque/mudança.
+
 ## Gerar as telas
     # renderiza screens.html#calib e #draw em 1024x600 (chromium/playwright) -> PNG
     python3 -I png2raw.py calib.png touch_calib.raw   # PNG -> BGRX cru do fb

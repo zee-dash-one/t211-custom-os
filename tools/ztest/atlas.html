@@ -1,0 +1,11 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+@font-face{font-family:"Space Grotesk";src:url("../../docs/design/dashboard-mock/fonts/space-grotesk-wght.woff2") format("woff2");font-weight:300 700}
+*{margin:0;padding:0}html,body{background:#000;width:1024px;height:200px}
+.r{display:flex;position:absolute;left:0}
+.c{color:#fff;font-family:"Space Grotesk";font-weight:600;text-align:center;font-variant-numeric:tabular-nums}
+.a .c{width:30px;height:52px;line-height:52px;font-size:44px}
+.b .c{width:15px;height:26px;line-height:26px;font-size:22px}
+</style></head><body>
+<div class="r a" style="top:0"></div><div class="r b" style="top:60px"></div>
+<script>const s="0123456789-.° ";for(const k of["a","b"])for(const ch of s){const d=document.createElement("div");d.className="c";d.textContent=ch;document.querySelector(".r."+k).appendChild(d)}</script>
+</body></html>

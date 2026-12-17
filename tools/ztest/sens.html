@@ -1,0 +1,62 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+@font-face{font-family:"Space Grotesk";src:url("../../docs/design/dashboard-mock/fonts/space-grotesk-wght.woff2") format("woff2");font-weight:300 700}
+@font-face{font-family:"Inter";src:url("../../docs/design/dashboard-mock/fonts/inter-wght.woff2") format("woff2");font-weight:100 900}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:1024px;height:600px;overflow:hidden;color:#e8e6f0;font-family:Inter;-webkit-font-smoothing:antialiased}
+body{background:radial-gradient(1200px 500px at 50% -10%,rgba(124,108,214,.10),transparent 60%),#0b0c12;position:relative}
+.top{height:56px;display:flex;align-items:center;gap:12px;padding:0 18px;border-bottom:1px solid #303140}
+.logo{width:32px;height:32px;border-radius:50%;border:2px solid #b6a4ec;display:flex;align-items:center;justify-content:center;font-family:"Space Grotesk";font-weight:700;color:#b6a4ec;box-shadow:0 0 12px rgba(183,174,220,.45)}
+.brand{font-family:"Space Grotesk";font-weight:600;letter-spacing:.14em;font-size:15px}
+.ctx{margin-left:auto;font-family:"Space Grotesk";font-weight:600;letter-spacing:.1em;font-size:13px;color:#b0adbf}.ctx b{color:#b6a4ec}
+.ch{--c:14px;clip-path:polygon(var(--c) 0,calc(100% - var(--c)) 0,100% var(--c),100% calc(100% - var(--c)),calc(100% - var(--c)) 100%,var(--c) 100%,0 calc(100% - var(--c)),0 var(--c))}
+.card{position:absolute;background:linear-gradient(135deg,rgba(183,174,220,.45),rgba(183,174,220,.14))}
+.card>.in{position:absolute;inset:1px;background:linear-gradient(180deg,#171a27,#0e1018)}
+.ttl{position:absolute;left:20px;top:14px;font-family:"Space Grotesk";font-weight:600;letter-spacing:.12em;font-size:12px;color:#858196}
+.sub{position:absolute;font-size:11px;color:#77738d}
+.lab{position:absolute;font-family:"Space Grotesk";font-weight:600;font-size:16px;color:#b0adbf}
+.unit{position:absolute;font-size:15px;color:#858196}
+.ring{position:absolute;border-radius:50%;border:2px solid #303140}
+.hl{position:absolute;background:#303140}
+.track{position:absolute;height:6px;border-radius:3px;background:#303140}
+.btn{position:absolute;top:524px;left:808px;height:60px;width:200px;display:flex;align-items:center;justify-content:center;font-family:"Space Grotesk";font-weight:600;letter-spacing:.12em;font-size:16px;background:linear-gradient(135deg,rgba(183,174,220,.5),rgba(183,174,220,.18))}
+.btn>div{position:absolute;inset:1px;background:linear-gradient(180deg,rgba(124,108,214,.30),rgba(124,108,214,.08)),#181a26}.btn span{position:relative}
+.h{position:absolute;left:24px;top:72px;font-family:"Space Grotesk";font-weight:600;font-size:22px}
+.hs{position:absolute;left:150px;top:79px;font-size:13px;color:#858196}
+</style></head><body>
+<div class="top"><div class="logo">Z</div><div class="brand">Z-WATCHER</div><div class="ctx">DIAGNÓSTICO · <b>SENSORES</b></div></div>
+<div class="h">Sensores</div><div class="hs">valores ao vivo — incline, cubra e segure o aparelho</div>
+<!-- acelerometro -->
+<div class="card ch" style="left:24px;top:120px;width:480px;height:214px"><div class="in ch"></div>
+  <div class="ttl">ACELERÔMETRO</div>
+  <div class="lab" style="left:24px;top:68px">X</div><div class="lab" style="left:24px;top:113px">Y</div><div class="lab" style="left:24px;top:158px">Z</div>
+  <div class="unit" style="left:152px;top:69px">g</div><div class="unit" style="left:152px;top:114px">g</div><div class="unit" style="left:152px;top:159px">g</div>
+  <div class="ring" style="left:292px;top:34px;width:156px;height:156px"></div>
+  <div class="ring" style="left:340px;top:82px;width:60px;height:60px;border-color:#555368"></div>
+  <div class="hl" style="left:296px;top:111px;width:148px;height:1px"></div><div class="hl" style="left:369px;top:38px;width:1px;height:148px"></div>
+  <div class="sub" style="left:330px;top:194px">nível (bolha)</div>
+</div>
+<!-- bussola -->
+<div class="card ch" style="left:520px;top:120px;width:480px;height:214px"><div class="in ch"></div>
+  <div class="ttl">BÚSSOLA</div><div class="sub" style="left:20px;top:186px">dê uma volta completa com o aparelho para calibrar</div>
+  <div class="unit" style="left:24px;top:150px">rumo magnético</div>
+  <div class="ring" style="left:292px;top:34px;width:156px;height:156px"></div>
+  <div class="lab" style="left:363px;top:40px;font-size:13px;color:#b6a4ec">N</div>
+  <div class="lab" style="left:364px;top:168px;font-size:13px">S</div>
+  <div class="lab" style="left:300px;top:104px;font-size:13px">O</div>
+  <div class="lab" style="left:430px;top:104px;font-size:13px">L</div>
+</div>
+<!-- luz -->
+<div class="card ch" style="left:24px;top:346px;width:312px;height:164px"><div class="in ch"></div>
+  <div class="ttl">LUZ</div><div class="unit" style="left:200px;top:72px">lux</div>
+  <div class="track" style="left:20px;top:134px;width:272px"></div>
+</div>
+<!-- proximidade -->
+<div class="card ch" style="left:352px;top:346px;width:312px;height:164px"><div class="in ch"></div>
+  <div class="ttl">PROXIMIDADE</div><div class="sub" style="left:20px;top:132px">cubra o topo do aparelho com a mão</div>
+</div>
+<!-- grip -->
+<div class="card ch" style="left:680px;top:346px;width:320px;height:164px"><div class="in ch"></div>
+  <div class="ttl">GRIP</div><div class="sub" style="left:20px;top:132px">segure o aparelho pela borda</div>
+</div>
+<div class="btn ch"><div class="ch"></div><span>SAIR</span></div>
+</body></html>

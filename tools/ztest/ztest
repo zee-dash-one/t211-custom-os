@@ -1,6 +1,6 @@
 #!/bin/sh
 # ztest — testes de hardware do Z-Watcher (Config > Diagnostico)
-# uso: ztest touch|vibra|botoes|tela [...mais testes em sequencia]
+# uso: ztest touch|vibra|botoes|tela|sensores [...mais testes em sequencia]
 # pausa o painel, roda os testes em ordem, devolve o painel. Log: /var/log/ztest.log
 LOG=/var/log/ztest.log; : >"$LOG"
 /etc/init.d/S90panel stop >/dev/null 2>&1
@@ -9,7 +9,7 @@ for t in "$@"; do
   echo "== $t ==" >>"$LOG"
   case "$t" in
     touch) /usr/bin/ztouch >>"$LOG" 2>&1 ;;
-    vibra|botoes|tela) /usr/bin/zhw "$t" >>"$LOG" 2>&1 ;;
+    vibra|botoes|tela|sensores) /usr/bin/zhw "$t" >>"$LOG" 2>&1 ;;
     *) echo "teste desconhecido: $t" >>"$LOG"; false ;;
   esac
   r=$?; echo "rc=$r" >>"$LOG"; [ $r -ne 0 ] && rc=$r
