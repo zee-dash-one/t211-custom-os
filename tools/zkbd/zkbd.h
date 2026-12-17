@@ -13,11 +13,16 @@ typedef struct { int x, y, w, h; } zrect;
 #define ZK_REPEAT_MAX_MS 10000L
 
 enum { ZM_SHIFT = 1, ZM_CTRL = 2, ZM_ALT = 4 };
-/* ZS_OK = tecla OK (o terminal trata como Enter); ZS_OPEN_* = botoes do painel central. */
+/* ZS_OK = tecla OK (o terminal trata como Enter); ZS_OPEN_* = botoes do painel central.
+   ZS_OPEN_NUMPAD = # segurado / arrastado / fn+toque; ZS_DELWORD = ^W; ZS_DELLINE = ^U (popup do ⌫). */
 enum { ZS_NONE, ZS_ENTER, ZS_BKSP, ZS_DEL, ZS_TAB, ZS_ESC, ZS_UP, ZS_DOWN, ZS_LEFT, ZS_RIGHT,
-       ZS_HOME, ZS_END, ZS_PGUP, ZS_PGDN, ZS_OK, ZS_OPEN_CLIP, ZS_OPEN_MACROS };
+       ZS_HOME, ZS_END, ZS_PGUP, ZS_PGDN, ZS_OK, ZS_OPEN_CLIP, ZS_OPEN_MACROS,
+       ZS_OPEN_NUMPAD, ZS_DELWORD, ZS_DELLINE };
 
-typedef struct { uint32_t cp; int special; unsigned mods; } zkey;   /* cp = caractere; special != 0 = tecla de funcao (ZS_*) */
+/* Saida de uma tecla. cp = caractere (ou o primeiro caractere de str); special != 0 = tecla de funcao.
+   str (UTF-8, terminada em NUL) so e preenchida pelas celulas do popup: quando str[0] != 0 o texto
+   certo e str inteiro (pode ter 2 caracteres, ex. dʒ); quem digita tem de usar str, nao cp. */
+typedef struct { uint32_t cp; int special; unsigned mods; char str[8]; } zkey;
 
 /* estilos de tecla (cores do Global Constraints, tokens do mockup) */
 enum { ZKS_PRINCIPAL, ZKS_COMANDO, ZKS_DESTAQUE_VERM, ZKS_DESTAQUE_ROXO, ZKS_ACENTO, ZKS_CENTRO };
@@ -32,6 +37,7 @@ typedef struct {
     int fn;                             /* 0 desligado, 1 armado, 2 travado */
     int caps;
     int pressed_key;                    /* indice em ZK_KEYS ou -1 */
+    int popup_open, popup_hl;           /* popup de variantes aberto e celula sob o dedo */
 } zkbd_view;
 
 /* Icones vetoriais (fora das fontes): "mic", "clip", "bolt", "battery", "temp". s = lado em px, cx/cy = centro. */
@@ -48,9 +54,25 @@ void zkbd_draw(zrect dirty, const zkbd_view *v);
 
 /* ---- estado do teclado (Tarefa 4) ---- */
 
-/* Gancho do popup de variantes (Tarefa 5). Chamado com fn armada/travada ao teclar um caractere.
-   Devolve 1 = o popup consumiu a tecla (nao digita); 0 = digita normalmente. Sem gancho = digita. */
-typedef int (*zkbd_popup_fn)(void *ctx, uint32_t cp);
+/* Popup de variantes (Tarefa 5): 3 linhas (especiais, acentos, foneticos) ou as acoes de ⌫ e setas.
+   r = painel (sem a sombra); cada celula tem rect, texto e a saida que devolve. */
+#define ZK_POP_MAX 30          /* 3 linhas x 10 celulas */
+typedef struct {
+    zrect r;
+    char txt[24];              /* rotulo mostrado (UTF-8) */
+    int row;                   /* 0 especiais, 1 acentos, 2 foneticos (ou 0 nas acoes) */
+    zkey k;                    /* o que a celula devolve ao ser escolhida */
+} zkpcell;
+
+typedef struct {
+    int open;                  /* 1 = popup aberto */
+    int key;                   /* indice em ZK_KEYS de quem abriu */
+    zrect r;                   /* painel */
+    int n;                     /* celulas */
+    int rows;                  /* linhas usadas */
+    int hl;                    /* celula sob o dedo, -1 = nenhuma */
+    zkpcell c[ZK_POP_MAX];
+} zkbd_popup;
 
 typedef struct zkbd_state {
     int layer;
@@ -64,17 +86,25 @@ typedef struct zkbd_state {
     long shift_tap_ms;                 /* ultimo toque em ⇧ (para o duplo toque) */
     long rep_t0;                       /* inicio da repeticao presa (para o teto ZK_REPEAT_MAX_MS) */
     zgstate zg;
-    zkbd_popup_fn popup;
-    void *popup_ctx;
+    zkbd_popup pop;
+    int swallow;                       /* toque que fechou o popup: engole ate soltar */
 } zkbd_state;
 
 void zkbd_init(zkbd_state *s);
-void zkbd_set_popup_hook(zkbd_state *s, zkbd_popup_fn fn, void *ctx);
 /* Alimenta um evento de toque (ztouch: down 1/0/-1). Grava as teclas em out (ate max). Devolve quantas. */
 int zkbd_touch(zkbd_state *s, const ztouch *ev, zkey *out, int max);
 int zkbd_layer(const zkbd_state *s);                /* 0 ABC, 1 123, 2 #+= */
 unsigned zkbd_mods_armed(const zkbd_state *s);       /* ZM_* armados ou travados */
 int zkbd_fn_state(const zkbd_state *s);             /* 0 off, 1 armada, 2 travada */
 void zkbd_view_of(const zkbd_state *s, zkbd_view *v);
+
+/* 1 se a tecla (id do layout) tem popup ou acao no segurar/arrastar (ponto de "tem variantes"). */
+int zkbd_has_popup(const char *id);
+/* Posiciona um painel w x h acima de anchor (centro, clamp 8 px nas laterais, topo >= 4). */
+void zkbd_popup_place(zrect anchor, int w, int h, zrect *out);
+/* Retangulo a repintar quando o popup muda (painel + sombra). 1 = aberto (r preenchido), 0 = fechado. */
+int zkbd_popup_rect(const zkbd_state *s, zrect *r);
+/* Desenha o popup se estiver aberto (zkbd_draw.c). */
+void zkbd_popup_draw(const zkbd_state *s);
 
 #endif

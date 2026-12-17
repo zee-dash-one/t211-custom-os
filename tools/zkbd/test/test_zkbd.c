@@ -3,6 +3,7 @@
 #include <linux/input.h>
 #include "../zkbd.h"
 #include "../zinput.h"
+#include "../zvar.h"
 
 static int n_ok;
 #define CHECK(e) do { if (!(e)) { fprintf(stderr, "FALHOU %s:%d: %s\n", __FILE__, __LINE__, #e); return 1; } n_ok++; } while (0)
@@ -68,16 +69,6 @@ static int count_special(int sp)
     int i, c = 0;
     for (i = 0; i < ng; i++) if (got[i].special == sp) c++;
     return c;
-}
-
-/* ---- popup (gancho) ---- */
-static int popup_calls, popup_cp;
-static int popup_hook(void *ctx, uint32_t cp)
-{
-    (void)ctx;
-    popup_calls++;
-    popup_cp = (int)cp;
-    return 0;
 }
 
 /* ---- entrada pura (zinput) ---- */
@@ -244,8 +235,10 @@ static int test_zkbd_cases(void)
     zkbd_init(&s); ng = 0; t = 1000;
     hold(&s, "fn", 0, &t, 400);
     CHECK(zkbd_fn_state(&s) == 2);
-    ng = 0; tap_ch(&s, "c_78", &t); tap_ch(&s, "c_79", &t);
-    CHECK(zkbd_fn_state(&s) == 2 && ng == 2);
+    ng = 0; tap_ch(&s, "c_78", &t);          /* fn travada + toque em tecla com variantes: abre o popup (como o mock) */
+    CHECK(zkbd_fn_state(&s) == 2 && s.pop.open == 1 && ng == 0);
+    feed(&s, 1, 900, 100, t); feed(&s, 0, 900, 100, t + 60); t += 200;   /* toque fora fecha sem digitar; a trava continua */
+    CHECK(zkbd_fn_state(&s) == 2 && s.pop.open == 0 && ng == 0);
     tap_ch(&s, "fn", &t);
     CHECK(zkbd_fn_state(&s) == 0);
 
@@ -339,12 +332,13 @@ static int test_zkbd_cases(void)
     tap_ch(&s, "ctrl", &t); tap_ch(&s, "c_63", &t);
     CHECK(ng == 1 && got[0].cp == 'c' && got[0].mods == ZM_CTRL);
     CHECK(zkbd_mods_armed(&s) == 0);
-    zkbd_init(&s); ng = 0; t = 1000; popup_calls = 0;
-    zkbd_set_popup_hook(&s, popup_hook, NULL);
+    zkbd_init(&s); ng = 0; t = 1000;
     tap_ch(&s, "fn", &t);
     CHECK(zkbd_fn_state(&s) == 1);
-    tap_ch(&s, "c_65", &t);
-    CHECK(popup_calls == 1 && popup_cp == 'e' && zkbd_fn_state(&s) == 0);
+    tap_ch(&s, "c_65", &t);                 /* fn + toque em tecla com variantes: abre o popup (test_popup.c) */
+    CHECK(ng == 0 && s.pop.open == 1 && zkbd_fn_state(&s) == 1);
+    tap_ch(&s, "c_61", &t);                 /* toque fora do popup fecha sem digitar e desarma fn */
+    CHECK(ng == 0 && s.pop.open == 0 && zkbd_fn_state(&s) == 0);
     zkbd_init(&s); ng = 0; t = 1000;
     tap_ch(&s, "fn", &t); tap_ch(&s, "right", &t);
     CHECK(ng == 1 && got[0].special == ZS_END && zkbd_fn_state(&s) == 0);
@@ -364,8 +358,8 @@ static int test_zkbd_cases(void)
     tap_ch(&s, "fn", &t); tap_ch(&s, "ctrl", &t);
     tap(&s, "seg_123", 0, &t);
     CHECK(zkbd_layer(&s) == 1 && zkbd_fn_state(&s) == 1 && zkbd_mods_armed(&s) == ZM_CTRL);
-    ng = 0; tap(&s, "c_31", 1, &t);
-    CHECK(ng == 1 && got[0].cp == '1' && got[0].mods == ZM_CTRL);
+    ng = 0; tap(&s, "space", 1, &t);       /* o 1 tem variantes: com fn armada abriria o popup; espaco digita */
+    CHECK(ng == 1 && got[0].cp == ' ' && got[0].mods == ZM_CTRL);
     zkbd_init(&s); ng = 0; t = 1000;
     tap_ch(&s, "c_e7", &t); tap_ch(&s, "space", &t);
     CHECK(ng == 2 && got[0].cp == 0xE7 && got[1].cp == 0x20);
@@ -386,8 +380,12 @@ static int test_zkbd_cases(void)
     return 0;
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
+    if (argc < 2 || zvar_load(argv[1]) != 0) {     /* variantes: popup de fn + toque (test_zkbd_cases) */
+        fprintf(stderr, "uso: test_zkbd VARIANTS.conf\n");
+        return 2;
+    }
     if (test_zinput()) return 1;
     if (test_zkbd_real_path()) return 1;
     if (test_zkbd_cases()) return 1;

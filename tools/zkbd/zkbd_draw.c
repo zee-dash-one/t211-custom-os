@@ -118,9 +118,10 @@ static void desenha_tecla(const zkeydef *k, int idx, const zkbd_view *v) {
     else if (armed || locked) { f = C_ACC; t = C_DEEP; }
     int pressed = idx == v->pressed_key;
     if (pressed) { if (alfa < 1) alfa *= 1.5; if (alfa > 1) alfa = 1; f = bright(f); t = bright(t); }
-    /* 🎤 e ⇧ fora da camada ABC aparecem esmaecidos (opacidade .45 do mockup) */
+    /* 🎤 e ⇧ fora da camada ABC aparecem esmaecidos (opacidade .45 do mockup): uma vez so.
+       Fundo: alfa 0.45 (o retangulo ja se mistura com o que esta no quadro); texto: cor misturada. */
     if (streq(k->id, "mic") || (streq(k->id, "shift") && v->layer != 0)) {
-        f = mixc(f, u, 0.45); t = mixc(t, u, 0.45);
+        t = mixc(t, u, 0.45);
         alfa = alfa * 0.45;
     }
     if (streq(k->id, "panel")) {                                        /* borda de 1 px (line-strong .30) */
@@ -130,6 +131,9 @@ static void desenha_tecla(const zkeydef *k, int idx, const zkbd_view *v) {
         zui_rrect(k->r, raio_de(k), f, alfa);
     }
     if (locked && !streq(k->id, "pill") && !streq(k->id, "panel")) zui_disc(cx, k->r.y + k->r.h - 5, 2, t, 1);
+    /* ponto de "tem variantes": canto superior direito, 4 px, --text3 (mock: .hasv) */
+    if (zkbd_has_popup(k->id))
+        zui_disc(k->r.x + k->r.w - 7, k->r.y + 6, 2, C_TXT3, 1);
 
     /* rotulo: vetor para os icones fora das fontes, texto para o resto */
     const char *nome;
@@ -218,4 +222,34 @@ void zkbd_icon(const char *name, int cx, int cy, int s, uint32_t rgb, double alp
         zui_disc(cx, cy + s * 3 / 10, s * 1 / 5, rgb, alpha);
         return;
     }
+}
+
+/* Popup de variantes (mock .vpop/.vc): painel --surface com borda --line-strong, sombra roxa, celula
+   sob o dedo com --accent-muted. Desenha por cima do que ja esta no quadro; quem repinta e o chamador. */
+#define C_SHADOW 0x7c6cd6u   /* rgba(124,108,214) */
+#define POP_TXT 17
+
+static zrect expande(zrect r, int m) { return (zrect){r.x - m, r.y - m, r.w + 2 * m, r.h + 2 * m}; }
+
+void zkbd_popup_draw(const zkbd_state *s) {
+    const zkbd_popup *p = &s->pop;
+    zrect sh;
+    int i;
+
+    if (!s->pop.open || !zkbd_popup_rect(s, &sh))
+        return;
+    zui_clip(sh);
+    for (i = 1; i <= 6; i++)                      /* sombra: anéis finos que somam ~.3 perto do painel */
+        zui_rrect(expande(p->r, i * 3), 12 + i * 3, C_SHADOW, 0.05);
+    zui_rrect(p->r, 12, C_LINE, 0.30);            /* borda de 1 px */
+    zui_rrect((zrect){p->r.x + 1, p->r.y + 1, p->r.w - 2, p->r.h - 2}, 11, C_SURF, 1);
+    for (i = 0; i < p->n; i++) {
+        const zkpcell *c = &p->c[i];
+        int w = zfont_text_w(POP_TXT, c->txt);
+        if (i == p->hl)
+            zui_rrect(c->r, 9, C_MUT, 1);
+        zui_text(POP_TXT, c->r.x + (c->r.w - w) / 2, c->r.y + c->r.h / 2 - POP_TXT / 2, C_TXT, c->txt);
+    }
+    zui_clip_reset();
+    zui_flush(sh);
 }

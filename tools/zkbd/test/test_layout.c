@@ -128,7 +128,7 @@ static int perto(uint32_t got, uint32_t want, int tol) {
 
 /* testes do desenho: pixels de referencia (tambem usados pelo aparelho) e recorte do dirty */
 static void checa_desenho(void) {
-    zkbd_view v = {0, 0, 0, 0, 0, -1};
+    zkbd_view v = {0, 0, 0, 0, 0, -1, 0, 0};
     const zkeydef *q = find(0, "c_71", -1), *esc = find(0, "esc", -1), *bk = find(0, "bksp", -1), *ok = find(0, "ok", -1);
     CHECA(q && esc && bk && ok, "teclas de referencia ausentes");
     if (!(q && esc && bk && ok)) return;
