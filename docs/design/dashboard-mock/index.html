@@ -582,8 +582,8 @@ function pushCopy(t){if(!t)return false;
   if(!HIST.length||HIST[0][0]!==t){HIST.unshift([t,"agora"]);HIST.length=Math.min(HIST.length,5);}
   toast("copiado");return true;}
 function copySel(){const cs=curSel();if(!cs)return false;const t=selText(cs);clearSel();pushCopy(t);renderIn();return true;}
-function cutAct(){const cs=curSel();if(!inPrompt(cs))return;pushCopy(selText(cs));delSel();renderIn();}
-function pasteAct(){const cs=curSel();if(cs&&!inPrompt(cs))return;if(!HIST.length)return;ins(HIST[0][0]);renderIn();}
+function cutAct(){const cs=curSel();if(!inPrompt(cs))return;pushCopy(selText(cs));delSel();clearSel();renderIn();}
+function pasteAct(){const cs=curSel();if(cs&&!inPrompt(cs))return;if(!HIST.length)return;ins(HIST[0][0]);clearSel();renderIn();}
 function selectAll(){const cs=curSel(),L=PL();
   if(!cs||cs.a.l===L)setSel({l:L,c:PFX.length},{l:L,c:PFX.length+cmd.length});
   else setSel({l:0,c:0},{l:L,c:PFX.length+cmd.length});
