@@ -65,6 +65,24 @@ Então o terminal local depende do **teclado na tela**. Ele também serve a senh
 - **Pontinho** de "esta tecla tem variantes" em todas as teclas com popup. Linha 4: `fn Ctrl Alt ☺ 🎤 @ >` | espaço | `! ? # / ´`.
 - Falta no mockup: PgUp/PgDn não têm efeito (o terminal da demo não rola). A seleção estilo Android é a rodada 5b.
 
+## Seleção e cópia estilo Android (rodada 5b — proposta aprovada pelo Hil em 17/12/2026)
+Mockup em construção; este texto é o desenho combinado, a ser validado no navegador antes de ir pro aparelho.
+- **Toque longo no texto do terminal** (≥ 450 ms) seleciona a **palavra** sob o dedo. Aparecem **duas alças** arrastáveis (início e fim)
+  e uma **barra flutuante** com **Selecionar tudo · Copiar · Colar · Recortar**. Arrastar uma alça aumenta ou diminui a área, com precisão
+  de caractere, atravessando linhas. Toque curto fora limpa a seleção.
+- **Regras das ações**: *Copiar* põe o texto no topo do **histórico de cópias** (fila de 5) com um aviso rápido "copiado". *Recortar* só vale
+  quando a seleção está inteira dentro da linha do prompt (a parte editável); na saída do terminal fica esmaecido. *Colar* usa o item mais
+  recente e substitui a seleção, se estiver no prompt. *Selecionar tudo* pega o prompt inteiro (se a seleção começou nele) ou todo o terminal.
+  Toque longo depois do fim do prompt mostra só **Colar · Selecionar tudo**.
+- **O teclado inicia o mesmo comportamento**: **Shift + setas** (e Ctrl+Shift por palavra) criam a seleção e mostram alças e barra, que
+  acompanham o teclado; **Ctrl+A** seleciona tudo, **Ctrl+C** copia (sem seleção continua sendo `^C`), **Ctrl+X** recorta, **Ctrl+V** cola.
+  Digitar com seleção substitui; ⌫/Del apaga a seleção.
+- **Na versão real (terminal de verdade)**: a seleção vive sobre o **buffer de tela do emulador** (libvterm), então copiar a saída funciona
+  direto. **Colar** vai ao shell como *bracketed paste*. **Recortar** só é possível na linha de comando atual: o shell, e não o emulador,
+  é dono do texto digitado; para apagar o trecho, a app leva o cursor até o fim da seleção (←/→) e manda ⌫ na quantidade de caracteres. Funciona
+  bem em comando de uma linha; em comando que quebra em várias linhas ou em apps de tela cheia (vim), **Recortar fica desabilitado**.
+  Nos campos de formulário do próprio painel (PIN, senha do Wi-Fi, Ajustes) tudo funciona como no mockup.
+
 ## Custos para a versão real (no aparelho)
 - **Som depende do áudio do aparelho**, que ainda precisa da ida ao Android (mixer do codec). Pelo fone BT o atraso é alto
   demais para teclado. Enquanto isso, o retorno possível é a **vibração**, que já funciona.
