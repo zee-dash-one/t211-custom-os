@@ -1,0 +1,76 @@
+#!/bin/sh
+# zterm-run: para o painel, abre o terminal (zterm: PIN antes de qualquer shell) e SEMPRE religa o painel.
+# Sem argumentos e sem entradas do ambiente: caminhos fixos. Uma instancia por vez (lock em /var/run).
+# Saida normal, erro, INT/TERM/HUP, ou o zterm morrendo (kill -9): o painel volta (trap + vigia).
+# kill -9 deste script nao tem trap: o vigia (subshell) ve o script sumir, derruba o zterm e religa o painel.
+LOCK=/var/run/zterm-run.lock
+ZTERM=/usr/bin/zterm
+PANEL=/etc/init.d/S90panel
+PANEL_PID=/var/run/panel.pid
+
+# um por vez: lock velho (pid morto) e removido; pid vivo = ja tem um terminal aberto
+if ! mkdir "$LOCK" 2>/dev/null; then
+  old=$(cat "$LOCK/pid" 2>/dev/null)                 # pid reciclado nao conta: tem de ser um zterm-run
+  if [ -n "$old" ] && kill -0 "$old" 2>/dev/null && grep -q zterm-run "/proc/$old/cmdline" 2>/dev/null; then exit 1; fi
+  rm -rf "$LOCK"
+  mkdir "$LOCK" 2>/dev/null || exit 1
+fi
+echo $$ > "$LOCK/pid"
+
+ZP=""
+WD=""
+
+# laços do painel vivos (todos, nao so o do pid file: um laço antigo sem pid file tambem desenha)
+panel_loops() { ps 2>/dev/null | grep '[S]90panel start' | awk '{print $1}'; }
+
+# para o painel e mata QUALQUER laço (o stop so mira o pid file; laço sem pid file sobrevive a TERM)
+panel_stop() {
+  $PANEL stop >/dev/null 2>&1
+  for p in $(panel_loops); do kill -9 "$p" 2>/dev/null; done
+}
+
+# religa o painel uma vez so (marca mkdir: wrapper e vigia nao disputam) e so se nao ha laço vivo
+restore() {
+  mkdir "$LOCK/restored" 2>/dev/null || return 0
+  [ -n "$(panel_loops)" ] && return 0
+  $PANEL start >/dev/null 2>&1
+}
+
+derruba() {                       # SIGTERM, 1 s, SIGKILL: sem orfao e dentro da meta de 3 s
+  kill "$ZP" 2>/dev/null
+  sleep 1 >/dev/null 2>&1 || true
+  kill -9 "$ZP" 2>/dev/null
+  true
+}
+
+cleanup() {
+  trap '' EXIT INT TERM HUP
+  [ -n "$WD" ] && kill -9 "$WD" 2>/dev/null
+  [ -n "$ZP" ] && kill -0 "$ZP" 2>/dev/null && derruba
+  restore
+  rm -rf "$LOCK"
+}
+trap cleanup EXIT
+trap 'exit 1' INT TERM HUP
+
+[ -x "$ZTERM" ] || exit 1
+panel_stop
+
+"$ZTERM" </dev/null >/dev/null 2>&1 &
+ZP=$!
+echo "$ZP" > "$LOCK/zpid"
+
+# vigia: se este script for morto sem trap (kill -9), derruba o zterm e religa o painel
+vivo() {                          # existe e nao e zumbi (zumbi ja morreu para o vigia)
+  kill -0 "$1" 2>/dev/null && ! grep -q ') Z ' "/proc/$1/stat" 2>/dev/null
+}
+(
+  while vivo $$; do sleep 1 >/dev/null 2>&1 || break; done
+  [ -n "$ZP" ] && kill -0 "$ZP" 2>/dev/null && derruba
+  restore
+  rm -rf "$LOCK"
+) </dev/null >/dev/null 2>&1 &
+WD=$!
+
+wait "$ZP"
+exit 0
