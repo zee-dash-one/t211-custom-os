@@ -55,6 +55,16 @@ Então o terminal local depende do **teclado na tela**. Ele também serve a senh
 - **No terminal real** (não nos campos de formulário): ←/→, Ctrl+←/→ e ↑/↓ funcionam via readline, direto. **Shift+seta** vira seleção da
   tela feita pelo emulador (serve para copiar), pois o shell não sabe selecionar um trecho do comando.
 
+## Numérico, camada 123 e tecla fn (rodada 5a, 17/12/2026)
+- **Painel numérico flutuante** (fn + #) redesenhado: à **direita** o teclado numérico padrão (`7 8 9 /` `4 5 6 *` `1 2 3 -` `0 , . +`, mais ⌫, `=` e um
+  **Send** alto); à **esquerda** símbolos de número/moeda (`( ) %`, `$ # °`, `± ≈ ≠`, `fn ^ √`). `$` abre as outras moedas (€ £ ¥ ¢ ₿ ₹ ₽ ₩ / ₪ ₺ ฿ ₫ ₴ ₦ R$ CHF);
+  `(` abre `< { [ « ⟨`, `)` abre os fechamentos. `.` e `,` sempre à mão. O que se digita vai ao visor; Send insere no prompt e fecha.
+- **Camada 123** do teclado principal segue o mesmo padrão: grade reta, numérico à direita (a última linha da direita vira `0 , . + =`), símbolos de número/moeda à esquerda.
+- **Tecla `fn`**: primeira da esquerda na linha 4, em todas as camadas e no painel numérico. **Toque arma** (próxima tecla age como se segurada, sem esperar),
+  toque de novo desarma, **toque longo trava**. Com fn: setas = **← Home, → End, ↑ PgUp, ↓ PgDn**; ⌫ = **Del**; ⇧ = **Caps Lock**; teclas com variantes abrem o popup na hora.
+- **Pontinho** de "esta tecla tem variantes" em todas as teclas com popup. Linha 4: `fn Ctrl Alt ☺ 🎤 @ >` | espaço | `! ? # / ´`.
+- Falta no mockup: PgUp/PgDn não têm efeito (o terminal da demo não rola). A seleção estilo Android é a rodada 5b.
+
 ## Custos para a versão real (no aparelho)
 - **Som depende do áudio do aparelho**, que ainda precisa da ida ao Android (mixer do codec). Pelo fone BT o atraso é alto
   demais para teclado. Enquanto isso, o retorno possível é a **vibração**, que já funciona.
