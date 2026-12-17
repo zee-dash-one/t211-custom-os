@@ -16,7 +16,14 @@ Ordem combinada com o Hil. Tudo o que já está pronto está no README, na tabel
 3. **Telas de Bluetooth e Wi-Fi** (abrem ao tocar nos ícones): buscar e parear aparelhos, escolher rede.
 4. **Terminal na tela** (`zterm-fb`), com barra de atalhos e PIN. Design em `docs/superpowers/specs/2026-12-16-terminal-nativo-design.md`.
 5. **Dashboard com dados reais** (as 5 telas do mockup em `docs/design/dashboard-mock/`), puxando do cockpit.
-6. **Ponte de energia**: WOL pro z-server-01 (ligar) e `ssh … shutdown` (desligar).
+6. **Ponte de energia** (WOL + desligar). Decisão do Hil em 17/12/2026: o **tablet é o emissor padrão** de WOL (tem bateria, não cai
+   com a queda de energia da tomada). O Firestick (fixo em casa, na tailnet) seria reserva, mas hoje aparece **offline** e um Android sem app
+   de WOL comandável não serve; reserva melhor: roteador com WOL ou outro aparelho sempre ligado na LAN.
+   - Servidor: a placa de rede `enp2s0` já está com `Wake-on: g` (confirmado), mas **não há arquivo que persista isso**; criar um
+     link/serviço pequeno (mudança no servidor: pedir o ok do Hil). A BIOS (ligar por rede / religar após queda) não dá pra conferir daqui.
+   - Tablet: um `zwake` minúsculo manda o pacote na LAN; o MAC do servidor fica em arquivo **só no aparelho**, fora do GitHub.
+   - Disparo: `melchior-commands wake` (SSH pela tailnet até o tablet) e um botão "Ligar servidor" na tela Servidor do painel.
+   - Só dá pra provar de ponta a ponta **com o servidor desligado** (teste combinado com o Hil, depois de `shutdown` por SSH).
 7. **Reiniciar pelo menu**: só depois de testar de propósito o `reboot("recovery")`. O `reboot` comum cai no Android.
 8. **Limpeza**: tirar do kernel os módulos de telefonia (não usamos o rádio celular).
 
