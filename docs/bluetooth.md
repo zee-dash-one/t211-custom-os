@@ -28,3 +28,6 @@ Prova: `tools/mgmtprobe.c` (bind no canal 1 + READ_VERSION) responde
    bluetooth/btmrvl do projeto backports → mgmt moderno → bluez 5 completo (teclado, áudio, BLE).
    Trabalho grande e com risco.
 3. **BlueZ 4.101** (raw HCI/hciops): teclado ok; áudio A2DP sem caminho simples.
+
+## Decisão (16/12/2026): caminho 2, pilha nova via backports
+Ver `patches/backports/README.md`. O patch de canal do bluez foi descartado (a pilha nova usa o canal 3 padrão).

@@ -2,6 +2,9 @@
 # Wi-Fi (Marvell 8787) + BT. Firmware/cal via /sbin/fw_helper (3.4 user-helper).
 # Parametros do sd8xxx espelham o MarvellWirelessDaemon do stock (sta_name=wlan => wlan0).
 KR=$(uname -r); MODS=/lib/modules/$KR
+# kernel #4+: Bluetooth fora do kernel (backports 4.4) -> modulos em $MODS/bt4 (wifi recompilado junto).
+# kernel #3: BT embutido (/sys/module/bluetooth existe) -> conjunto antigo. Assim um rollback nao perde o Wi-Fi.
+BT4=0; if [ ! -d /sys/module/bluetooth ] && [ -d $MODS/bt4 ]; then BT4=1; MODS=$MODS/bt4; fi
 L=/mnt/android-data/T211_STAGE3; mkdir -p $L 2>/dev/null
 log(){ echo "S30hw: $*" >> $L/hw.log 2>/dev/null; echo "S30hw: $*" > /dev/kmsg 2>/dev/null; }
 # argumentos completos (como o boot normal do Android)
@@ -30,8 +33,15 @@ case "$1" in start)
   else
     log "WLAN0 AUSENTE apos ${w}s ifaces=$(ls /sys/class/net/ 2>/dev/null|tr '\n' ,) sdio=$(ls /sys/bus/sdio/devices/ 2>/dev/null|tr '\n' ,)"
   fi
-  insmod $MODS/btmrvl.ko 2>>$L/hw.log
-  insmod $MODS/btmrvl_sdio.ko 2>>$L/hw.log
+  log "conjunto de modulos: $MODS (bt4=$BT4)"
+  if [ $BT4 = 1 ]; then
+    for m in compat bluetooth btmrvl btmrvl_sdio hidp rfcomm; do
+      insmod $MODS/$m.ko 2>>$L/hw.log && log "$m ok" || log "$m FALHOU"
+    done
+  else
+    insmod $MODS/btmrvl.ko 2>>$L/hw.log
+    insmod $MODS/btmrvl_sdio.ko 2>>$L/hw.log
+  fi
   log "hci=$(ls /sys/class/bluetooth/ 2>/dev/null|tr '\n' ,)"
   ;;
 esac
