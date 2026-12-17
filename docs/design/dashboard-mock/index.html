@@ -117,11 +117,10 @@ body{background:radial-gradient(1200px 500px at 50% -10%,rgba(124,108,214,.10),t
 
 /* terminal view */
 .term{flex:1;background:#070a08;border:1px solid var(--border-subtle);padding:12px 14px;font-family:"IBM Plex Mono",monospace;
-  font-size:14px;color:var(--term);line-height:1.5;overflow:hidden;text-shadow:0 0 6px rgba(85,240,160,.35)}
+  font-size:14px;color:var(--term);line-height:1.5;overflow:hidden;text-shadow:0 0 6px rgba(85,240,160,.35);
+  display:flex;flex-direction:column;justify-content:flex-end;white-space:pre;min-height:0}
+.term > *{flex:none}
 .term .dim{color:#2f7f58}.term .cur{background:var(--term);color:#070a08}
-.keybar{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
-.key{font-family:"IBM Plex Mono",monospace;font-size:13px;color:var(--text2);background:var(--surface);border:1px solid var(--border-subtle);padding:7px 11px;border-radius:7px}
-.key.acc{color:var(--accent);border-color:var(--line-strong)}
 
 .dots{display:flex;gap:7px;justify-content:center;margin:8px 0 8px}
 .dots i{width:8px;height:8px;border-radius:50%;background:var(--border);transition:all .2s}
@@ -132,6 +131,69 @@ body{background:radial-gradient(1200px 500px at 50% -10%,rgba(124,108,214,.10),t
 .nav .b.on{color:var(--text);background:linear-gradient(180deg,rgba(124,108,214,.28),rgba(124,108,214,.06));
   border-color:var(--line-strong);box-shadow:0 0 14px rgba(183,174,220,.25) inset,0 -2px 12px rgba(183,174,220,.35)}
 .nav .b .ic{color:var(--accent);font-size:15px}
+
+/* teclado virtual (gaveta #kbd, so na view TERMINAL) */
+[hidden]{display:none!important}
+.stage{transition:height .2s ease}
+body.term-on .dots{margin-top:14px}
+body.kbd-open .stage{height:344px}
+body.kbd-open .dots,body.kbd-open .nav{display:none}
+.kbdtab{position:absolute;left:50%;top:466px;transform:translateX(-50%);width:150px;height:40px;display:none;align-items:center;justify-content:center;cursor:pointer;touch-action:none;z-index:6}
+.kbdtab span{height:20px;display:flex;align-items:center;gap:6px;padding:0 12px;border-radius:10px;background:var(--surface);border:1px solid var(--line-strong);color:var(--text2);font-size:12px;box-shadow:0 0 10px rgba(183,174,220,.25)}
+body.term-on:not(.kbd-open) .kbdtab{display:flex}
+.kbd{position:absolute;left:0;right:0;bottom:0;height:200px;padding:0 12px;z-index:7;background:linear-gradient(180deg,rgba(24,26,38,.98),rgba(11,12,18,.99));
+  border-top:1px solid var(--line-strong);box-shadow:0 -6px 18px rgba(124,108,214,.18);transform:translateY(100%);transition:transform .2s ease}
+body.kbd-open .kbd{transform:none}
+.kgrip{position:relative;height:12px;display:flex;align-items:center;justify-content:center;touch-action:none;cursor:pointer}
+.kgrip::before{content:"";position:absolute;left:0;right:0;top:-14px;bottom:-4px}
+.kpill{width:56px;height:5px;border-radius:3px;background:var(--line-strong)}
+.kchev{position:absolute;right:6px;top:-10px;width:44px;height:32px;display:flex;align-items:center;justify-content:center;color:var(--text3);font-size:14px;cursor:pointer}
+.kbody{position:relative;height:183px;margin-top:4px}
+.krows{display:flex;flex-direction:column;gap:5px;height:183px}
+.krow{display:flex;gap:10px;height:42px}
+.kblk{flex:1;display:flex;gap:5px;min-width:0}
+.kblk.bot{flex:none}
+.kblk.bot .k{flex:none;width:56px}
+.kblk.bot .k.w70{width:70px}
+.kctr{flex:none;width:186px;display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
+.k{display:flex;align-items:center;justify-content:center;flex:1;min-width:0;height:42px;position:relative;background:var(--elevated);border:1px solid var(--border-subtle);
+  border-radius:9px;color:var(--text);font-family:"Inter",sans-serif;font-size:17px;cursor:pointer;touch-action:manipulation;user-select:none}
+.k:active{filter:brightness(1.45)}
+.k.sp{flex:1;font-size:13px;color:var(--text2);letter-spacing:.04em}
+.k.fn{background:var(--surface);color:var(--text2);font-family:"Space Grotesk";font-weight:600;font-size:12px;letter-spacing:.05em;text-transform:uppercase}
+.k.tab{font-family:"Space Grotesk";font-weight:600;font-size:13px;letter-spacing:.05em}
+.k.two{flex-direction:column;gap:2px;line-height:1;font-size:14px}
+.k.two i{font-style:normal;font-family:"Space Grotesk";font-size:10px;color:var(--text3)}
+.k.ok{background:var(--accent);border-color:var(--accent);color:var(--bg-deep);font-family:"Space Grotesk";font-weight:700;font-size:13px}
+.k.on{background:var(--accent);border-color:var(--accent);color:var(--bg-deep)}
+.k.lock::after{content:"";position:absolute;bottom:4px;left:50%;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:currentColor}
+.k.fade{opacity:.45}
+.cpop{position:absolute;left:12px;bottom:100%;margin-bottom:8px;width:420px;padding:10px 10px 8px;z-index:9;background:linear-gradient(180deg,rgba(24,26,38,.98),rgba(14,16,24,.98));
+  border:1px solid var(--line-strong);border-radius:10px;box-shadow:0 -6px 18px rgba(124,108,214,.25)}
+.cph{display:flex;align-items:center;justify-content:space-between;font-family:"Space Grotesk";font-size:12px;letter-spacing:.1em;color:var(--text3);padding:0 2px 8px;border-bottom:1px solid var(--border-subtle);margin-bottom:6px}
+.cpclr{font-family:Inter,sans-serif;font-size:12px;letter-spacing:0;color:var(--text2);border:1px solid var(--border-subtle);border-radius:7px;padding:4px 10px;background:var(--surface);cursor:pointer}
+.ci{display:flex;align-items:center;gap:10px;min-height:34px;padding:6px 8px;border-radius:7px;cursor:pointer}
+.ci:active{background:var(--surface)}
+.ci .p{flex:none;width:16px;color:var(--accent);font-family:"Space Grotesk";font-weight:600;font-size:12px}
+.ci .t{flex:1;min-width:0;font-family:"IBM Plex Mono",monospace;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ci .a{flex:none;font-size:11px;color:var(--text3);white-space:nowrap}
+.cpe{padding:10px 8px;color:var(--text3);font-size:13px}
+.mac{display:flex;gap:10px;height:183px;position:relative}
+.mcol{flex:none;width:96px;display:flex;flex-direction:column;gap:6px}
+.mcb{height:42px;display:flex;align-items:center;justify-content:center;background:var(--surface);border:1px solid var(--border-subtle);border-radius:9px;color:var(--text2);font-size:13px;cursor:pointer}
+.mpg{margin-top:auto;text-align:center;color:var(--text3);font-family:"Space Grotesk";font-size:12px}
+.mgrid{flex:1;min-width:0;display:grid;grid-template-columns:repeat(5,1fr);grid-template-rows:repeat(3,1fr);gap:6px}
+.mb{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:3px;padding:6px 10px;min-width:0;background:var(--elevated);border:1px solid var(--border-subtle);border-radius:9px;cursor:pointer}
+.mb:active{filter:brightness(1.45)}
+.mb b{font-family:"Space Grotesk";font-weight:700;font-size:13px;color:var(--text);max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mb i{font-style:normal;font-family:"IBM Plex Mono",monospace;font-size:10px;color:var(--text3);max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mb.warn{border-color:var(--warn)}.mb.warn b{color:var(--warn)}
+.mb.fail{border-color:var(--fail)}.mb.fail b{color:var(--fail)}
+.mconf{position:absolute;left:106px;right:0;top:50%;transform:translateY(-50%);z-index:2;display:flex;align-items:center;gap:10px;padding:12px 14px;background:var(--elevated);border:1px solid var(--fail);border-radius:10px}
+.mconf .q{flex:1;font-size:14px;color:var(--text)}
+.mconf code{font-family:"IBM Plex Mono",monospace;color:var(--warn)}
+.mconf .cbtn{padding:8px 14px;font-size:13px}
+.mconf .cbtn.go{color:var(--fail);border-color:var(--fail)}
 </style></head>
 <body>
   <div class="top">
@@ -188,21 +250,7 @@ body{background:radial-gradient(1200px 500px at 50% -10%,rgba(124,108,214,.10),t
     <div class="view" data-i="4">
       <div class="vh"><b>TERMINAL</b> · T211 <span style="color:var(--text3)">BT: tela cheia · toque: teclado sobe</span></div>
       <div class="panel chamfer" style="display:flex;flex-direction:column;padding:10px">
-        <div class="term" style="flex:1">
-<span class="dim">root@z-watcher</span>:<span class="dim">~#</span> uptime<br>
- 18:37:02 up 1:12, load 0.08<br>
-<span class="dim">root@z-watcher</span>:<span class="dim">~#</span> df -h /<br>
- /dev/loop0  488M  55M  407M  12%  /<br>
-<span class="dim">root@z-watcher</span>:<span class="dim">~#</span> tailscale status<br>
- 100.64.0.12   t211-tablet   online<br>
-<span class="dim">root@z-watcher</span>:<span class="dim">~#</span> <span class="cur">&nbsp;</span>
-        </div>
-        <div class="keybar">
-          <span class="key">ESC</span><span class="key">TAB</span><span class="key acc">CTRL</span><span class="key acc">ALT</span>
-          <span class="key">←</span><span class="key">↓</span><span class="key">↑</span><span class="key">→</span>
-          <span class="key acc">^C</span><span class="key">^D</span><span class="key">^Z</span><span class="key">^L</span>
-          <span class="key" style="margin-left:auto">M1 ▾</span><span class="key">M2 ▾</span><span class="key acc">⌨</span>
-        </div>
+        <div class="term" id="term" style="flex:1"><div id="tout"><div><span class="dim">root@z-watcher</span>:<span class="dim">~#</span> uptime</div><div> 18:37:02 up 1:12, load 0.08</div><div><span class="dim">root@z-watcher</span>:<span class="dim">~#</span> df -h /</div><div> /dev/loop0  488M  55M  407M  12%  /</div><div><span class="dim">root@z-watcher</span>:<span class="dim">~#</span> tailscale status</div><div> 100.64.0.12   t211-tablet   online</div></div><div><span class="dim">root@z-watcher</span>:<span class="dim">~#</span> <span id="tin"></span><span class="cur">&nbsp;</span></div></div>
       </div>
     </div>
     <!-- OVERLAY CONFIG -->
@@ -254,6 +302,20 @@ body{background:radial-gradient(1200px 500px at 50% -10%,rgba(124,108,214,.10),t
     <div class="b"><span class="ic">◆</span> PROJETOS</div>
     <div class="b"><span class="ic">◎</span> AGENTES</div>
     <div class="b"><span class="ic">▸_</span> TERMINAL</div>
+  </div>
+
+  <div class="kbdtab" id="kbdtab"><span>⌨ ▴</span></div>
+  <div class="kbd" id="kbd">
+    <div class="kgrip" id="kgrip"><span class="kpill"></span><span class="kchev" id="kchev">⌄</span></div>
+    <div class="cpop" id="cpop" hidden></div>
+    <div class="kbody">
+      <div class="krows" id="krows"></div>
+      <div class="mac" id="mac" hidden>
+        <div class="mcol"><div class="mcb" id="mbk">⌨ teclado</div><div class="mcb">✎ editar</div><div class="mpg">1/3</div></div>
+        <div class="mgrid" id="mgrid"></div>
+        <div class="mconf" id="mconf" hidden><span class="q">Executar <code id="mcq"></code>?</span><button class="cbtn" id="mcn">Cancelar</button><button class="cbtn go" id="mcy">Executar</button></div>
+      </div>
+    </div>
   </div>
 
 <script>
@@ -327,16 +389,147 @@ const dotsEl=document.getElementById("dots");
 views.forEach((_,i)=>{const d=document.createElement("i");if(i===0)d.className="on";dotsEl.appendChild(d);});
 const dots=[...dotsEl.children];
 let cur=0;
-function closeOv(){document.querySelectorAll(".view.ov").forEach(v=>v.classList.remove("on"));}
-function openOv(id){closeOv();const el=document.getElementById(id);if(el)el.classList.add("on");}
+function closeOv(){document.querySelectorAll(".view.ov").forEach(v=>v.classList.remove("on"));syncMode();}
+function openOv(id){closeOv();const el=document.getElementById(id);if(el)el.classList.add("on");syncMode();}
 document.querySelectorAll("[data-ov]").forEach(b=>b.addEventListener("click",()=>openOv(b.dataset.ov)));
 document.querySelectorAll("[data-close]").forEach(b=>b.addEventListener("click",closeOv));
 function go(i){closeOv();cur=(i+views.length)%views.length;
   views.forEach((v,k)=>v.classList.toggle("on",k===cur));
   navs.forEach((v,k)=>v.classList.toggle("on",k===cur));
-  dots.forEach((v,k)=>v.classList.toggle("on",k===cur));}
+  dots.forEach((v,k)=>v.classList.toggle("on",k===cur));syncMode();}
 navs.forEach((b,i)=>b.addEventListener("click",()=>go(i)));
 document.addEventListener("keydown",e=>{if(e.key==="ArrowRight")go(cur+1);if(e.key==="ArrowLeft")go(cur-1);});
+/* ===== TERMINAL: teclado virtual (gaveta #kbd) ===== */
+const body=document.body,tout=document.getElementById("tout"),tin=document.getElementById("tin");
+const kbd=document.getElementById("kbd"),kbdtab=document.getElementById("kbdtab"),kgrip=document.getElementById("kgrip");
+const krows=document.getElementById("krows"),mac=document.getElementById("mac"),mgrid=document.getElementById("mgrid");
+const mconf=document.getElementById("mconf"),cpop=document.getElementById("cpop");
+let cmd="",kOpen=false,layer="abc",lastShift=0,pendMac="";
+const kst={shift:0,ctrl:0,alt:0};
+const OUTS={"uptime":" 18:37:02 up 1:12, load 0.08","df -h /":" /dev/loop0  488M  55M  407M  12%  /","tailscale status":" 100.64.0.12   t211-tablet   online"};
+const DANGER=["poweroff","S90panel restart"];
+const HIST=[["/data/t211-build/overlay/etc/init.d","há 2 min"],["100.64.0.12","há 9 min"],["tailscale status","há 14 min"],["sha256sum stage3-v4bt.img","há 1 h"],["https://github.com/zee-dash-one/t211-custom-os","há 3 h"]];
+const MAC=[["Status","uptime; free -m"],["Disco","df -h /"],["Tailscale","tailscale status"],["Wi-Fi","wpa_cli status"],["Bateria","cat /sys/class/power_supply/battery/capacity"],
+  ["Logs","dmesg | tail -30"],["Processos","top -bn1 | head -15"],["IP","ip -4 a"],["Sensores","zhw sensores"],["Limpar","clear"],["Hora","date"],
+  ["Painel","S90panel restart","warn"],["Desligar","poweroff","fail"],["BT","bluetoothctl show"],["Kernel","uname -a"]];
+// 3 linhas x (6 slots: 5 caracteres + tecla de função nas bordas)
+const LAY={abc:{l:["qwert","asdfg","zxcvb"],r:["yuiop","hjklç","nm,.;"]},
+  n123:{l:["12345","/-_|\\","&*(){"],r:["67890","~`\"'$","}[]<>"]},
+  sym:{l:["=+%^:","[]{}\\","$&*\"'"],r:[";.,~`","()<>?","/-_@#"]}};
+const F={esc:"Esc",tab:"Tab",shift:"⇧",bk:"⌫",enter:"Enter ↵",ok:"✓ OK"};
+
+function mk(tag,cls,txt){const d=document.createElement(tag||"div");if(cls)d.className=cls;if(txt!=null)d.textContent=txt;return d;}
+function syncMode(){const ov=!!document.querySelector(".view.ov.on");body.classList.toggle("term-on",!ov&&cur===4);if(ov||cur!==4)closeKbd();}
+function openKbd(){kOpen=true;body.classList.add("kbd-open");}
+function closeKbd(){kOpen=false;body.classList.remove("kbd-open");cpop.hidden=true;mac.hidden=true;krows.hidden=false;mconf.hidden=true;}
+function consume(){if(kst.shift===1)kst.shift=0;if(kst.ctrl===1)kst.ctrl=0;if(kst.alt===1)kst.alt=0;}
+function setMod(d,a){d.classList.toggle("on",kst[a]===1);d.classList.toggle("lock",kst[a]===2);}
+function refreshMods(){document.querySelectorAll("#krows [data-a]").forEach(d=>setMod(d,d.dataset.a));}
+
+// terminal
+function promptLine(text){const d=mk("div");d.innerHTML='<span class="dim">root@z-watcher</span>:<span class="dim">~#</span> ';d.appendChild(document.createTextNode(text));return d;}
+function appendLine(d){tout.appendChild(d);while(tout.children.length>80)tout.removeChild(tout.firstChild);}
+function renderIn(){tin.textContent=cmd;}
+function submit(){
+  const run=cmd.trim();
+  appendLine(promptLine(cmd));
+  cmd="";
+  if(run==="clear")tout.innerHTML="";
+  else if(DANGER.includes(run))appendLine(mk("div","dim","(mockup) "+run+" não é executado de verdade"));
+  else if(run&&OUTS[run])appendLine(mk("div",null,OUTS[run]));
+  else if(run)appendLine(mk("div","dim","bash: "+run+": comando não encontrado"));
+  renderIn();
+}
+function runCmd(c){cmd=c;submit();}
+function typeChar(c){
+  if(kst.ctrl){const l=c.toLowerCase();
+    if(l==="c"){appendLine(promptLine(cmd+"^C"));cmd="";}
+    else if(l==="l")tout.innerHTML="";
+    else cmd+="^"+c.toUpperCase();}
+  else cmd+=c;
+  consume();renderIn();renderKeys();
+}
+
+// teclas
+function ck(ch){const up=kst.shift&&/^[a-zç]$/.test(ch);const v=up?ch.toUpperCase():ch;const d=mk("div","k",v);d.onclick=()=>typeChar(v);return d;}
+function fk(label,fn,cls){const d=mk("div","k "+(cls||"fn"),label);d.onclick=fn;return d;}
+const nopFn=()=>{consume();renderKeys();};
+const bkFn=()=>{cmd=cmd.slice(0,-1);consume();renderIn();renderKeys();};
+const enterFn=()=>{submit();consume();renderKeys();};
+function shiftTap(){const now=Date.now();
+  if(kst.shift===2)kst.shift=0;
+  else if(kst.shift===1&&now-lastShift<450)kst.shift=2;
+  else kst.shift=kst.shift===1?0:1;
+  lastShift=now;renderKeys();}
+function shiftKey(){const d=mk("div","k fn","⇧");d.dataset.a="shift";if(layer!=="abc")d.classList.add("fade");d.onclick=shiftTap;setMod(d,"shift");return d;}
+function modKey(a,label,w){const d=mk("div","k fn",label);d.dataset.a=a;if(w)d.classList.add("w"+w);setMod(d,a);
+  let t=null,fired=false;
+  d.addEventListener("pointerdown",()=>{fired=false;clearTimeout(t);t=setTimeout(()=>{fired=true;kst[a]=2;refreshMods();},450);});
+  const up=()=>{if(t===null)return;clearTimeout(t);t=null;if(!fired)kst[a]=kst[a]===0?1:0;refreshMods();};
+  d.addEventListener("pointerup",up);
+  d.addEventListener("pointercancel",()=>{clearTimeout(t);t=null;});
+  d.addEventListener("pointerleave",()=>{clearTimeout(t);t=null;});
+  return d;}
+function tabKey(id,label){const d=mk("div","k tab"+(layer===id?" on":""),label);d.onclick=()=>{layer=id;renderKeys();};return d;}
+function blk(items){const b=mk("div","kblk");items.forEach(x=>b.appendChild(x));return b;}
+function renderKeys(){
+  krows.innerHTML="";
+  const S=LAY[layer];
+  for(let i=0;i<3;i++){
+    const edgeL=i===0?fk(F.esc,nopFn):i===1?fk(F.tab,nopFn):shiftKey();
+    const edgeR=i===0?fk(F.bk,bkFn):i===1?fk(F.enter,enterFn):fk(F.ok,enterFn,"ok");
+    if(i===2)edgeR.title="OK: no terminal vale como Enter";
+    const left=[edgeL,...Array.from(S.l[i]).map(ch=>ck(ch))];
+    const right=[...Array.from(S.r[i]).map(ch=>ck(ch)),edgeR];
+    const ctr=mk("div","kctr");
+    if(i===0)[["abc","ABC"],["n123","123"],["sym","#+="]].forEach(([id,l])=>ctr.appendChild(tabKey(id,l)));
+    else if(i===1){
+      const h=mk("div","k two");h.id="khist";h.innerHTML="<span>📋</span><i>histórico</i>";h.onclick=toggleCopies;ctr.appendChild(h);
+      ctr.appendChild(fk("↑",nopFn,"k"));
+      const m=mk("div","k two");m.innerHTML="<span>⚡</span><i>macros</i>";m.onclick=()=>{cpop.hidden=true;mac.hidden=false;krows.hidden=true;};ctr.appendChild(m);
+    } else ["←","↓","→"].forEach(a=>ctr.appendChild(fk(a,nopFn,"k")));
+    const row=mk("div","krow");
+    row.append(blk(left),ctr,blk(right));
+    krows.appendChild(row);
+  }
+  const r4=mk("div","krow");
+  const lb=mk("div","kblk bot");
+  lb.append(modKey("ctrl","Ctrl",70),modKey("alt","Alt",70));
+  lb.append(fk("☺",nopFn,"k"));
+  const mic=fk("🎤",nopFn,"k");mic.classList.add("fade");mic.title="microfone: aguardando áudio do aparelho";lb.appendChild(mic);
+  const sp=mk("div","k sp","espaço");sp.onclick=()=>{cmd+=" ";consume();renderIn();renderKeys();};
+  const rb=mk("div","kblk bot");["!","@","#","?"].forEach(ch=>rb.appendChild(ck(ch)));
+  r4.append(lb,sp,rb);
+  krows.appendChild(r4);
+  refreshMods();
+}
+// histórico de cópias
+function renderCopies(){
+  cpop.innerHTML="";
+  const h=mk("div","cph");h.appendChild(mk("b",null,"ÚLTIMAS CÓPIAS · "+HIST.length));
+  const clr=mk("div","cpclr","limpar");clr.onclick=()=>{HIST.length=0;renderCopies();};h.appendChild(clr);cpop.appendChild(h);
+  if(!HIST.length)cpop.appendChild(mk("div","cpe","fila vazia"));
+  HIST.forEach(([t,a],i)=>{const it=mk("div","ci");it.append(mk("span","p",String(i+1)),mk("span","t",t),mk("span","a",a));
+    it.onclick=()=>{cmd+=t;cpop.hidden=true;renderIn();};cpop.appendChild(it);});
+}
+function toggleCopies(){if(cpop.hidden){renderCopies();cpop.hidden=false;}else cpop.hidden=true;}
+document.addEventListener("pointerdown",e=>{if(!cpop.hidden&&!cpop.contains(e.target)&&!e.target.closest("#khist"))cpop.hidden=true;});
+// macros
+MAC.forEach(([n,c,k])=>{const b=mk("div","mb"+(k?" "+k:""));b.append(mk("b",null,(k?"⚠ ":"")+n),mk("i",null,c));
+  b.onclick=()=>{if(k){pendMac=c;document.getElementById("mcq").textContent=c;mconf.hidden=false;}else runCmd(c);};mgrid.appendChild(b);});
+document.getElementById("mbk").onclick=()=>{mac.hidden=true;krows.hidden=false;};
+document.getElementById("mcn").onclick=()=>{mconf.hidden=true;};
+document.getElementById("mcy").onclick=()=>{mconf.hidden=true;runCmd(pendMac);};
+// gaveta: alça fechada abre (toque ou arrasto p/ cima); alça da gaveta fecha (arrasto p/ baixo ou ⌄)
+function drag(el,dir,act){el.addEventListener("pointerdown",e=>{const y0=e.clientY;let done=false;
+  const mv=ev=>{if(!done&&(ev.clientY-y0)*dir>30){done=true;act();}};
+  const end=()=>{document.removeEventListener("pointermove",mv);document.removeEventListener("pointerup",up);document.removeEventListener("pointercancel",end);};
+  const up=()=>{if(!done&&dir<0)act();end();};
+  document.addEventListener("pointermove",mv);document.addEventListener("pointerup",up);document.addEventListener("pointercancel",end);});}
+drag(kbdtab,-1,openKbd);
+drag(kgrip,1,closeKbd);
+document.getElementById("kchev").addEventListener("click",closeKbd);
+renderKeys();
 // swipe (toque/arrasto)
 let sx=null;const stage=document.getElementById("stage");
 stage.addEventListener("pointerdown",e=>sx=e.clientX);
