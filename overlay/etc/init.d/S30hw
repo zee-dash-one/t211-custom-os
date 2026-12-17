@@ -43,7 +43,8 @@ case "$1" in start)
       done
       log "hci=$(ls /sys/class/bluetooth/ 2>/dev/null|tr '\n' ,)"
       # o S40bluetoothd roda antes do BT terminar de carregar -> (re)sobe o daemon aqui
-      /etc/init.d/S40bluetoothd restart >/dev/null 2>&1 && log "bluetoothd (re)iniciado" ) &
+      /etc/init.d/S40bluetoothd restart >/dev/null 2>&1 && log "bluetoothd (re)iniciado"
+      sleep 2; /etc/init.d/S41bluealsa restart >/dev/null 2>&1 && log "bluealsa (re)iniciado" ) &
   else
     insmod $MODS/btmrvl.ko 2>>$L/hw.log
     insmod $MODS/btmrvl_sdio.ko 2>>$L/hw.log

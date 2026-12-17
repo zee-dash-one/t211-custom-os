@@ -31,3 +31,14 @@ Prova: `tools/mgmtprobe.c` (bind no canal 1 + READ_VERSION) responde
 
 ## Decisão (16/12/2026): caminho 2, pilha nova via backports
 Ver `patches/backports/README.md`. O patch de canal do bluez foi descartado (a pilha nova usa o canal 3 padrão).
+
+## Funcionando (16-17/12/2026)
+- **Chip = Bluetooth 3.0 (HCI versão 5), sem BLE** (bit LE desligado em `features`). Só enxerga aparelhos
+  clássicos. Sensores BLE não dão com este chip. O teclado do Hil não aparece em busca nenhuma
+  → provavelmente é só BLE.
+- bluez 5.79 tinha sido compilado com `--disable-hid` e o binário no aparelho era anterior ao
+  `PLUGINS_AUDIO` (pegadinha do Buildroot: opção nova exige `bluez5_utils-dirclean`). Recompilado com
+  `BR2_PACKAGE_BLUEZ5_UTILS_PLUGINS_HID=y`: carrega a2dp, avrcp, input e hog.
+- **Fone TWS:** pareado (SSP, bonded), conectado, A2DP/SBC 44,1 kHz estéreo. Tom de teste ouvido:
+  `tone 440 1.5 | bluealsa-cli open /org/bluealsa/hci0/dev_XX/a2dpsrc/sink` (`tools/ztest/tone.c`).
+- Boot: `S30hw` (BT em 2º plano) → reinicia `S40bluetoothd` → reinicia `S41bluealsa` (`-p a2dp-source`).

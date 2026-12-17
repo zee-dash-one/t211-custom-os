@@ -1,0 +1,12 @@
+#!/bin/sh
+# S41bluealsa - ponte A2DP (tablet -> fone/caixa) do bluez-alsa.
+# O S30hw reinicia este servico depois de (re)subir o bluetoothd.
+PID=/var/run/bluealsa.pid
+case "$1" in
+  start)
+    [ -f $PID ] && kill -0 "$(cat $PID)" 2>/dev/null && exit 0
+    start-stop-daemon -S -b -m -p $PID -x /usr/bin/bluealsa -- -p a2dp-source && echo "bluealsa: OK" ;;
+  stop)
+    start-stop-daemon -K -p $PID 2>/dev/null; rm -f $PID ;;
+  restart) $0 stop; sleep 1; $0 start ;;
+esac
