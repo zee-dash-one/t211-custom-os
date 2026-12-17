@@ -24,7 +24,8 @@ Ordem combinada com o Hil. Tudo o que já está pronto está no README, na tabel
    no aparelho (819 MB de RAM, sem GPU utilizável, sem swap), o z-server-01 expõe **uma porta** e o tablet só mostra e toca:
    - **Navegador remoto**: Chromium no servidor (Playwright já instalado), tela enviada ao tablet como imagem, toque vira clique e
      rolagem, o teclado virtual digita nos campos. Funciona com qualquer site, inclusive o cockpit.
-   - **Assistente de IA**: uma tela de conversa no tablet falando com **um dos agentes** do servidor (a escolher), pelo mesmo tipo de porta.
+   - **Assistente de IA**: uma tela de conversa no tablet. **MALICE é o padrão**, com lista dos outros agentes para escolher; histórico recente
+     + resumo do passado (resumido pelos próprios agentes) como contexto. Rascunho em `docs/superpowers/specs/2026-12-17-assistente-ia-design.md`.
    - Cuidados desde o início: porta só na **LAN/tailnet**, nunca aberta pra fora; **autenticação** (as escritas do cockpit já exigem token);
      o tablet é um aparelho de baixa confiança (qualquer um pode pegá-lo), então **PIN para abrir**, **token curto e de menor privilégio**,
      agente com acesso limitado e **nada de segredo** no tablet. Chromium **isolado** (container/usuário próprio). Respeitar o AGENTS.md
