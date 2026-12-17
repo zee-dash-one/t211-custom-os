@@ -554,6 +554,7 @@ int zkbd_touch(zkbd_state *s, const ztouch *ev, zkey *out, int max)
     return o.n;
 }
 
+void zkbd_set_layer(zkbd_state *s, int layer) { if (layer >= 0 && layer <= 2) s->layer = layer; }
 int zkbd_layer(const zkbd_state *s) { return s->layer; }
 unsigned zkbd_mods_armed(const zkbd_state *s) { return s->mods_armed | s->mods_locked; }
 int zkbd_fn_state(const zkbd_state *s) { return s->fn; }

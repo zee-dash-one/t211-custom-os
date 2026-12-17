@@ -11,6 +11,7 @@ void zpin_hooks(long long (*clock_ms)(void), const char *(*boot_id)(void)); /* N
 int zpin_set(const char *pin);                  /* 0 ok; PIN de 4 a 12 digitos */
 int zpin_check(const char *pin);
 int zpin_state(void);
+int zpin_fails(void);                        /* erros seguidos persistidos (0..5) */
 int zpin_lock_left(void);                       /* segundos restantes do bloqueio (0 se nao bloqueado) */
 void zpin_sha256(const unsigned char *data, size_t n, unsigned char out[32]);
 

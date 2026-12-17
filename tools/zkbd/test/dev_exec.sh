@@ -1,27 +1,28 @@
 #!/bin/sh
-# Teste do relato de falha do exec no terminal (Tarefa 6, rodada 2). Roda no aparelho:
-#   zterm --shell /caminho/inexistente  -> tem de sair com 1 e imprimir "nao abriu o shell"
-#   zterm (shell padrao, sem tecla)     -> tem de rodar e sair com 0 no --seconds (EOF = sucesso)
-# Para o S90panel antes e o volta SEMPRE ao sair (trap com kill limitado). Nao reinicia o aparelho.
+# Teste de saida segura no aparelho (Tarefa 7): sem PIN verificado NAO existe shell, o zterm sai
+# sozinho pelo --seconds e o painel volta. Usa zterm-test (build de teste); o produto nao aceita --shell.
+# Para o S90panel antes e o religa SEMPRE ao sair (trap EXIT; INT/TERM/HUP saem por ele). Nao reinicia o aparelho.
 set -eu
 D=$(cd "$(dirname "$0")/.." && pwd)
 H="-i /home/melchior/.ssh/id_tablet_ed25519 -o IdentitiesOnly=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=8"
 SSH="ssh $H -p 22 root@192.168.2.46"
+OUT="$D/build/shots/exec_out.txt"
 fail() { echo "FALHOU: $1" >&2; exit 1; }
-make -s -C "$D" arm
-cat "$D/build/arm/zterm" | $SSH 'mkdir -p /tmp/zterm && cat > /tmp/zterm/zterm && chmod 755 /tmp/zterm/zterm'
-$SSH 'sh -s' <<'REMOTO' > "$D/build/shots/exec_out.txt" 2>&1 || true
-P=""
-trap 'kill $P 2>/dev/null; i=0; while kill -0 $P 2>/dev/null && [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done; kill -9 $P 2>/dev/null; wait $P 2>/dev/null; /etc/init.d/S90panel start' EXIT
+make -s -C "$D" arm zterm-test
+mkdir -p "$D/build/shots"
+cat "$D/build/arm/zterm-test" | $SSH 'mkdir -p /tmp/zterm && cat > /tmp/zterm/zterm-test && chmod 755 /tmp/zterm/zterm-test'
+$SSH 'sh -s' <<'REMOTO' > "$OUT" 2>&1 || true
+trap '/etc/init.d/S90panel start >/dev/null 2>&1' EXIT
+trap 'exit 1' INT TERM HUP
 /etc/init.d/S90panel stop >/dev/null 2>&1 || true
-/tmp/zterm/zterm --nograb --seconds 3 --shell /caminho/inexistente/sh; echo "RC_FALHA=$?"
-/tmp/zterm/zterm --nograb --seconds 3; echo "RC_OK=$?"
+/tmp/zterm/zterm-test --nograb --seconds 3; echo "RC_SEM_PIN=$?"
+echo "SHELL_FILHO=$(ps | grep -c '[s]h -l' || true)"
 echo "ZUMBIS=$(ps | grep -c '[<]defunct[>]' || true)"
 REMOTO
-cat "$D/build/shots/exec_out.txt"
-grep -q "nao abriu o shell" "$D/build/shots/exec_out.txt" || fail "falha do exec nao foi relatada"
-grep -q "RC_FALHA=1" "$D/build/shots/exec_out.txt" || fail "zterm com exec falho nao saiu com 1"
-grep -q "RC_OK=0" "$D/build/shots/exec_out.txt" || fail "zterm com shell padrao nao saiu com 0"
+cat "$OUT"
+grep -q "^RC_SEM_PIN=1$" "$OUT" || fail "zterm sem PIN verificado nao saiu com 1"
+grep -q "^SHELL_FILHO=0$" "$OUT" || fail "ha shell (sh -l) sem PIN verificado"
+grep -q "^ZUMBIS=0$" "$OUT" || fail "ha processo zumbi"
 PN=$($SSH 'ps | grep -c "[S]90panel start" || true')
 [ "$PN" = 1 ] || fail "painel: [$PN] loops de S90panel start (esperado 1)"
 echo "dev_exec: ok"

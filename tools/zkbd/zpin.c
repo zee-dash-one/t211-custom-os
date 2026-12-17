@@ -397,6 +397,11 @@ int zpin_state(void)
     return lock_refresh(&left) ? 3 : 0;
 }
 
+int zpin_fails(void)
+{
+    return lock_fails();
+}
+
 int zpin_lock_left(void)
 {
     struct pinrec R;

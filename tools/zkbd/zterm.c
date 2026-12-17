@@ -23,6 +23,7 @@
 #include "zvar.h"
 #include "zvib.h"
 #include "zcell.h"
+#include "zpin.h"
 
 #define TPX 18                    /* px da fonte do terminal (DejaVu Sans Mono) */
 #define MAXROWS 64
@@ -408,6 +409,168 @@ static void on_touch(const ztouch *ev)
     kbd_refresh(0);
 }
 
+/* ---- PIN: tela antes de qualquer pty/shell. Nada de fork ate zpin_check/zpin_set dar certo ---- */
+enum { PM_ASK, PM_CREATE, PM_LOCK };
+#define PIN_MAXD 12
+#define PIN_MIND 4
+#define C_PIN_TXT 0xb0adbfu
+#define C_PIN_ERR 0xd93526u
+
+static char pin_buf[PIN_MAXD + 1];       /* o que foi digitado no campo (nunca desenhado) */
+static int pin_len;
+static char pin_first[PIN_MAXD + 1];     /* 1a digitacao na criacao, esperando a repeticao */
+static int pin_first_len;
+static int pin_mode, pin_confirm;
+static char pin_msg[120];
+static long pin_last_left = -1;
+
+static void wipe_mem(void *p, size_t n) { volatile unsigned char *q = p; while (n--) *q++ = 0; }
+
+static void pin_clear(void) { wipe_mem(pin_buf, sizeof pin_buf); pin_len = 0; }
+
+/* estado do zpin -> modo da tela; entrada sem PIN nunca vira "abrir" */
+static void pin_enter_state(int st)
+{
+    pin_clear();
+    wipe_mem(pin_first, sizeof pin_first);
+    pin_first_len = 0;
+    pin_confirm = 0;
+    pin_msg[0] = 0;
+    if (st == 0) pin_mode = PM_ASK;
+    else if (st == 1) { pin_mode = PM_CREATE; snprintf(pin_msg, sizeof pin_msg, "Nenhum PIN criado: crie um agora"); }
+    else if (st == 2) { pin_mode = PM_CREATE; snprintf(pin_msg, sizeof pin_msg, "PIN corrompido: crie um novo"); }
+    else pin_mode = PM_LOCK;
+}
+
+static void gate_draw(void)
+{
+    zkbd_view v;
+    char t[96], dots[PIN_MAXD * 3 + 1];
+    const char *title;
+    int i, left;
+    zui_fill((zrect){0, 0, FB_W, DRAWER_H}, C_BG);
+    if (pin_mode == PM_ASK) title = "Digite o PIN";
+    else if (pin_mode == PM_CREATE) title = pin_confirm ? "Repita o PIN" : "Crie um PIN";
+    else title = "Terminal bloqueado";
+    zui_text(40, 60, 40, C_FG, title);
+    dots[0] = 0;
+    for (i = 0; i < pin_len; i++) strcat(dots, "\xe2\x80\xa2");   /* so pontos */
+    zui_text(40, 60, 120, C_FG, dots);
+    if (pin_mode == PM_LOCK) {
+        left = zpin_lock_left();
+        snprintf(t, sizeof t, "Bloqueado: aguarde %d s", left);
+        zui_text(24, 60, 200, C_PIN_ERR, t);
+    } else {
+        snprintf(t, sizeof t, "Erros: %d de 5", zpin_fails());
+        zui_text(24, 60, 200, C_PIN_TXT, t);
+    }
+    if (pin_msg[0]) zui_text(24, 60, 260, C_PIN_TXT, pin_msg);
+    zkbd_view_of(&kst, &v);
+    zkbd_draw(ZK_DRAWER, &v);
+    zui_flush((zrect){0, 0, FB_W, FB_H});
+}
+
+/* 0 = PIN verificado ou criado (pode abrir); 1 = sair sem shell; 2 = segue na tela */
+static int pin_submit(void)
+{
+    int r;
+    if (pin_mode == PM_ASK) {
+        if (pin_len < PIN_MIND) {
+            snprintf(pin_msg, sizeof pin_msg, "O PIN tem de 4 a 12 digitos");
+            pin_clear();
+            return 2;
+        }
+        r = zpin_check(pin_buf);
+        pin_clear();
+        if (r == 0) return 0;
+        if (r == -1) {
+            snprintf(pin_msg, sizeof pin_msg, "PIN errado");
+            if (zpin_state() == 3) pin_enter_state(3);
+        } else {
+            pin_enter_state(r);        /* 1 sem PIN, 2 corrompido: criar; 3 bloqueado */
+        }
+        return 2;
+    }
+    if (pin_mode == PM_CREATE) {
+        if (pin_len < PIN_MIND) {
+            snprintf(pin_msg, sizeof pin_msg, "O PIN tem de 4 a 12 digitos");
+            pin_clear();
+            return 2;
+        }
+        if (!pin_confirm) {
+            memcpy(pin_first, pin_buf, (size_t)pin_len + 1);
+            pin_first_len = pin_len;
+            pin_confirm = 1;
+            pin_msg[0] = 0;
+            pin_clear();
+            return 2;
+        }
+        if (pin_len != pin_first_len || memcmp(pin_buf, pin_first, (size_t)pin_len) != 0) {
+            snprintf(pin_msg, sizeof pin_msg, "Nao confere: comece de novo");
+            wipe_mem(pin_first, sizeof pin_first);
+            pin_first_len = 0;
+            pin_confirm = 0;
+            pin_clear();
+            return 2;
+        }
+        r = zpin_set(pin_buf);
+        wipe_mem(pin_first, sizeof pin_first);
+        pin_clear();
+        if (r == 0) return 0;
+        snprintf(pin_msg, sizeof pin_msg, "Nao gravei o PIN em /etc/zterm: nada aberto");
+        return 1;
+    }
+    return 2;                          /* bloqueado: ignora o campo */
+}
+
+static int gate_key(const zkey *k)
+{
+    if (k->special == ZS_ESC) return 1;
+    if (k->special == ZS_ENTER) return pin_submit();
+    if (k->special == ZS_BKSP) {
+        if (pin_mode != PM_LOCK && pin_len > 0) { pin_buf[--pin_len] = 0; }
+        return 2;
+    }
+    if (!k->special && k->cp >= '0' && k->cp <= '9' && pin_mode != PM_LOCK && pin_len < PIN_MAXD) {
+        pin_buf[pin_len++] = (char)k->cp;
+        pin_buf[pin_len] = 0;
+    }
+    return 2;
+}
+
+/* 0 = liberado; 1 = sair sem shell (cancelado, erro, --seconds ou sinal) */
+static int gate_run(int secs, long t0)
+{
+    ztouch ev;
+    zkey keys[8];
+    int n, i, r;
+    pin_enter_state(zpin_state());
+    zkbd_init(&kst);
+    zkbd_set_layer(&kst, 1);          /* 123: digitos (o layout final do PIN vem na Tarefa 9) */
+    kv_valid = 0;
+    gate_draw();
+    for (;;) {
+        if (stop_flag) return 1;
+        if (secs && zinput_now_ms() - t0 >= secs * 1000L) return 1;
+        if (pin_mode == PM_LOCK) {
+            int left = zpin_lock_left();
+            if (left == 0) {           /* acabou o bloqueio: volta a pedir */
+                pin_enter_state(zpin_state());
+                gate_draw();
+                continue;
+            }
+            if (left != pin_last_left) { pin_last_left = left; gate_draw(); }
+        }
+        if (zinput_wait(&ev, -1) < 0) return 1;
+        n = zkbd_touch(&kst, &ev, keys, 8);
+        for (i = 0; i < n; i++) {
+            r = gate_key(&keys[i]);
+            if (r != 2) return r;
+        }
+        if (n > 0 || ev.down == 1) gate_draw();
+    }
+}
+
 /* ---- pty ---- */
 /* le a saida do shell enquanto couber em ~100 ms e nao houver toque esperando (o toque nunca fica
    atras de mais que isso; o libvterm custa ~12 us por byte no aparelho) */
@@ -513,11 +676,18 @@ static void child_exec(const char *slave_name, int wfd, const char *shell)
 static void usage(void)
 {
     fprintf(stderr,
+#ifdef ZTERM_TEST
         "uso: zterm [--seconds N] [--nograb] [--trace] [--shell CAMINHO]\n"
+#else
+        "uso: zterm [--seconds N] [--nograb] [--trace]\n"
+#endif
         "  --seconds N     sai sozinho depois de N segundos\n"
         "  --nograb        nao toma o toque (teste)\n"
         "  --trace         grava K <hex> no stderr por tecla enviada (teste)\n"
-        "  --shell CAMINHO shell a abrir (padrao /bin/sh; teste: caminho inexistente = falha do exec)\n");
+#ifdef ZTERM_TEST
+        "  --shell CAMINHO shell a abrir (SO no build de teste; caminho inexistente = falha do exec)\n"
+#endif
+        "");
 }
 
 int main(int argc, char **argv)
@@ -534,7 +704,9 @@ int main(int argc, char **argv)
         if (!strcmp(argv[i], "--seconds") && i + 1 < argc) secs = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--nograb")) grab = 0;
         else if (!strcmp(argv[i], "--trace")) trace = 1;
+#ifdef ZTERM_TEST
         else if (!strcmp(argv[i], "--shell") && i + 1 < argc) shell = argv[++i];
+#endif
         else { usage(); return 2; }
     }
     memset(&sa, 0, sizeof sa);
@@ -554,14 +726,32 @@ int main(int argc, char **argv)
     if (cw < 1) cw = 1;
     if (ch < 1) ch = 1;
 
+    /* PIN antes de qualquer pty/fork: sem PIN verificado nao existe shell */
+    t0 = zinput_now_ms();
+    if (zinput_open(grab)) {
+        fprintf(stderr, "%s: sem toque (event0 ou /etc/touch.conf)\n", LOG_NAME);
+        return 1;
+    }
+    zkbd_init(&kst);
+    zui_open();
+    if (gate_run(secs, t0)) {
+        fprintf(stderr, "%s: sem PIN verificado: nada foi aberto\n", LOG_NAME);
+        zinput_close();
+        zui_close();
+        zfont_close();
+        return 1;
+    }
+
     if (open_pty(slave, sizeof slave) < 0) {
         fprintf(stderr, "%s: sem pty\n", LOG_NAME);
+        zinput_close(); zui_close(); zfont_close();
         return 1;
     }
     vt = vterm_new(rows, cols);
     if (!vt) {
         fprintf(stderr, "%s: sem memoria para o libvterm\n", LOG_NAME);
         close(master);
+        zinput_close(); zui_close(); zfont_close();
         return 1;
     }
     vterm_set_utf8(vt, 1);
@@ -575,6 +765,7 @@ int main(int argc, char **argv)
     if (pipe(ep) < 0) {
         fprintf(stderr, "%s: pipe falhou\n", LOG_NAME);
         close(master);
+        zinput_close(); zui_close(); zfont_close();
         return 1;
     }
     fcntl(ep[0], F_SETFD, FD_CLOEXEC);
@@ -584,6 +775,7 @@ int main(int argc, char **argv)
         fprintf(stderr, "%s: fork falhou\n", LOG_NAME);
         close(ep[0]); close(ep[1]);
         close(master);
+        zinput_close(); zui_close(); zfont_close();
         return 1;
     }
     if (child == 0) {
@@ -592,34 +784,31 @@ int main(int argc, char **argv)
     }
     close(ep[1]);
     {
+        /* 0 bytes = exec deu certo (CLOEXEC fechou o pipe); EINTR repete a leitura; o resto e falha */
         int e = 0;
-        ssize_t got = read(ep[0], &e, sizeof e);
+        ssize_t got;
+        do got = read(ep[0], &e, sizeof e); while (got < 0 && errno == EINTR);
         close(ep[0]);
-        if (got == (ssize_t)sizeof e) {  /* o filho nao conseguiu o shell (exec/open): sai com erro */
+        if (got != 0) {
             int st;
-            fprintf(stderr, "%s: nao abriu o shell: %s\n", LOG_NAME, strerror(e));
+            fprintf(stderr, "%s: nao abriu o shell: %s\n", LOG_NAME,
+                    got == (ssize_t)sizeof e ? strerror(e) : "falha no pipe de erro");
+            kill(child, SIGKILL);
             waitpid(child, &st, 0);
             child = -1;
             close(master);
+            zinput_close(); zui_close(); zfont_close();
             return 1;
         }
     }
 
-    if (zinput_open(grab)) {
-        fprintf(stderr, "%s: sem toque (event0 ou /etc/touch.conf)\n", LOG_NAME);
-        end_child();
-        close(master);
-        return 1;
-    }
     zkbd_init(&kst);
-    zui_open();
     zui_fill((zrect){0, 0, FB_W, FB_H}, C_BG);
     zui_flush((zrect){0, 0, FB_W, FB_H});
     kbd_refresh(1);
     redraw();
 
-    t0 = zinput_now_ms();
-    last_draw = t0;
+    last_draw = zinput_now_ms();
     for (;;) {
         long now;
         if (stop_flag) break;

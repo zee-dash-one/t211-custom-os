@@ -95,6 +95,7 @@ typedef struct zkbd_state {
 void zkbd_init(zkbd_state *s);
 /* Alimenta um evento de toque (ztouch: down 1/0/-1). Grava as teclas em out (ate max). Devolve quantas. */
 int zkbd_touch(zkbd_state *s, const ztouch *ev, zkey *out, int max);
+void zkbd_set_layer(zkbd_state *s, int layer);   /* 0 ABC, 1 123, 2 #+= (tela do PIN) */
 int zkbd_layer(const zkbd_state *s);                /* 0 ABC, 1 123, 2 #+= */
 unsigned zkbd_mods_armed(const zkbd_state *s);       /* ZM_* armados ou travados */
 int zkbd_fn_state(const zkbd_state *s);             /* 0 off, 1 armada, 2 travada */

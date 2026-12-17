@@ -80,10 +80,18 @@ build/arm/vt/%.o: vendor/libvterm/src/%.c
 	@mkdir -p build/arm/vt
 	$(ARM) $(ARMFLAGS) -Wno-maybe-uninitialized -Ivendor/libvterm/include -Ivendor/libvterm/src -c -o $@ $<
 
-ZTERM_SRC = zterm.c keymap.c zinput.c zvar.c zvib.c zkbd.c zgest.c zkbd_draw.c $(ZFONT_SRC)
-build/arm/zterm: $(ZTERM_SRC) $(VT_OBJ) keymap.h zkbd.h zinput.h zui.h zfont.h zvar.h zvib.h layout_gen.h vendor/stb_truetype.h
+ZTERM_SRC = zterm.c keymap.c zinput.c zvar.c zvib.c zkbd.c zgest.c zkbd_draw.c zpin.c $(ZFONT_SRC)
+ZTERM_DEPS = $(ZTERM_SRC) $(VT_OBJ) keymap.h zkbd.h zinput.h zui.h zfont.h zvar.h zvib.h zpin.h layout_gen.h vendor/stb_truetype.h
+# produto: sem --shell (so o shell padrao, depois do PIN)
+build/arm/zterm: $(ZTERM_DEPS)
 	@mkdir -p build/arm
 	$(ARM) $(ARMFLAGS) -Ivendor/libvterm/include -o $@ $(ZTERM_SRC) $(VT_OBJ) -lm
+	$(ARMSTRIP) $@
+# teste no aparelho (dev_exec/dev_pin): mesmo codigo, com --shell; nunca vai para o produto
+zterm-test: build/arm/zterm-test
+build/arm/zterm-test: $(ZTERM_DEPS)
+	@mkdir -p build/arm
+	$(ARM) $(ARMFLAGS) -DZTERM_TEST -Ivendor/libvterm/include -o $@ $(ZTERM_SRC) $(VT_OBJ) -lm
 	$(ARMSTRIP) $@
 
 HOST_VT_OBJ = $(patsubst vendor/libvterm/src/%.c,build/host/vt/%.o,$(VT_SRC))
