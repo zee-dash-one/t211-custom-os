@@ -141,7 +141,7 @@ body.kbd-open .dots,body.kbd-open .nav{display:none}
 .kbdtab{position:absolute;left:50%;top:466px;transform:translateX(-50%);width:150px;height:40px;display:none;align-items:center;justify-content:center;cursor:pointer;touch-action:none;z-index:6}
 .kbdtab span{height:20px;display:flex;align-items:center;gap:6px;padding:0 12px;border-radius:10px;background:var(--surface);border:1px solid var(--line-strong);color:var(--text2);font-size:12px;box-shadow:0 0 10px rgba(183,174,220,.25)}
 body.term-on:not(.kbd-open) .kbdtab{display:flex}
-.kbd{position:absolute;left:0;right:0;bottom:0;height:200px;padding:0 12px;z-index:7;background:linear-gradient(180deg,rgba(24,26,38,.98),rgba(11,12,18,.99));
+.kbd{position:absolute;left:0;right:0;bottom:0;height:200px;padding:0 12px;z-index:7;background:var(--bg);--k1:#151620;--k2:#0d0e15;
   border-top:1px solid var(--line-strong);box-shadow:0 -6px 18px rgba(124,108,214,.18);transform:translateY(100%);transition:transform .2s ease}
 body.kbd-open .kbd{transform:none}
 .kgrip{position:relative;height:12px;display:flex;align-items:center;justify-content:center;touch-action:none;cursor:pointer}
@@ -149,46 +149,59 @@ body.kbd-open .kbd{transform:none}
 .kpill{width:56px;height:5px;border-radius:3px;background:var(--line-strong)}
 .kchev{position:absolute;right:6px;top:-10px;width:44px;height:32px;display:flex;align-items:center;justify-content:center;color:var(--text3);font-size:14px;cursor:pointer}
 .kbody{position:relative;height:183px;margin-top:4px}
-.krows{display:flex;flex-direction:column;gap:5px;height:183px}
+.krows{position:relative;display:flex;flex-direction:column;gap:5px;height:183px}
 .krow{display:flex;gap:10px;height:42px}
-.kblk{flex:1;display:flex;gap:5px;min-width:0}
-.kblk.bot{flex:none}
+.kblk{flex:none;width:397px;display:flex;gap:5px}
+.kblk.r2r{padding-left:31px}
+.kspc{flex:none;width:186px}
+.kblk.bot{flex:none;width:auto}
 .kblk.bot .k{flex:none;width:56px}
 .kblk.bot .k.w70{width:70px}
-.kctr{flex:none;width:186px;display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
-.k{display:flex;align-items:center;justify-content:center;flex:1;min-width:0;height:42px;position:relative;background:var(--elevated);border:1px solid var(--border-subtle);
-  border-radius:9px;color:var(--text);font-family:"Inter",sans-serif;font-size:17px;cursor:pointer;touch-action:manipulation;user-select:none}
-.k:active{filter:brightness(1.45)}
-.k.sp{flex:1;font-size:13px;color:var(--text2);letter-spacing:.04em}
-.k.fn{background:var(--surface);color:var(--text2);font-family:"Space Grotesk";font-weight:600;font-size:12px;letter-spacing:.05em;text-transform:uppercase}
-.k.tab{font-family:"Space Grotesk";font-weight:600;font-size:13px;letter-spacing:.05em}
-.k.two{flex-direction:column;gap:2px;line-height:1;font-size:14px}
-.k.two i{font-style:normal;font-family:"Space Grotesk";font-size:10px;color:var(--text3)}
-.k.ok{background:var(--accent);border-color:var(--accent);color:var(--bg-deep);font-family:"Space Grotesk";font-weight:700;font-size:13px}
-.k.on{background:var(--accent);border-color:var(--accent);color:var(--bg-deep)}
+.k{display:flex;align-items:center;justify-content:center;flex:1;min-width:0;height:42px;background:var(--k1);border:0;border-radius:9px;color:var(--text);
+  font-family:"Inter",sans-serif;font-size:17px;cursor:pointer;touch-action:manipulation;user-select:none}
+.k:active{filter:brightness(1.5)}
+.k.b{flex:none;width:56px}
+.k.w92{flex:none;width:92px}
+.k.w61{flex:none;width:61px}
+.k.sp{font-size:13px;color:var(--text2);letter-spacing:.04em}
+.k.fn{background:var(--k2);color:var(--text2);font-family:"Space Grotesk";font-weight:600;font-size:12px;letter-spacing:.05em;text-transform:uppercase}
+.k.del{background:rgba(217,53,38,.16);color:#ff9b92}
+.k.ent{background:var(--accent-muted);color:var(--accent);font-family:"Space Grotesk";font-weight:600;font-size:12px;letter-spacing:.05em;text-transform:uppercase}
+.k.ok{background:var(--accent);color:var(--bg-deep);font-family:"Space Grotesk";font-weight:700;font-size:13px}
+.k.on{background:var(--accent);color:var(--bg-deep)}
 .k.lock::after{content:"";position:absolute;bottom:4px;left:50%;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:currentColor}
 .k.fade{opacity:.45}
-.cpop{position:absolute;left:12px;bottom:100%;margin-bottom:8px;width:420px;padding:10px 10px 8px;z-index:9;background:linear-gradient(180deg,rgba(24,26,38,.98),rgba(14,16,24,.98));
-  border:1px solid var(--line-strong);border-radius:10px;box-shadow:0 -6px 18px rgba(124,108,214,.25)}
+/* centro: painel proprio sobre as 3 linhas */
+.kpanel{position:absolute;left:407px;top:-1px;width:186px;height:138px;padding:6px;display:flex;flex-direction:column;gap:2px;background:var(--surface);border:1px solid var(--line-strong);border-radius:12px}
+.kpseg{display:flex;height:40px;padding:3px;border-radius:20px;background:var(--bg-deep)}
+.kpseg .s{flex:1;display:flex;align-items:center;justify-content:center;border-radius:17px;font-family:"Space Grotesk";font-weight:600;font-size:13px;color:var(--text3);cursor:pointer}
+.kpseg .s.on{background:var(--accent-muted);color:var(--accent)}
+.kprow{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;height:40px}
+.kpb{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;line-height:1;border-radius:20px;background:var(--bg-deep);color:var(--accent);font-size:15px;cursor:pointer}
+.kpb i{font-style:normal;font-family:"Space Grotesk";font-size:9px;color:var(--text3)}
+.kpb:active{filter:brightness(1.5)}
+/* popup de copias */
+.cpop{position:absolute;left:12px;bottom:100%;margin-bottom:8px;width:420px;padding:10px 10px 8px;z-index:9;background:var(--bg);border:1px solid var(--line-strong);border-radius:10px;box-shadow:0 -6px 18px rgba(124,108,214,.25)}
 .cph{display:flex;align-items:center;justify-content:space-between;font-family:"Space Grotesk";font-size:12px;letter-spacing:.1em;color:var(--text3);padding:0 2px 8px;border-bottom:1px solid var(--border-subtle);margin-bottom:6px}
-.cpclr{font-family:Inter,sans-serif;font-size:12px;letter-spacing:0;color:var(--text2);border:1px solid var(--border-subtle);border-radius:7px;padding:4px 10px;background:var(--surface);cursor:pointer}
+.cpclr{font-family:Inter,sans-serif;font-size:12px;letter-spacing:0;color:var(--text2);border-radius:7px;padding:4px 10px;background:var(--k1);cursor:pointer}
 .ci{display:flex;align-items:center;gap:10px;min-height:34px;padding:6px 8px;border-radius:7px;cursor:pointer}
-.ci:active{background:var(--surface)}
+.ci:active{background:var(--k1)}
 .ci .p{flex:none;width:16px;color:var(--accent);font-family:"Space Grotesk";font-weight:600;font-size:12px}
 .ci .t{flex:1;min-width:0;font-family:"IBM Plex Mono",monospace;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ci .a{flex:none;font-size:11px;color:var(--text3);white-space:nowrap}
 .cpe{padding:10px 8px;color:var(--text3);font-size:13px}
-.mac{display:flex;gap:10px;height:183px;position:relative}
+/* macros */
+.mac{display:flex;gap:10px;height:177px;position:relative}
 .mcol{flex:none;width:96px;display:flex;flex-direction:column;gap:6px}
-.mcb{height:42px;display:flex;align-items:center;justify-content:center;background:var(--surface);border:1px solid var(--border-subtle);border-radius:9px;color:var(--text2);font-size:13px;cursor:pointer}
+.mcb{height:42px;display:flex;align-items:center;justify-content:center;background:var(--k2);border-radius:9px;color:var(--text2);font-size:13px;cursor:pointer}
 .mpg{margin-top:auto;text-align:center;color:var(--text3);font-family:"Space Grotesk";font-size:12px}
 .mgrid{flex:1;min-width:0;display:grid;grid-template-columns:repeat(5,1fr);grid-template-rows:repeat(3,1fr);gap:6px}
-.mb{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:3px;padding:6px 10px;min-width:0;background:var(--elevated);border:1px solid var(--border-subtle);border-radius:9px;cursor:pointer}
-.mb:active{filter:brightness(1.45)}
+.mb{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:3px;padding:6px 10px;min-width:0;background:var(--k1);border-radius:9px;cursor:pointer}
+.mb:active{filter:brightness(1.5)}
 .mb b{font-family:"Space Grotesk";font-weight:700;font-size:13px;color:var(--text);max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mb i{font-style:normal;font-family:"IBM Plex Mono",monospace;font-size:10px;color:var(--text3);max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.mb.warn{border-color:var(--warn)}.mb.warn b{color:var(--warn)}
-.mb.fail{border-color:var(--fail)}.mb.fail b{color:var(--fail)}
+.mb.warn{background:rgba(210,175,95,.12)}.mb.warn b{color:var(--warn)}
+.mb.fail{background:rgba(217,53,38,.16)}.mb.fail b{color:#ff9b92}
 .mconf{position:absolute;left:106px;right:0;top:50%;transform:translateY(-50%);z-index:2;display:flex;align-items:center;gap:10px;padding:12px 14px;background:var(--elevated);border:1px solid var(--fail);border-radius:10px}
 .mconf .q{flex:1;font-size:14px;color:var(--text)}
 .mconf code{font-family:"IBM Plex Mono",monospace;color:var(--warn)}
@@ -451,18 +464,20 @@ function typeChar(c){
 }
 
 // teclas
-function ck(ch){const up=kst.shift&&/^[a-zç]$/.test(ch);const v=up?ch.toUpperCase():ch;const d=mk("div","k",v);d.onclick=()=>typeChar(v);return d;}
-function fk(label,fn,cls){const d=mk("div","k "+(cls||"fn"),label);d.onclick=fn;return d;}
+function ck(ch){const up=kst.shift&&/^[a-zç]$/.test(ch);const v=up?ch.toUpperCase():ch;const d=mk("div","k b",v);d.onclick=()=>typeChar(v);return d;}
+function fk(label,fn,cls){const d=mk("div","k "+cls,label);d.onclick=fn;return d;}
 const nopFn=()=>{consume();renderKeys();};
 const bkFn=()=>{cmd=cmd.slice(0,-1);consume();renderIn();renderKeys();};
 const enterFn=()=>{submit();consume();renderKeys();};
+// Del apaga o caractere a frente do cursor; na demo o cursor fica sempre no fim, entao nada muda
+const delFn=nopFn;
 function shiftTap(){const now=Date.now();
   if(kst.shift===2)kst.shift=0;
   else if(kst.shift===1&&now-lastShift<450)kst.shift=2;
   else kst.shift=kst.shift===1?0:1;
   lastShift=now;renderKeys();}
-function shiftKey(){const d=mk("div","k fn","⇧");d.dataset.a="shift";if(layer!=="abc")d.classList.add("fade");d.onclick=shiftTap;setMod(d,"shift");return d;}
-function modKey(a,label,w){const d=mk("div","k fn",label);d.dataset.a=a;if(w)d.classList.add("w"+w);setMod(d,a);
+function shiftKey(){const d=mk("div","k fn w92","⇧");d.dataset.a="shift";if(layer!=="abc")d.classList.add("fade");d.onclick=shiftTap;setMod(d,"shift");return d;}
+function modKey(a,label,cls){const d=mk("div","k "+cls,label);d.dataset.a=a;setMod(d,a);
   let t=null,fired=false;
   d.addEventListener("pointerdown",()=>{fired=false;clearTimeout(t);t=setTimeout(()=>{fired=true;kst[a]=2;refreshMods();},450);});
   const up=()=>{if(t===null)return;clearTimeout(t);t=null;if(!fired)kst[a]=kst[a]===0?1:0;refreshMods();};
@@ -470,35 +485,36 @@ function modKey(a,label,w){const d=mk("div","k fn",label);d.dataset.a=a;if(w)d.c
   d.addEventListener("pointercancel",()=>{clearTimeout(t);t=null;});
   d.addEventListener("pointerleave",()=>{clearTimeout(t);t=null;});
   return d;}
-function tabKey(id,label){const d=mk("div","k tab"+(layer===id?" on":""),label);d.onclick=()=>{layer=id;renderKeys();};return d;}
-function blk(items){const b=mk("div","kblk");items.forEach(x=>b.appendChild(x));return b;}
+function blk(items,cls){const b=mk("div","kblk"+(cls?" "+cls:""));items.forEach(x=>b.appendChild(x));return b;}
+function arrow(a){const d=mk("div","kpb",a);d.onclick=nopFn;return d;}
+function buildPanel(){
+  const p=mk("div","kpanel"),seg=mk("div","kpseg");
+  [["abc","ABC"],["n123","123"],["sym","#+="]].forEach(([id,l])=>{const s=mk("div",layer===id?"s on":"s",l);s.onclick=()=>{layer=id;renderKeys();};seg.appendChild(s);});
+  const r2=mk("div","kprow"),r3=mk("div","kprow");
+  const hb=mk("div","kpb");hb.id="khist";hb.innerHTML="<span>📋</span><i>histórico</i>";hb.onclick=toggleCopies;
+  const mb=mk("div","kpb");mb.innerHTML="<span>⚡</span><i>macros</i>";mb.onclick=()=>{cpop.hidden=true;mac.hidden=false;krows.hidden=true;};
+  r2.append(hb,arrow("↑"),mb);
+  r3.append(arrow("←"),arrow("↓"),arrow("→"));
+  p.append(seg,r2,r3);return p;
+}
 function renderKeys(){
   krows.innerHTML="";
   const S=LAY[layer];
+  // linhas 1-3: tijolos; linha 2 com as letras deslocadas meia tecla
   for(let i=0;i<3;i++){
-    const edgeL=i===0?fk(F.esc,nopFn):i===1?fk(F.tab,nopFn):shiftKey();
-    const edgeR=i===0?fk(F.bk,bkFn):i===1?fk(F.enter,enterFn):fk(F.ok,enterFn,"ok");
-    if(i===2)edgeR.title="OK: no terminal vale como Enter";
-    const left=[edgeL,...Array.from(S.l[i]).map(ch=>ck(ch))];
-    const right=[...Array.from(S.r[i]).map(ch=>ck(ch)),edgeR];
-    const ctr=mk("div","kctr");
-    if(i===0)[["abc","ABC"],["n123","123"],["sym","#+="]].forEach(([id,l])=>ctr.appendChild(tabKey(id,l)));
-    else if(i===1){
-      const h=mk("div","k two");h.id="khist";h.innerHTML="<span>📋</span><i>histórico</i>";h.onclick=toggleCopies;ctr.appendChild(h);
-      ctr.appendChild(fk("↑",nopFn,"k"));
-      const m=mk("div","k two");m.innerHTML="<span>⚡</span><i>macros</i>";m.onclick=()=>{cpop.hidden=true;mac.hidden=false;krows.hidden=true;};ctr.appendChild(m);
-    } else ["←","↓","→"].forEach(a=>ctr.appendChild(fk(a,nopFn,"k")));
+    const edgeL=i===0?fk(F.esc,nopFn,"fn w92"):i===1?fk(F.tab,nopFn,"fn w61"):shiftKey();
+    const edgeR=i===0?fk(F.bk,bkFn,"del w92"):i===1?fk(F.enter,enterFn,"ent w61"):fk(F.ok,enterFn,"ok w92");
     const row=mk("div","krow");
-    row.append(blk(left),ctr,blk(right));
+    row.append(blk([edgeL,...Array.from(S.l[i]).map(ch=>ck(ch))]),mk("div","kspc"),blk([...Array.from(S.r[i]).map(ch=>ck(ch)),edgeR],i===1?"r2r":""));
     krows.appendChild(row);
   }
+  krows.appendChild(buildPanel());
+  // linha 4
   const r4=mk("div","krow");
-  const lb=mk("div","kblk bot");
-  lb.append(modKey("ctrl","Ctrl",70),modKey("alt","Alt",70));
-  lb.append(fk("☺",nopFn,"k"));
-  const mic=fk("🎤",nopFn,"k");mic.classList.add("fade");mic.title="microfone: aguardando áudio do aparelho";lb.appendChild(mic);
+  const mic=fk("🎤",nopFn,"fn");mic.classList.add("fade");mic.title="microfone: aguardando áudio do aparelho";
+  const lb=blk([modKey("ctrl","Ctrl","fn w70"),modKey("alt","Alt","fn w70"),fk("☺",nopFn,"fn"),mic],"bot");
   const sp=mk("div","k sp","espaço");sp.onclick=()=>{cmd+=" ";consume();renderIn();renderKeys();};
-  const rb=mk("div","kblk bot");["!","@","#","?"].forEach(ch=>rb.appendChild(ck(ch)));
+  const rb=blk([...["!","@","#","?"].map(ch=>ck(ch)),fk("Del",delFn,"del")],"bot");
   r4.append(lb,sp,rb);
   krows.appendChild(r4);
   refreshMods();

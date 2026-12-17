@@ -20,6 +20,16 @@ Então o terminal local depende do **teclado na tela**. Ele também serve a senh
   O arquivo real será `/etc/zterm/macros` (limites e macros são do Hil, nunca fixos no código).
 - **Sem globo/engrenagem/idioma**: o idioma é fixo pt-BR.
 
+## Visual (rodada 2, 17/12/2026)
+- **Teclas sem borda**, quase da cor do fundo. **Principais** (letras, números, símbolos, espaço) um degrau mais claras;
+  **de comando** (Esc, Tab, ⇧, Ctrl, Alt, ☺, 🎤) um degrau mais escuras, em caixa-alta pequena.
+- **Destaques**: ⌫ e **Del** em vermelho suave; **Enter** em roxo suave; **✓ OK/Send** em roxo sólido.
+- **Tijolos**: letras de 56 px; linhas 1 e 3 com especial externa de 92 px; linha 2 deslocada meia tecla pra fora em cada
+  bloco (Tab e Enter de 61 px), deixando um vão de ~31 px junto ao centro.
+- **Centro = painel de navegação**: moldura própria, abas ABC/123/#+= como controle segmentado, setas em D-pad,
+  📋 e ⚡ como botões-ícone. Não se parece com as teclas de digitar.
+- **Del** (apagar à frente) entrou na linha 4, depois de `?` (decisão minha; o Hil citou Delete mas não o lugar).
+
 ## Pontos em aberto
 - **🎤** fica esmaecido até o áudio do aparelho funcionar (precisa da ida ao Android).
 - **☺ emoji** exige fonte colorida; fica só visual até haver uso real.
