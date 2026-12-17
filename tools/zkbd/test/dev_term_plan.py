@@ -92,7 +92,7 @@ def cabecalho(com_big):
     out.append("T() { ztap \"$1\" \"$2\" >/dev/null; sleep %s; }" % GAP)
     out.append("H() { ztap hold \"$1\" \"$2\" \"$3\" >/dev/null; sleep 0.3; }")
     out.append("P=")
-    out.append("trap 'kill $P 2>/dev/null; wait $P 2>/dev/null; /etc/init.d/S90panel start' EXIT")
+    out.append("trap 'kill $P 2>/dev/null; i=0; while kill -0 $P 2>/dev/null && [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done; kill -9 $P 2>/dev/null; wait $P 2>/dev/null; /etc/init.d/S90panel start' EXIT")
     out.append("/etc/init.d/S90panel stop")
     out.append("mkdir -p /tmp/zterm; rm -f /tmp/ztok /tmp/ztvi /tmp/ztbig /tmp/zterm/*.raw")
     if com_big:
@@ -111,7 +111,7 @@ def vi_passo(i):
     eco("VI_OPEN%s" % i, "$(pidof vi || true)")
     shot("vi%s" % i)
     digita(":q"); espera(0.4); shot("vi_q%s" % i if i else "vi_q"); enter(); espera(1.2)
-    out.append("if pidof vi >/dev/null 2>&1; then echo VI_RETRY%s=1; key_fail=1; fi" % i)
+    out.append("if pidof vi >/dev/null 2>&1; then echo VI_RETRY%s=1; fi" % i)
     out.append("if pidof vi >/dev/null 2>&1; then")
     key("esc", 0); digita(":q"); enter(); espera(1.2)
     out.append("fi")

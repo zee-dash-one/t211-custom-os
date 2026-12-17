@@ -484,7 +484,7 @@ static void child_fail(int wfd, int code)
     _exit(code);
 }
 
-static void child_exec(const char *slave_name, int wfd)
+static void child_exec(const char *slave_name, int wfd, const char *shell)
 {
     int fd, i, maxfd;
     sigset_t all;
@@ -499,24 +499,31 @@ static void child_exec(const char *slave_name, int wfd)
     dup2(fd, 2);
     maxfd = (int)sysconf(_SC_OPEN_MAX);
     if (maxfd < 0 || maxfd > 4096) maxfd = 4096;
-    for (i = 3; i < maxfd; i++) close(i);
+    for (i = 3; i < maxfd; i++)
+        if (i != wfd) close(i);      /* o pipe de falha fica aberto (CLOEXEC: fecha sozinho no exec bem-sucedido) */
     for (i = 0; i < (int)(sizeof sigs / sizeof sigs[0]); i++) signal(sigs[i], SIG_DFL);
     sigemptyset(&all);
     sigprocmask(SIG_SETMASK, &all, NULL);
     setenv("TERM", "xterm-256color", 1);
     setenv("HOME", "/root", 1);
-    execl("/bin/sh", "sh", "-l", (char *)NULL);
+    execl(shell, "sh", "-l", (char *)NULL);
     child_fail(wfd, 127);
 }
 
 static void usage(void)
 {
-    fprintf(stderr, "uso: zterm [--seconds N] [--nograb] [--trace]\n");
+    fprintf(stderr,
+        "uso: zterm [--seconds N] [--nograb] [--trace] [--shell CAMINHO]\n"
+        "  --seconds N     sai sozinho depois de N segundos\n"
+        "  --nograb        nao toma o toque (teste)\n"
+        "  --trace         grava K <hex> no stderr por tecla enviada (teste)\n"
+        "  --shell CAMINHO shell a abrir (padrao /bin/sh; teste: caminho inexistente = falha do exec)\n");
 }
 
 int main(int argc, char **argv)
 {
     int secs = 0, grab = 1, i, zr, rc = 0;
+    const char *shell = "/bin/sh";
     long t0;
     char slave[64];
     int ep[2];
@@ -527,6 +534,7 @@ int main(int argc, char **argv)
         if (!strcmp(argv[i], "--seconds") && i + 1 < argc) secs = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--nograb")) grab = 0;
         else if (!strcmp(argv[i], "--trace")) trace = 1;
+        else if (!strcmp(argv[i], "--shell") && i + 1 < argc) shell = argv[++i];
         else { usage(); return 2; }
     }
     memset(&sa, 0, sizeof sa);
@@ -580,7 +588,7 @@ int main(int argc, char **argv)
     }
     if (child == 0) {
         close(ep[0]);
-        child_exec(slave, ep[1]);
+        child_exec(slave, ep[1], shell);
     }
     close(ep[1]);
     {
