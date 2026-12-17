@@ -34,13 +34,26 @@ Então o terminal local depende do **teclado na tela**. Ele também serve a senh
   2 linhas: **especiais ligados à tecla** (ex.: `e` → ⓔ ℯ ∊ € &) e **acentos** (pt-BR primeiro: é è ê ë ē ė ę ě ẹ).
   Os acentos seguem o ⇧ (maiúsculos com ⇧ ativo). Seleciona arrastando e soltando, ou tocando depois de soltar.
   Dígitos viram frações/sobrescritos; pontuação e símbolos têm variantes (¿ ¡ « » “ ” € £ ¥ ≠ ≈ ± …).
-- **Linha 4 da direita**: `! ? @ #`. **Não há tecla Del**: ela é "fn + ⌫" (segurar o ⌫): menu com **Del**, **palavra ^W**
+- **Linha 4 da direita**: ver rodada 4 abaixo. **Não há tecla Del**: ela é "fn + ⌫" (segurar o ⌫): menu com **Del**, **palavra ^W**
   e **linha ^U** (os dois últimos são proposta minha).
 - **fn + # = teclado numérico flutuante**: visor, padrão de calculadora (`7 8 9 /`, `4 5 6 *`, `1 2 3 -`, `0 . = +`), ⌫, ✕ e
   **Send**, que insere o visor no prompt, fecha o painel e limpa. Só ✕ ou Send fecham; tocar fora não.
 - **Som das teclas**, configurável (Configurações › TECLADO): Desligado, **Suave** (padrão) e Datilografia; volume padrão 25%.
   Cada tipo de tecla soa diferente (letra, espaço, Enter com um "ding" suave, ⌫, modificadoras) e o tom varia ±6%.
   A tabela de variantes e os sons vão para arquivos de configuração (o Hil edita), nunca fixos no código.
+
+## Cursor, setas e linha 4 (rodada 4, 17/12/2026)
+- **Setas de verdade**: ←/→ movem o cursor; **Ctrl+seta** pula palavra; **Shift+seta** seleciona; **Shift+↓/↑** seleciona até o
+  fim/começo da linha; ↑/↓ percorrem o **histórico de comandos**. Digitar com seleção substitui; **Ctrl+C com seleção copia** para
+  o histórico de cópias (sem `^C`); **Ctrl+V** cola. ←, →, ↑, ↓ e ⌫ **repetem** ao segurar (400 ms + 70 ms).
+- **Conflito resolvido**: nas teclas que repetem, o menu "fn" abre **arrastando pra cima** (Del/palavra/linha no ⌫; Home/End/PgUp/PgDn
+  nas setas). Nas demais, toque longo **ou** arrasto pra cima. Teclas com variantes têm um pontinho no canto.
+- **Fonéticos (IPA)** como 3ª linha do popup (æ ɑ ɛ ə ɜ ɪ ɔ ʊ ʌ ʃ ʒ θ tʃ ð dʒ ŋ ɹ ɾ ɡ); `;` abre `: ː ˈ ˌ`.
+- **⇧ segurado = Caps Lock** (duplo toque também).
+- **Linha 4**: `Ctrl Alt ☺ 🎤 @ >` | espaço | `! ? # / ´`. `>` abre `< ( ) { } [ ] »`; `/` abre `\ | ÷`; `´` abre `´ ` ' "`.
+- **Pergunta aberta**: `´` é só o caractere ou tecla morta (`´` + `a` = `á`)? Está como caractere.
+- **No terminal real** (não nos campos de formulário): ←/→, Ctrl+←/→ e ↑/↓ funcionam via readline, direto. **Shift+seta** vira seleção da
+  tela feita pelo emulador (serve para copiar), pois o shell não sabe selecionar um trecho do comando.
 
 ## Custos para a versão real (no aparelho)
 - **Som depende do áudio do aparelho**, que ainda precisa da ida ao Android (mixer do codec). Pelo fone BT o atraso é alto

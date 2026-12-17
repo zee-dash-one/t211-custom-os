@@ -155,7 +155,11 @@ body.kbd-open .kbd{transform:none}
 .kblk.r2r{padding-left:31px}
 .kspc{flex:none;width:186px}
 .kblk.bot{flex:none;width:auto}
-.kblk.bot .k{flex:none;width:56px}
+.kblk.bot .k{flex:none;width:50px}
+.kblk.bot .k.w60{width:60px}
+.sl{background:var(--accent-muted);color:var(--text)}
+.hasv::before{content:"";position:absolute;top:4px;right:5px;width:4px;height:4px;border-radius:50%;background:var(--text3)}
+.kpb{position:relative}
 .kblk.bot .k.w70{width:70px}
 .k{display:flex;align-items:center;justify-content:center;flex:1;min-width:0;height:42px;background:var(--k1);border:0;border-radius:9px;color:var(--text);
   font-family:"Inter",sans-serif;font-size:17px;cursor:pointer;touch-action:manipulation;user-select:none}
@@ -169,6 +173,7 @@ body.kbd-open .kbd{transform:none}
 .k.ent{background:var(--accent-muted);color:var(--accent);font-family:"Space Grotesk";font-weight:600;font-size:12px;letter-spacing:.05em;text-transform:uppercase}
 .k.ok{background:var(--accent);color:var(--bg-deep);font-family:"Space Grotesk";font-weight:700;font-size:13px}
 .k.on{background:var(--accent);color:var(--bg-deep)}
+.k.lock{background:var(--accent);color:var(--bg-deep)}
 .k.lock::after{content:"";position:absolute;bottom:4px;left:50%;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:currentColor}
 .k.fade{opacity:.45}
 /* centro: painel proprio sobre as 3 linhas */
@@ -281,7 +286,7 @@ body.kbd-open .kbd{transform:none}
     <div class="view" data-i="4">
       <div class="vh"><b>TERMINAL</b> · T211 <span style="color:var(--text3)">BT: tela cheia · toque: teclado sobe</span></div>
       <div class="panel chamfer" style="display:flex;flex-direction:column;padding:10px">
-        <div class="term" id="term" style="flex:1"><div id="tout"><div><span class="dim">root@z-watcher</span>:<span class="dim">~#</span> uptime</div><div> 18:37:02 up 1:12, load 0.08</div><div><span class="dim">root@z-watcher</span>:<span class="dim">~#</span> df -h /</div><div> /dev/loop0  488M  55M  407M  12%  /</div><div><span class="dim">root@z-watcher</span>:<span class="dim">~#</span> tailscale status</div><div> 100.64.0.12   t211-tablet   online</div></div><div><span class="dim">root@z-watcher</span>:<span class="dim">~#</span> <span id="tin"></span><span class="cur">&nbsp;</span></div></div>
+        <div class="term" id="term" style="flex:1"><div id="tout"><div><span class="dim">root@z-watcher</span>:<span class="dim">~#</span> uptime</div><div> 18:37:02 up 1:12, load 0.08</div><div><span class="dim">root@z-watcher</span>:<span class="dim">~#</span> df -h /</div><div> /dev/loop0  488M  55M  407M  12%  /</div><div><span class="dim">root@z-watcher</span>:<span class="dim">~#</span> tailscale status</div><div> 100.64.0.12   t211-tablet   online</div></div><div><span class="dim">root@z-watcher</span>:<span class="dim">~#</span> <span id="tin"></span></div></div>
       </div>
     </div>
     <!-- OVERLAY CONFIG -->
@@ -438,7 +443,7 @@ const body=document.body,tout=document.getElementById("tout"),tin=document.getEl
 const kbd=document.getElementById("kbd"),kbdtab=document.getElementById("kbdtab"),kgrip=document.getElementById("kgrip");
 const krows=document.getElementById("krows"),mac=document.getElementById("mac"),mgrid=document.getElementById("mgrid");
 const mconf=document.getElementById("mconf"),cpop=document.getElementById("cpop");
-let cmd="",kOpen=false,layer="abc",lastShift=0,pendMac="";
+let cmd="",pcur=0,anc=null,kOpen=false,layer="abc",lastShift=0,pendMac="";
 const kst={shift:0,ctrl:0,alt:0};
 let npEl=null,vpop=null,PR=null;
 const OUTS={"uptime":" 18:37:02 up 1:12, load 0.08","df -h /":" /dev/loop0  488M  55M  407M  12%  /","tailscale status":" 100.64.0.12   t211-tablet   online"};
@@ -464,42 +469,83 @@ function refreshMods(){document.querySelectorAll("#krows [data-a]").forEach(d=>s
 // terminal
 function promptLine(text){const d=mk("div");d.innerHTML='<span class="dim">root@z-watcher</span>:<span class="dim">~#</span> ';d.appendChild(document.createTextNode(text));return d;}
 function appendLine(d){tout.appendChild(d);while(tout.children.length>80)tout.removeChild(tout.firstChild);}
-function renderIn(){tin.textContent=cmd;}
+// modelo do prompt: texto + cursor + ancora de selecao
+const CMDS=[];let hi=0;
+function sel(){return anc!==null&&anc!==pcur?[Math.min(anc,pcur),Math.max(anc,pcur)]:null;}
+function renderIn(){tin.textContent="";const r=sel();let buf="",bs=false;
+  const flush=()=>{if(buf){tin.appendChild(mk("span",bs?"sl":null,buf));buf="";}};
+  for(let i=0;i<=cmd.length;i++){
+    if(i===pcur){flush();tin.appendChild(mk("span","cur",i<cmd.length?cmd[i]:"\u00a0"));continue;}
+    if(i===cmd.length)break;
+    const s=!!(r&&i>=r[0]&&i<r[1]);if(s!==bs){flush();bs=s;}buf+=cmd[i];}
+  flush();}
+function setCmd(s){cmd=s;pcur=s.length;anc=null;}
+function delSel(){const r=sel();if(!r)return false;cmd=cmd.slice(0,r[0])+cmd.slice(r[1]);pcur=r[0];anc=null;return true;}
+function ins(s){delSel();cmd=cmd.slice(0,pcur)+s+cmd.slice(pcur);pcur+=s.length;anc=null;}
+function bksp(){if(!delSel()&&pcur>0){cmd=cmd.slice(0,pcur-1)+cmd.slice(pcur);pcur--;}anc=null;}
+function delFwd(){if(!delSel()&&pcur<cmd.length)cmd=cmd.slice(0,pcur)+cmd.slice(pcur+1);anc=null;}
+function moveSel(to,ext){if(ext){if(anc===null)anc=pcur;pcur=to;if(anc===pcur)anc=null;}else{pcur=to;anc=null;}}
+function prevWord(i){let j=i;while(j>0&&cmd[j-1]===" ")j--;while(j>0&&cmd[j-1]!==" ")j--;return j;}
+function nextWord(i){let j=i;const n=cmd.length;while(j<n&&cmd[j]!==" ")j++;while(j<n&&cmd[j]===" ")j++;return j;}
+function histMove(d){if(!CMDS.length)return;let n=hi+d;if(n<0)n=0;if(n>CMDS.length)n=CMDS.length;hi=n;setCmd(hi<CMDS.length?CMDS[hi]:"");}
+// setas: ←→ (1 char / palavra com Ctrl), Shift estende, ↑↓ sem Shift = historico
+function arrowAct(d){const ext=kst.shift>0,wd=kst.ctrl>0,r=sel();
+  if(d==="U"){if(ext)moveSel(0,true);else histMove(-1);}
+  else if(d==="D"){if(ext)moveSel(cmd.length,true);else histMove(1);}
+  else if(!ext&&r){pcur=d==="L"?r[0]:r[1];anc=null;}
+  else if(d==="L")moveSel(wd?prevWord(pcur):Math.max(0,pcur-1),ext);
+  else moveSel(wd?nextWord(pcur):Math.min(cmd.length,pcur+1),ext);
+  consume();renderIn();refreshMods();}
+function homeAct(){moveSel(0,false);renderIn();}
+function endAct(){moveSel(cmd.length,false);renderIn();}
+function bksAct(){bksp();consume();renderIn();refreshMods();}
+function delAct(){delFwd();consume();renderIn();refreshMods();}
+function copySel(){const r=sel();if(!r)return false;HIST.unshift([cmd.slice(r[0],r[1]),"agora"]);HIST.length=Math.min(HIST.length,5);anc=null;return true;}
+function commitLine(){appendLine(promptLine(cmd));setCmd("");renderIn();}
 function submit(){
   const run=cmd.trim();
   appendLine(promptLine(cmd));
-  cmd="";
+  if(run)CMDS.push(cmd);hi=CMDS.length;
+  setCmd("");
   if(run==="clear")tout.innerHTML="";
   else if(DANGER.includes(run))appendLine(mk("div","dim","(mockup) "+run+" não é executado de verdade"));
   else if(run&&OUTS[run])appendLine(mk("div",null,OUTS[run]));
   else if(run)appendLine(mk("div","dim","bash: "+run+": comando não encontrado"));
   renderIn();
 }
-function runCmd(c){cmd=c;submit();}
+function runCmd(c){setCmd(c);submit();}
 function typeChar(c){
   if(kst.ctrl){const l=c.toLowerCase();
-    if(l==="c"){appendLine(promptLine(cmd+"^C"));cmd="";}
+    if(l==="c"){if(!copySel()){appendLine(promptLine(cmd+"^C"));setCmd("");}}
     else if(l==="l")tout.innerHTML="";
-    else cmd+="^"+c.toUpperCase();}
-  else cmd+=c;
-  consume();renderIn();renderKeys();
-}
+    else if(l==="v"){if(HIST.length)ins(HIST[0][0]);}
+    else ins("^"+c.toUpperCase());
+  } else ins(c);
+  consume();renderIn();renderKeys();}
 
 // teclas
 function kindOf(cls){return /ent|ok/.test(cls)?"enter":/del/.test(cls)?"del":"mod";}
-function ck(ch){const up=kst.shift&&/^[a-zç]$/.test(ch);const v=up?ch.toUpperCase():ch;const d=mk("div","k b",v);
-  bind(d,"letter",()=>typeChar(v),ch==="#"?()=>{openNumpad();return true;}:()=>{const rows=varRows(ch);if(!rows)return false;openPop(d,rows);return true;});
+function caseOf(ch){return kst.shift&&/^[a-zç]$/.test(ch)?ch.toUpperCase():ch;}
+function ck(ch){const v=caseOf(ch);const d=mk("div","k b",v);
+  if(VT[ch])d.classList.add("hasv");
+  bind(d,"letter",()=>typeChar(caseOf(ch)),ch==="#"?()=>{openNumpad();return true;}:()=>{const rows=varRows(ch);if(!rows)return false;openPop(d,rows);return true;},false);
   return d;}
 function fk(label,fn,cls){const d=mk("div","k "+cls,label);d.onclick=fn;d.addEventListener("pointerdown",()=>play(kindOf(cls)));return d;}
 const nopFn=()=>{consume();renderKeys();};
-const bkFn=()=>{cmd=cmd.slice(0,-1);consume();renderIn();renderKeys();};
 const enterFn=()=>{submit();consume();renderKeys();};
-function shiftTap(){play("mod");const now=Date.now();
+function shiftTap(){const now=Date.now();
   if(kst.shift===2)kst.shift=0;
   else if(kst.shift===1&&now-lastShift<450)kst.shift=2;
   else kst.shift=kst.shift===1?0:1;
   lastShift=now;renderKeys();}
-function shiftKey(){const d=mk("div","k fn w92","⇧");d.dataset.a="shift";if(layer!=="abc")d.classList.add("fade");d.onclick=shiftTap;setMod(d,"shift");return d;}
+// ⇧: toque = shift/duplo toque = caps; toque longo (400ms) = caps lock liga/desliga
+function shiftKey(){const d=mk("div","k fn w92","⇧");d.dataset.a="shift";if(layer!=="abc")d.classList.add("fade");setMod(d,"shift");
+  let t=null,fired=false;
+  d.addEventListener("pointerdown",()=>{play("mod");fired=false;clearTimeout(t);t=setTimeout(()=>{fired=true;t=null;kst.shift=kst.shift===2?0:2;refreshMods();},400);});
+  d.addEventListener("pointerup",()=>{clearTimeout(t);t=null;if(!fired)shiftTap();else renderKeys();fired=false;});
+  d.addEventListener("pointercancel",()=>{clearTimeout(t);t=null;fired=false;});
+  d.addEventListener("pointerleave",()=>{clearTimeout(t);t=null;});
+  return d;}
 function modKey(a,label,cls){const d=mk("div","k "+cls,label);d.dataset.a=a;setMod(d,a);
   let t=null,fired=false;
   d.addEventListener("pointerdown",()=>{play("mod");fired=false;clearTimeout(t);t=setTimeout(()=>{fired=true;kst[a]=2;refreshMods();},450);});
@@ -508,20 +554,24 @@ function modKey(a,label,cls){const d=mk("div","k "+cls,label);d.dataset.a=a;setM
   d.addEventListener("pointercancel",()=>{clearTimeout(t);t=null;});
   d.addEventListener("pointerleave",()=>{clearTimeout(t);t=null;});
   return d;}
-// tecla ⌫: toque apaga; segurar abre popup (Del / palavra ^W / linha ^U)
-function bkKey(){const d=mk("div","k del w92","⌫");
-  bind(d,"del",bkFn,()=>{openPop(d,[[{t:"Del",f:()=>{}},{t:"palavra ^W",f:()=>{cmd=cmd.replace(/\S+\s*$/,"");renderIn();}},{t:"linha ^U",f:()=>{cmd="";renderIn();}}]]);return true;});
+// ⌫ repete; arrastar pra cima abre Del / palavra ^W / linha ^U
+function bkKey(){const d=mk("div","k del w92","⌫");d.classList.add("hasv");
+  bind(d,"del",bksAct,()=>{openPop(d,[[{t:"Del",f:delAct},
+      {t:"palavra ^W",f:()=>{if(!delSel()){const i=prevWord(pcur);cmd=cmd.slice(0,i)+cmd.slice(pcur);pcur=i;}anc=null;renderIn();}},
+      {t:"linha ^U",f:()=>{cmd=cmd.slice(pcur);pcur=0;anc=null;renderIn();}}]]);return true;},true);
   return d;}
 function blk(items,cls){const b=mk("div","kblk"+(cls?" "+cls:""));items.forEach(x=>b.appendChild(x));return b;}
-function arrow(a){const d=mk("div","kpb",a);d.onclick=nopFn;d.addEventListener("pointerdown",()=>play("mod"));return d;}
+// setas: repetem; arrastar pra cima abre o popup (Home/End/PgUp/PgDn)
+function arrowKey(a,dir,pop){const d=mk("div","kpb",a);d.classList.add("hasv");
+  bind(d,"mod",()=>arrowAct(dir),()=>{openPop(d,pop);return true;},true);return d;}
 function buildPanel(){
   const p=mk("div","kpanel"),seg=mk("div","kpseg");
   [["abc","ABC"],["n123","123"],["sym","#+="]].forEach(([id,l])=>{const s=mk("div",layer===id?"s on":"s",l);s.onclick=()=>{play("mod");layer=id;renderKeys();};seg.appendChild(s);});
   const r2=mk("div","kprow"),r3=mk("div","kprow");
   const hb=mk("div","kpb");hb.id="khist";hb.innerHTML="<span>📋</span><i>histórico</i>";hb.onclick=toggleCopies;
   const mb=mk("div","kpb");mb.innerHTML="<span>⚡</span><i>macros</i>";mb.onclick=()=>{cpop.hidden=true;mac.hidden=false;krows.hidden=true;};
-  r2.append(hb,arrow("↑"),mb);
-  r3.append(arrow("←"),arrow("↓"),arrow("→"));
+  r2.append(hb,arrowKey("↑","U",[[{t:"PgUp",f:()=>{}}]]),mb);
+  r3.append(arrowKey("←","L",[[{t:"Home",f:homeAct}]]),arrowKey("↓","D",[[{t:"PgDn",f:()=>{}}]]),arrowKey("→","R",[[{t:"End",f:endAct}]]));
   p.append(seg,r2,r3);return p;
 }
 function renderKeys(){
@@ -535,44 +585,50 @@ function renderKeys(){
     krows.appendChild(row);
   }
   krows.appendChild(buildPanel());
+  // linha 4 (igual em todas as camadas)
   const r4=mk("div","krow");
   const mic=fk("🎤",nopFn,"fn");mic.classList.add("fade");mic.title="microfone: aguardando áudio do aparelho";
-  const lb=blk([modKey("ctrl","Ctrl","fn w70"),modKey("alt","Alt","fn w70"),fk("☺",nopFn,"fn"),mic],"bot");
-  const sp=mk("div","k sp","espaço");sp.onclick=()=>{cmd+=" ";consume();renderIn();renderKeys();};sp.addEventListener("pointerdown",()=>play("space"));
-  const rb=blk(["!","?","@","#"].map(ch=>ck(ch)),"bot");
+  const lb=blk([modKey("ctrl","Ctrl","fn w60"),modKey("alt","Alt","fn w60"),fk("☺",nopFn,"fn"),mic,ck("@"),ck(">")],"bot");
+  const sp=mk("div","k sp","espaço");sp.onclick=()=>{ins(" ");consume();renderIn();renderKeys();};sp.addEventListener("pointerdown",()=>play("space"));
+  const rb=blk(["!","?","#","/","´"].map(ch=>ck(ch)),"bot");
   r4.append(lb,sp,rb);
   krows.appendChild(r4);
   refreshMods();
 }
 
-// toque longo: engine de press (400ms; cancela com arrasto >12px)
-function bind(el,kind,tap,open){
+// toque: normal = toque longo 400ms ou arrasto pra cima >=14px abre popup; repetiveis (rep) repetem apos 400ms (70ms)
+function bind(el,kind,tap,open,rep){
   el.addEventListener("pointerdown",e=>{if(PR)return;play(kind);
-    PR={x:e.clientX,y:e.clientY,fired:false,cancel:false,tap,open};
-    PR.t=setTimeout(()=>{const p=PR;if(p&&!p.cancel&&p.open()){p.fired=true;play("pop");}},400);
+    PR={x:e.clientX,y:e.clientY,fired:false,cancel:false,tap,open,rep,kind,iv:null,t:null};
+    if(rep){tap();PR.t=setTimeout(()=>{const p=PR;if(p&&!p.fired)p.iv=setInterval(()=>{if(PR&&!PR.fired){play(PR.kind);PR.tap();}},70);},400);}
+    else PR.t=setTimeout(()=>{const p=PR;if(p&&!p.cancel&&!p.fired&&p.open&&p.open()){p.fired=true;play("pop");}},400);
     document.addEventListener("pointermove",pmove);document.addEventListener("pointerup",pup);document.addEventListener("pointercancel",pup);});
 }
-function pmove(e){if(!PR)return;
-  if(!PR.fired){if(Math.hypot(e.clientX-PR.x,e.clientY-PR.y)>12)PR.cancel=true;}
-  else{const c=cellAt(e.clientX,e.clientY);if(vpop)vpop.querySelectorAll(".vc").forEach(v=>v.classList.toggle("hl",v===c));}}
-function pup(e){const p=PR;if(!p)return;PR=null;clearTimeout(p.t);
+function stopRep(p){clearTimeout(p.t);if(p.iv){clearInterval(p.iv);p.iv=null;}}
+function pmove(e){if(!PR)return;const p=PR;
+  if(!p.fired&&p.open&&(p.y-e.clientY)>=14){if(p.open()){p.fired=true;stopRep(p);play("pop");}else p.open=null;}
+  if(p.fired){const c=cellAt(e.clientX,e.clientY);if(vpop)vpop.querySelectorAll(".vc").forEach(v=>v.classList.toggle("hl",v===c));return;}
+  if(!p.rep&&Math.hypot(e.clientX-p.x,e.clientY-p.y)>12){p.cancel=true;}}
+function pup(e){const p=PR;if(!p)return;PR=null;stopRep(p);
   document.removeEventListener("pointermove",pmove);document.removeEventListener("pointerup",pup);document.removeEventListener("pointercancel",pup);
   if(p.fired){if(e.type==="pointerup"){const c=cellAt(e.clientX,e.clientY);if(c)pickCell(c);}return;}
-  if(!p.cancel&&e.type==="pointerup")p.tap();}
-// popup de variantes
-const VT={a:"ⓐ ª ∀ α @|á à â ã ä å ā ą",b:"ⓑ β ♭ ß ฿|—",c:"ⓒ © ¢ ℂ ⊂|ç ć č ĉ ċ",d:"ⓓ ∂ ð ∆ °|ď đ",
-  e:"ⓔ ℯ ∊ € &|é è ê ë ē ė ę ě ẹ",f:"ⓕ ƒ ℉ ∫ ⁄|—",g:"ⓖ ℊ ¶ ∇|ğ ģ ǧ",h:"ⓗ ℏ ħ ♥|—",
-  i:"ⓘ ℹ ∞ ¡|í ì î ï ī į ĩ",j:"ⓙ ʝ ¡|ĵ",k:"ⓚ κ ₭ K|ķ",l:"ⓛ ℓ £ ł|ĺ ļ ľ ŀ",m:"ⓜ µ ℳ ∣|—",
-  n:"ⓝ ℕ ⁿ ∩|ñ ń ň ņ",o:"ⓞ º ° ○ Ω ø|ó ò ô õ ö ō ő œ",p:"ⓟ ¶ ℙ π %|—",q:"ⓠ ℚ ¿|—",
-  r:"ⓡ ® ℝ √|ŕ ř",s:"ⓢ $ § ∑ ß|ś š ş ŝ",t:"ⓣ ™ † ⊤ τ|ť ţ ŧ",u:"ⓤ µ ∪ ∩|ú ù û ü ū ů ű ų",
-  v:"ⓥ ✓ √ ∨|—",w:"ⓦ ω ₩|ŵ",x:"ⓧ × ✗ ∗ χ|—",y:"ⓨ ¥|ý ÿ",z:"ⓩ ℤ|ž ź ż",ç:"Ç ¢ ©",
+  if(!p.rep&&!p.cancel&&e.type==="pointerup")p.tap();}
+// variantes: linha 1 especiais, 2 acentos (maiusculas com shift), 3 foneticos
+const VT={a:"ⓐ ª ∀ α @‖á à â ã ä å ā ą",b:"ⓑ β ♭ ß ฿‖—",c:"ⓒ © ¢ ℂ ⊂‖ç ć č ĉ ċ",d:"ⓓ ∂ ð ∆ °‖ď đ",
+  e:"ⓔ ℯ ∊ € &‖é è ê ë ē ė ę ě ẹ",f:"ⓕ ƒ ℉ ∫ ⁄‖—",g:"ⓖ ℊ ¶ ∇‖ğ ģ ǧ",h:"ⓗ ℏ ħ ♥‖—",
+  i:"ⓘ ℹ ∞ ¡‖í ì î ï ī į ĩ",j:"ⓙ ʝ ¡‖ĵ",k:"ⓚ κ ₭ K‖ķ",l:"ⓛ ℓ £ ł‖ĺ ļ ľ ŀ",m:"ⓜ µ ℳ ∣‖—",
+  n:"ⓝ ℕ ⁿ ∩‖ñ ń ň ņ",o:"ⓞ º ° ○ Ω ø‖ó ò ô õ ö ō ő œ",p:"ⓟ ¶ ℙ π %‖—",q:"ⓠ ℚ ¿‖—",
+  r:"ⓡ ® ℝ √‖ŕ ř",s:"ⓢ $ § ∑ ß‖ś š ş ŝ",t:"ⓣ ™ † ⊤ τ‖ť ţ ŧ",u:"ⓤ µ ∪ ∩‖ú ù û ü ū ů ű ų",
+  v:"ⓥ ✓ √ ∨‖—",w:"ⓦ ω ₩‖ŵ",x:"ⓧ × ✗ ∗ χ‖—",y:"ⓨ ¥‖ý ÿ",z:"ⓩ ℤ‖ž ź ż",ç:"Ç ¢ ©",
   "1":"¹ ½ ⅓ ¼ ⅛","2":"² ⅔","3":"³ ¾","0":"° ⁰ ∅","4":"⁴","5":"⁵ ⅝","6":"⁶","7":"⁷","8":"⁸","9":"⁹",
   ",":"; : … ·",".":"… · • ¬","-":"– — − ‐","'":"‘ ’ ‚ ‹ ›",'"':"“ ” „ « »","?":"¿ ‽","!":"¡ ‼",
-  "@":"ª º ©","$":"€ £ ¥ ¢ ₿","%":"‰ ‱","/":"÷ \\ ⁄","*":"× • ★ ✱","=":"≠ ≈ ≤ ≥ ∼","+":"± ⊕",
-  "<":"« ≤ ‹",">":"» ≥ ›","(":"[ { ⟨",")":"] } ⟩","_":"‾ ‗"};
-function varRows(ch){const s=VT[ch];if(!s)return null;const parts=s.split("|");const isL=/^[a-zç]$/.test(ch);
-  const rows=[parts[0].trim().split(/\s+/).map(t=>({t,f:()=>typeChar(t)}))];
-  if(parts[1])rows.push(parts[1].trim().split(/\s+/).map(t=>{const u=kst.shift&&isL?t.toUpperCase():t;return {t:u,f:()=>typeChar(u)};}));
+  "@":"ª º ©","$":"€ £ ¥ ¢ ₿","%":"‰ ‱","/":"\\ | ÷","*":"× • ★ ✱","=":"≠ ≈ ≤ ≥ ∼","+":"± ⊕",
+  "<":"« ≤ ‹",">":"< ( ) { } [ ] »","(":"[ { ⟨",")":"] } ⟩","_":"‾ ‗",";":": ː ˈ ˌ","´":"´ ` ' \""};
+const PH={a:"æ ɑ ɒ ɐ",e:"ɛ ə ɜ",i:"ɪ",o:"ɔ ɒ",u:"ʊ ʌ",s:"ʃ ʒ",t:"θ tʃ",d:"ð dʒ",n:"ŋ",r:"ɹ ɾ",z:"ʒ",g:"ɡ",j:"dʒ ʒ"};
+function varRows(ch){const s=VT[ch];if(!s)return null;const ps=s.split("‖");const isL=/^[a-zç]$/.test(ch);
+  const rows=[ps[0].trim().split(/\s+/).map(t=>({t,f:()=>typeChar(t)}))];
+  if(ps[1])rows.push(ps[1].trim().split(/\s+/).map(t=>{const u=kst.shift&&isL?t.toUpperCase():t;return {t:u,f:()=>typeChar(u)};}));
+  if(PH[ch])rows.push(PH[ch].split(/\s+/).map(t=>({t,f:()=>typeChar(t)})));
   return rows;}
 function closePop(){if(vpop){vpop.remove();vpop=null;}}
 function openPop(anchor,rows){closePop();
@@ -582,7 +638,7 @@ function openPop(anchor,rows){closePop();
   const r=anchor.getBoundingClientRect(),w=p.offsetWidth,h=p.offsetHeight;
   let l=r.left+r.width/2-w/2;l=Math.max(8,Math.min(1024-8-w,l));
   p.style.left=l+"px";p.style.top=Math.max(4,r.top-h-8)+"px";
-}
+  return p;}
 function cellAt(x,y){const e=document.elementFromPoint(x,y);return e&&e.closest?e.closest(".vc"):null;}
 function pickCell(c){const f=c._f;closePop();if(f)f();}
 document.addEventListener("pointerdown",e=>{if(vpop&&!vpop.contains(e.target))closePop();});
@@ -600,7 +656,7 @@ function buildNP(){if(npEl)return;
   const bk=mk("div","np","⌫");bk.addEventListener("pointerdown",()=>play("del"));bk.onclick=()=>{npVal=npVal.slice(0,-1);upd();};
   const x=mk("div","np","✕");x.addEventListener("pointerdown",()=>play("mod"));x.onclick=()=>{npEl.hidden=true;};
   const sd=mk("div","np send","✓ Send");sd.addEventListener("pointerdown",()=>play("enter"));
-  sd.onclick=()=>{cmd+=npVal;npVal="";upd();renderIn();npEl.hidden=true;};
+  sd.onclick=()=>{ins(npVal);npVal="";upd();renderIn();npEl.hidden=true;};
   b.append(bk,x,sd);npEl.append(v,g,b);document.body.appendChild(npEl);upd();
   npEl._upd=upd;
 }
@@ -651,7 +707,7 @@ function renderCopies(){
   const clr=mk("div","cpclr","limpar");clr.onclick=()=>{HIST.length=0;renderCopies();};h.appendChild(clr);cpop.appendChild(h);
   if(!HIST.length)cpop.appendChild(mk("div","cpe","fila vazia"));
   HIST.forEach(([t,a],i)=>{const it=mk("div","ci");it.append(mk("span","p",String(i+1)),mk("span","t",t),mk("span","a",a));
-    it.onclick=()=>{cmd+=t;cpop.hidden=true;renderIn();};cpop.appendChild(it);});
+    it.onclick=()=>{ins(t);cpop.hidden=true;renderIn();};cpop.appendChild(it);});
 }
 function toggleCopies(){if(cpop.hidden){renderCopies();cpop.hidden=false;}else cpop.hidden=true;}
 document.addEventListener("pointerdown",e=>{if(!cpop.hidden&&!cpop.contains(e.target)&&!e.target.closest("#khist"))cpop.hidden=true;});
