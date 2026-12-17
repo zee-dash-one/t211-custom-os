@@ -5,8 +5,8 @@ Ordem combinada com o Hil. Tudo o que já está pronto está no README, na tabel
 ## Para o Hil (físico, sem pressa)
 1. **Testar a tela de Configurações com o dedo**: CONFIG (ou Home) → abrir um teste → responder "Funcionou?" → SAIR.
    Com o fone ligado, usar **TOCAR BIP** na tela do Bluetooth.
-2. **Próximo boot de verdade**: conferir que `bluetoothd`, `bluealsa` e o `zgate` sobem sozinhos.
-   Até hoje eles foram religados à mão depois do boot, então isso ainda não foi provado num boot.
+2. ~~**Próximo boot de verdade**~~ ✅ **Confirmado em 17/12/2026**: num boot real (uptime ~26 min, sem religar nada à mão)
+   `wpa_supplicant` subiu aos 10 s, `bluetoothd` aos 11 s, `bluealsa` aos 14 s, e `zgate`, `S90panel` e `tailscaled` aos 24 s.
 
 ## Próximos passos técnicos (em ordem)
 1. **Som e microfone do próprio tablet.** Precisa de **uma ida ao Android** pra copiar a configuração do mixer
