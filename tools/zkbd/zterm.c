@@ -1260,6 +1260,13 @@ static void falha_aviso(const char *m)
     sleep(3);
 }
 
+/* o gate so redesenha quando muda o que se ve: camada, modificadores, fn, Caps, popup (nao a tecla sob o dedo) */
+static int view_mudou(const zkbd_view *a, const zkbd_view *b)
+{
+    return a->layer != b->layer || a->mods_armed != b->mods_armed || a->mods_locked != b->mods_locked
+        || a->fn != b->fn || a->caps != b->caps || a->popup_open != b->popup_open || a->popup_hl != b->popup_hl;
+}
+
 static void gate_draw(void)
 {
     zkbd_view v;
@@ -1402,6 +1409,7 @@ static int gate_run(int secs, long t0)
 {
     ztouch ev;
     zkey keys[8];
+    zkbd_view vb, va;
     int n, i, r, zr;
     pin_fail = ZG_CANCEL;
     pin_enter_state(zpin_state());
@@ -1426,13 +1434,15 @@ static int gate_run(int secs, long t0)
         zr = zinput_wait(&ev, idle_fd);
         if (zr < 0) { gate_io_fail = 1; return ZG_CANCEL; }
         if (zr == 1) return ZG_OCIOSO;       /* so o temporizador: nenhum toque no prazo (modo troca) */
+        zkbd_view_of(&kst, &vb);
         n = zkbd_touch(&kst, &ev, keys, 8);
+        zkbd_view_of(&kst, &va);
         if (trocar && (n > 0 || ev.down == 1)) idle_arm(TROCA_IDLE_S);   /* toque reinicia o prazo */
         for (i = 0; i < n; i++) {
             r = gate_key(&keys[i]);
             if (r != 2) return r == 0 ? ZG_OK : pin_fail;
         }
-        if (n > 0) gate_draw();          /* so muda com tecla (campo/estado), nunca a cada evento de dedo */
+        if (n > 0 || view_mudou(&vb, &va)) gate_draw();   /* tecla ou estado visivel; nunca a cada evento de dedo */
     }
 }
 

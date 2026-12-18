@@ -415,6 +415,11 @@ static int test_pin_sem_popup(void)
     t += 300;
     tap(&s, "c_34", 1, &t);
     CHECK(total == 3 && got[2].cp == '4');
+    tap(&s, "fn", 1, &t);                     /* fn armada + digito: ainda sem popup */
+    tap(&s, "c_31", 1, &t);
+    CHECK(!s.pop.open && total == 4 && got[3].cp == '1');
+    hold(&s, "c_35", 1, &t, 700);             /* segurar depois de varios toques */
+    CHECK(!s.pop.open && total == 5 && got[4].cp == '5');
     return 0;
 }
 

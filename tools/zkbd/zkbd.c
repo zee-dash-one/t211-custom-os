@@ -163,7 +163,10 @@ static void rep_fire(zkbd_state *s, zout *o)
 
 /* ---- popup de variantes ---- */
 
-static void zg_reset(zkbd_state *s) { zg_init(&s->zg, ZG_LONG_MS, ZG_SWIPE_PX, ZG_CANCEL_PX, ZG_REP_FIRST_MS, ZG_REP_NEXT_MS); }
+static void zg_reset(zkbd_state *s)
+{
+    zg_init(&s->zg, s->popups ? ZG_LONG_MS : (1 << 30), s->popups ? ZG_SWIPE_PX : (1 << 30), ZG_CANCEL_PX, ZG_REP_FIRST_MS, ZG_REP_NEXT_MS);
+}
 
 static void add_acao(zkbd_popup *p, int *n, const char *lab, int sp, int row)
 {
@@ -360,6 +363,7 @@ static void close_popup(zkbd_state *s)
 static int open_for(zkbd_state *s, zout *o, int idx)
 {
     const char *id = ZK_KEYS[idx].id;
+    if (!s->popups) return 0;          /* tela do PIN: nada de popup (nem por fn armada) */
     if (streq(id, "c_23") && s->layer != 1) {
         zkey k = {0, ZS_OPEN_NUMPAD, mods_now(s), {0}};
         push(o, k);
@@ -502,8 +506,8 @@ static void hold(zkbd_state *s, zout *o, int idx)
 /* 0 = sem toque longo nem swipe-up (tela do PIN: o digito sai na soltura, sem popup escondido) */
 void zkbd_set_popups(zkbd_state *s, int on)
 {
-    s->zg.long_ms = on ? ZG_LONG_MS : (1 << 30);
-    s->zg.swipe_px = on ? ZG_SWIPE_PX : (1 << 30);
+    s->popups = on ? 1 : 0;
+    zg_reset(s);
 }
 
 void zkbd_init(zkbd_state *s)
@@ -512,6 +516,7 @@ void zkbd_init(zkbd_state *s)
     s->press = -1;
     s->pop.hl = -1;
     s->shift_tap_ms = -1000000L;
+    s->popups = 1;
     zg_reset(s);
 }
 

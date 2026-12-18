@@ -90,6 +90,7 @@ typedef struct zkbd_state {
     zgstate zg;
     zkbd_popup pop;
     int swallow;                       /* toque que fechou o popup: engole ate soltar */
+    int popups;                        /* 0 = sem toque longo, swipe-up nem popup (PIN) */
 } zkbd_state;
 
 void zkbd_init(zkbd_state *s);
