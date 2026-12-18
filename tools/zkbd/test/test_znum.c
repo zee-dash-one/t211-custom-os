@@ -176,6 +176,14 @@ static int test_numfmt(const char *path)
     nread = (int)fread(buf, 1, sizeof buf - 1, f); buf[nread] = 0; fclose(f);
     CHECK(strcmp(buf, "numfmt=ptbr\n") == 0);
 
+    f = fopen(path, "w"); CHECK(f != NULL);
+    fputs("numfmt=ptbr // x\n", f);
+    fclose(f);
+    CHECK(znum_conf_fmt(path) == ZF_ISO);            /* ptbr com comentario no fim = iso (regra do vibrar=) */
+    f = fopen(path, "w"); CHECK(f != NULL);
+    fputs("numfmt=ptbr\nnumfmt=PTBR\n", f);
+    fclose(f);
+    CHECK(znum_conf_fmt(path) == ZF_ISO);            /* a ultima linha vence: PTBR nao e exato = iso */
     f = fopen(path, "w");
     CHECK(f != NULL);
     fputs("// zterm.conf do Hil\nvibrar=0\n# numfmt=ptbr\n  numfmt = iso // x\n", f);
