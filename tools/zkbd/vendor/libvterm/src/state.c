@@ -2253,6 +2253,12 @@ const VTermLineInfo *vterm_state_get_lineinfo(const VTermState *state, int row)
   return state->lineinfo + row;
 }
 
+/* patch local (zkbd): o app pediu bracketed paste (DEC 2004)? */
+int vterm_state_get_bracketpaste(const VTermState *state)
+{
+  return state->mode.bracketpaste;
+}
+
 void vterm_state_set_selection_callbacks(VTermState *state, const VTermSelectionCallbacks *callbacks, void *user,
     char *buffer, size_t buflen)
 {

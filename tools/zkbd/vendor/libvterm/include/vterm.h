@@ -474,6 +474,7 @@ int  vterm_state_set_termprop(VTermState *state, VTermProp prop, VTermValue *val
 void vterm_state_focus_in(VTermState *state);
 void vterm_state_focus_out(VTermState *state);
 const VTermLineInfo *vterm_state_get_lineinfo(const VTermState *state, int row);
+int vterm_state_get_bracketpaste(const VTermState *state);   /* patch local zkbd */
 
 /**
  * Makes sure that the given color `col` is indeed an RGB colour. After this

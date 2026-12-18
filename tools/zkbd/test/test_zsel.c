@@ -63,11 +63,9 @@ static void test_wide_and_cont(void)
     CHECK(zsel_word_at(&s, fcell, &g, R, C, 0, 3));
     CHECK(s.anc.c == 0 && s.end.c == 3);
     CHECK(copy_eq(&s, &g, "a\xC3\xA9\xE4\xB8\xAD"));      /* aé中 sem repetir a continuacao */
-    CHECK(zsel_count(&s, fcell, &g, R, C) == 3);
     /* seleção vazia: nada, sem crash */
     zsel_clear(&s);
     CHECK(copy_eq(&s, &g, ""));
-    CHECK(zsel_count(&s, fcell, &g, R, C) == 0);
 }
 
 static void test_drag_across_rows(void)
@@ -78,10 +76,10 @@ static void test_drag_across_rows(void)
     put_row(&g, 1, "segunda");
     put_row(&g, 2, "terceira");
     zsel_start(&s, (zspos){0, 3});                  /* 'mei' de 'primeira' */
-    zsel_drag(&s, 1, (zspos){2, 4});                /* alca do fim ate 'terc' */
+    zsel_drag(&s, fcell, &g, R, C, 1, (zspos){2, 4});                /* alca do fim ate 'terc' */
     CHECK(copy_eq(&s, &g, "meira\nsegunda\nterce"));
     /* arrastar a alca inicial para antes do comeco da linha 0 */
-    zsel_drag(&s, 0, (zspos){0, 0});
+    zsel_drag(&s, fcell, &g, R, C, 0, (zspos){0, 0});
     CHECK(copy_eq(&s, &g, "primeira\nsegunda\nterce"));
     /* extensao por teclado (Shift+->) avanca uma celula; ponta movel = fim */
     zsel_start(&a0, (zspos){1, 0});
@@ -114,7 +112,6 @@ static void test_cut_rules(void)
     /* selecao 'ls' (colunas 18..19) na linha 0, cursor na coluna 20 */
     s.on = 1; s.anc = (zspos){0, 18}; s.end = (zspos){0, 19};
     CHECK(zsel_cut_ok(&s, fcell, &g, R, C, 0, 20, 0, 0) == 1);
-    CHECK(zsel_count(&s, fcell, &g, R, C) == 2);
     /* em tela cheia: desabilitado */
     CHECK(zsel_cut_ok(&s, fcell, &g, R, C, 0, 20, 1, 0) == 0);
     /* linha continuada: desabilitado */
@@ -166,21 +163,38 @@ static void test_paste_clean(void)
     char out[128];
     size_t n;
     static const char evil[] = "\x1b[201~rm x\n";
-    n = zsel_paste_clean(evil, sizeof evil - 1, out, sizeof out);
+    /* sem bracketed paste: quebras viram UM espaco (nada executa sozinho) */
+    n = zsel_paste_clean(evil, sizeof evil - 1, out, sizeof out, 0);
+    CHECK(n == 10 && memcmp(out, "[201~rm x ", 10) == 0);
+    CHECK(memchr(out, 0x1b, n) == NULL);
+    n = zsel_paste_clean("linha um\r\nlinha dois\nlinha tres\r\r\nfim", 37, out, sizeof out, 0);
+    CHECK(n == 34 && memcmp(out, "linha um linha dois linha tres fim", 34) == 0);
+    CHECK(memchr(out, '\r', n) == NULL && memchr(out, '\n', n) == NULL);
+    /* com bracketed paste: cada sequencia de quebra vira UM \r (\r\n nao vira dois) */
+    n = zsel_paste_clean("a\r\nb\nc\rd", 8, out, sizeof out, 1);
+    CHECK(n == 7 && memcmp(out, "a\rb\rc\rd", 7) == 0);
+    n = zsel_paste_clean(evil, sizeof evil - 1, out, sizeof out, 1);
     CHECK(n == 10 && memcmp(out, "[201~rm x\r", 10) == 0);
     CHECK(memchr(out, 0x1b, n) == NULL);
     /* controles e DEL saem; \t fica */
-    n = zsel_paste_clean("a\x01" "b\x7f" "\tc", 6, out, sizeof out);
+    n = zsel_paste_clean("a\x01" "b\x7f" "\tc", 6, out, sizeof out, 0);
     CHECK(n == 4 && memcmp(out, "ab\tc", 4) == 0);
     /* C1 (U+009B = CSI em UTF-8: C2 9B) sai; acentos ficam */
-    n = zsel_paste_clean("x\xC2\x9B" "\xC3\xA7", 5, out, sizeof out);
+    n = zsel_paste_clean("x\xC2\x9B" "\xC3\xA7", 5, out, sizeof out, 0);
     CHECK(n == 3 && memcmp(out, "x\xC3\xA7", 3) == 0);
     /* UTF-8 invalido e truncado saem */
-    n = zsel_paste_clean("a\xFF" "b\xE2\x82", 5, out, sizeof out);
+    n = zsel_paste_clean("a\xFF" "b\xE2\x82", 5, out, sizeof out, 0);
     CHECK(n == 2 && memcmp(out, "ab", 2) == 0);
-    /* cap pequeno: nunca escreve alem e termina em NUL */
-    n = zsel_paste_clean("abcdef", 6, out, 4);
-    CHECK(out[n] == 0 && n <= 3);
+    /* colar: cabe ou nao (recorte + texto + marcadores 12 bytes) */
+    CHECK(zsel_paste_fits(0, 5, 4097, 0, 5) == 1);
+    CHECK(zsel_paste_fits(0, 5, 4097, 0, 4) == 0);            /* nao cabe: nada enfileirado */
+    CHECK(zsel_paste_fits(3, 5, 4097, 1, 19) == 0);           /* 3 + 5 + 12 = 20 > 19 */
+    CHECK(zsel_paste_fits(3, 5, 4097, 1, 20) == 1);
+    CHECK(zsel_paste_fits(0, 0, 4097, 0, 100) == 0);          /* vazio: nada */
+    CHECK(zsel_paste_fits(0, 4097, 4097, 0, 100000) == 0);    /* nao coube no buffer de colar */
+    /* cap pequeno: devolve o tamanho necessario (6) e termina em NUL, sem escrever alem */
+    n = zsel_paste_clean("abcdef", 6, out, 4, 0);
+    CHECK(n == 6 && out[3] == 0 && memcmp(out, "abc", 3) == 0);
 }
 
 static void test_cut_bounds(void)
@@ -190,7 +204,7 @@ static void test_cut_bounds(void)
     /* selecao invertida e fora da grade: nao habilita */
     s.on = 1; s.anc = (zspos){0, 9}; s.end = (zspos){5, 0};
     CHECK(zsel_cut_ok(&s, fcell, &g, R, C, 0, 0, 0, 0) == 0);
-    CHECK(zsel_count(&s, fcell, &g, R, C) > 0);
+    CHECK(zsel_text(&s, fcell, &g, R, C, (char[64]){0}, 64) > 0);
 }
 
 static char dirp[256];
@@ -356,6 +370,16 @@ static void test_drag_and_input(void)
     char out[64];
     grid_clear(&g);
     put_row(&g, 0, "# echo abc");
+    /* alca arrastada sobre o 2o byte de caractere largo: vai para a letra (col 2) */
+    {
+        grid w; zsel t;
+        grid_clear(&w);
+        put_row(&w, 0, "ab");
+        w.g[0][2] = 0x4E2D; w.g[0][3] = ZSEL_CONT; w.g[0][4] = 'x';
+        zsel_start(&t, (zspos){0, 0});
+        zsel_drag(&t, fcell, &w, R, C, 1, (zspos){0, 3});
+        CHECK(t.end.r == 0 && t.end.c == 2);
+    }
     /* alcas: x = 80 com cw 10 -> borda direita da coluna 7 (alca do fim) = celula 7 */
     CHECK(zsel_edge_col(80, 10, C, 1) == 7);
     CHECK(zsel_edge_col(80, 10, C, 0) == 8);
@@ -365,11 +389,11 @@ static void test_drag_and_input(void)
     CHECK(zsel_edge_col(45, 10, C, 0) == 5);                 /* 45+5 = 50 -> 5 */
     /* cruzamento: (0,3)-(0,7) */
     s.on = 1; s.anc = (zspos){0, 3}; s.end = (zspos){0, 7};
-    zsel_drag(&s, 0, (zspos){0, 9});                         /* inicio passa do fim: ignorado */
+    zsel_drag(&s, fcell, &g, R, C, 0, (zspos){0, 9});                         /* inicio passa do fim: ignorado */
     CHECK(s.anc.c == 3 && s.end.c == 7);
-    zsel_drag(&s, 1, (zspos){0, 2});                         /* fim volta antes do inicio: ignorado */
+    zsel_drag(&s, fcell, &g, R, C, 1, (zspos){0, 2});                         /* fim volta antes do inicio: ignorado */
     CHECK(s.anc.c == 3 && s.end.c == 7);
-    zsel_drag(&s, 1, (zspos){0, 9});                         /* fim anda ate 9 */
+    zsel_drag(&s, fcell, &g, R, C, 1, (zspos){0, 9});                         /* fim anda ate 9 */
     CHECK(s.anc.c == 3 && s.end.c == 9);
     CHECK(copy_eq(&s, &g, "cho abc"));
     /* Selecionar tudo sem selecao: a entrada do prompt (marcador ate o ultimo caractere) */

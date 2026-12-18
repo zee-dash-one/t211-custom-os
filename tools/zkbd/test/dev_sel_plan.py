@@ -96,7 +96,7 @@ key("ctrl"); key("c_78"); out.append("sleep 1")             # Ctrl+X: recorta 'a
 out.append("cap recortou")
 key("hist"); out.append("sleep 0.8")                        # historico de copias (botao da gaveta)
 out.append("cap painel")
-tap(500, 52 + 10)                                          # item 0 (o topo): cola no prompt
+tap(200, 84 + 20)                                          # item 0 (o topo): cola no prompt
 out.append("sleep 0.8")
 out.append("cap painel_colou")
 key("ctrl"); key("c_63"); out.append("sleep 0.8")          # ^C: cancela a linha

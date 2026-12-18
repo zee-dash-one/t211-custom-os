@@ -55,7 +55,15 @@ static size_t enc(uint32_t cp, char *o)
     return 4;
 }
 
-size_t zsel_paste_clean(const char *in, size_t n, char *out, size_t cap)
+int zsel_paste_fits(size_t cut_n, size_t n, size_t cap, int br, size_t room)
+{
+    size_t need;
+    if (n == 0 || n >= cap) return 0;
+    need = cut_n + n + (br ? 12 : 0);
+    return need <= room;
+}
+
+size_t zsel_paste_clean(const char *in, size_t n, char *out, size_t cap, int bracketed)
 {
     const unsigned char *s = (const unsigned char *)in;
     size_t i = 0, w = 0;
@@ -63,13 +71,19 @@ size_t zsel_paste_clean(const char *in, size_t n, char *out, size_t cap)
         unsigned char c = s[i];
         uint32_t cp;
         int k;
-        if (c == '\n' || c == '\r') { if (w + 1 < cap) out[w++] = '\r'; i++; continue; }
-        if (c == '\t') { if (w + 1 < cap) out[w++] = '\t'; i++; continue; }
+        if (c == '\n' || c == '\r') {                 /* uma sequencia de quebras (\r, \n, \r\n) = um so */
+            while (i < n && (s[i] == '\n' || s[i] == '\r')) i++;
+            if (w + 1 < cap) out[w] = bracketed ? '\r' : ' ';
+            w++;
+            continue;
+        }
+        if (c == '\t') { if (w + 1 < cap) out[w] = '\t'; w++; i++; continue; }
         if (c < 0x20 || c == 0x7F) { i++; continue; }        /* ESC e demais controles */
         k = zsel_utf8_dec(s + i, n - i, &cp);
         if (k == 0) { i++; continue; }                       /* UTF-8 invalido */
         if (cp >= 0x80 && cp <= 0x9F) { i += (size_t)k; continue; }   /* C1 (U+009B = CSI) */
-        if (w + (size_t)k < cap) { memcpy(out + w, s + i, (size_t)k); w += (size_t)k; }
+        if (w + (size_t)k < cap) memcpy(out + w, s + i, (size_t)k);
+        w += (size_t)k;
         i += (size_t)k;
     }
     if (cap) out[w < cap ? w : cap - 1] = 0;
@@ -118,9 +132,10 @@ void zsel_range(const zsel *s, zspos *a, zspos *b)
     else { *a = s->end; *b = s->anc; }
 }
 
-void zsel_drag(zsel *s, int handle, zspos p)
+void zsel_drag(zsel *s, zsel_cell_fn f, void *u, int rows, int cols, int handle, zspos p)
 {
     zspos a, b;
+    if (pos_ok(p, rows, cols) && cell(f, u, rows, cols, p.r, p.c) == ZSEL_CONT && p.c > 0) p.c--;   /* largo: a letra */
     zsel_range(s, &a, &b);
     if (handle == 0) { if (pcmp(p, b) >= 0) return; a = p; }     /* a alca do inicio nao passa do fim */
     else { if (pcmp(p, a) <= 0) return; b = p; }                 /* a alca do fim nao volta antes do inicio */
@@ -178,18 +193,6 @@ int zsel_word_at(zsel *s, zsel_cell_fn f, void *u, int rows, int cols, int r, in
     s->anc.r = r; s->anc.c = a;
     s->end.r = r; s->end.c = b;
     return 1;
-}
-
-int zsel_count(const zsel *s, zsel_cell_fn f, void *u, int rows, int cols)
-{
-    zspos a, b;
-    int r, c, n = 0;
-    if (!s->on) return 0;
-    zsel_range(s, &a, &b);
-    for (r = a.r; r <= b.r && r < rows; r++)
-        for (c = (r == a.r ? a.c : 0); c < cols && (r < b.r || c <= b.c); c++)
-            if (cell(f, u, rows, cols, r, c) != ZSEL_CONT) n++;
-    return n;
 }
 
 size_t zsel_text(const zsel *s, zsel_cell_fn f, void *u, int rows, int cols, char *out, size_t cap)
@@ -413,6 +416,16 @@ static int clip_save(void)
     if (ok && fsync(fd) != 0) ok = 0;
     if (close(fd) != 0) ok = 0;
     if (!ok || rename(tmp, clip_file) != 0) { unlink(tmp); return -1; }
+    {                                    /* o rename so e duravel com fsync do diretorio */
+        char dir[sizeof clip_file];
+        char *sl;
+        int dfd;
+        snprintf(dir, sizeof dir, "%s", clip_file);
+        sl = strrchr(dir, '/');
+        if (sl) { if (sl == dir) dir[1] = 0; else *sl = 0; }
+        dfd = open(dir, O_RDONLY | O_CLOEXEC);
+        if (dfd >= 0) { fsync(dfd); close(dfd); }
+    }
     return 0;
 }
 

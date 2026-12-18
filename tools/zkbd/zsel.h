@@ -22,14 +22,14 @@ void zsel_start(zsel *s, zspos p);
 /* a = inicio (menor), b = fim (maior) em ordem de leitura */
 void zsel_range(const zsel *s, zspos *a, zspos *b);
 /* arrasta a alca 0 (inicio) ou 1 (fim) para p */
-void zsel_drag(zsel *s, int handle, zspos p);
+/* a posicao e levada a celula inicial de caractere largo (continuacao -> celula da esquerda) */
+void zsel_drag(zsel *s, zsel_cell_fn f, void *u, int rows, int cols, int handle, zspos p);
 /* move a ponta movel uma celula (dir 0 esq, 1 dir, 2 cima, 3 baixo); word = 1 pula uma palavra (esq/dir) */
 void zsel_extend(zsel *s, zsel_cell_fn f, void *u, int rows, int cols, int dir, int word);
 void zsel_all(zsel *s, int rows, int cols);
 /* palavra, espaco ou pontuacao sob (r,c), dentro da linha; 0 se fora da grade */
 int zsel_word_at(zsel *s, zsel_cell_fn f, void *u, int rows, int cols, int r, int c);
 /* caracteres digitados na selecao (celulas sem continuacao) */
-int zsel_count(const zsel *s, zsel_cell_fn f, void *u, int rows, int cols);
 /* texto da selecao: linhas com espaco do fim cortado, juntadas com \n; devolve bytes (NUL no cap-1) */
 size_t zsel_text(const zsel *s, zsel_cell_fn f, void *u, int rows, int cols, char *out, size_t cap);
 /* Recortar so vale na linha do cursor: 1 se a selecao e inteira nessa linha, depois do prompt
@@ -67,7 +67,13 @@ int zsel_key_action(const zkey *k, const zkctx *c, int *dir, int *word);
 /* decodifica um caractere UTF-8 em s[0..n): devolve o tamanho (1..4) ou 0 se invalido */
 int zsel_utf8_dec(const unsigned char *s, size_t n, uint32_t *cp);
 /* colar: tira ESC, controles C0 (exceto \t), DEL, C1 e UTF-8 invalido; \n e \r viram \r. Devolve bytes */
-size_t zsel_paste_clean(const char *in, size_t n, char *out, size_t cap);
+/* colar limpo. Sem bracketed paste (bracketed = 0): cada sequencia de \r/\n/\r\n vira UM espaco (nada de quebra
+   de linha que execute comando). Com bracketed paste: cada sequencia vira UM \r. ESC e controles saem; UTF-8 invalido
+   sai; C1 sai. Devolve o tamanho NECESSARIO (sem o NUL); escreve so o que cabe em cap-1 e termina em NUL. */
+size_t zsel_paste_clean(const char *in, size_t n, char *out, size_t cap, int bracketed);
+/* 1 se o colar cabe: n > 0 (texto limpo nao vazio), n < cap (coube no buffer de colar), e cut_n + n + (br ? 12 : 0)
+   <= room (espaco livre na fila). Tudo ou nada: se 0, nada e enfileirado. */
+int zsel_paste_fits(size_t cut_n, size_t n, size_t cap, int br, size_t room);
 
 /* historico de copias (arquivo, so as funcoes abaixo mexem nele) */
 int zclip_init(const char *file);          /* NULL = ZCLIP_DEFAULT; cria o diretorio (0700) e carrega */

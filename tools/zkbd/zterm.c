@@ -76,11 +76,13 @@ static int trace;                 /* --trace: K <hex> no stderr por tecla enviad
 static void on_signal(int sig) { (void)sig; stop_flag = 1; }
 
 /* ---- fila de escrita no pty (nunca bloqueia a tela) ---- */
-static void queue_bytes(const char *s, size_t n)
+/* 1 = enfileirou tudo; 0 = nao coube e NADA foi enfileirado (nunca corta uma sequencia pela metade) */
+static int queue_bytes(const char *s, size_t n)
 {
-    if (n > OBUF - olen) n = OBUF - olen;       /* cheio: descarta (teclas humanas, nao acontece na pratica) */
+    if (n > OBUF - olen) return 0;
     memcpy(obuf + olen, s, n);
     olen += n;
+    return 1;
 }
 
 static void flush_out(void)
@@ -149,6 +151,7 @@ static int lp_handle, lp_x0, lp_y0;
 static long lp_t0;
 static int pan_on, pan_eat;      /* painel do historico aberto / engole ate soltar */
 static long toast_until;
+static char toast_txt[40] = "copiado";   /* texto aviso (copiado / nada a colar / ...) */
 
 static void sel_sync(void);
 static void redraw(void);
@@ -316,8 +319,11 @@ static void sel_draw_overlay(void)
     int i;
     if (sel.on) {
         zsel_range(&sel, &a, &b);
-        zui_disc(a.c * cw, (a.r + 1) * ch + HANDLE_R - 2, HANDLE_R, C_HANDLE, 1.0);
-        zui_disc((b.c + 1) * cw, (b.r + 1) * ch + HANDLE_R - 2, HANDLE_R, C_HANDLE, 1.0);
+        /* alca so onde couber acima da gaveta (sem desenhar por cima do teclado) */
+        if ((a.r + 1) * ch + HANDLE_R - 2 + HANDLE_R <= DRAWER_H || !drawer_on)
+            zui_disc(a.c * cw, (a.r + 1) * ch + HANDLE_R - 2, HANDLE_R, C_HANDLE, 1.0);
+        if ((b.r + 1) * ch + HANDLE_R - 2 + HANDLE_R <= DRAWER_H || !drawer_on)
+            zui_disc((b.c + 1) * cw, (b.r + 1) * ch + HANDLE_R - 2, HANDLE_R, C_HANDLE, 1.0);
         zui_flush((zrect){a.c * cw - 14, (a.r + 1) * ch - 4, 30, 30});
         zui_flush((zrect){(b.c + 1) * cw - 16, (b.r + 1) * ch - 4, 30, 30});
     }
@@ -332,14 +338,23 @@ static void sel_draw_overlay(void)
     if (toast_until && zinput_now_ms() < toast_until) {
         zrect t = toast_rect();
         zui_rrect(t, 6, C_BAR, 1.0);
-        zui_text(BAR_PX, t.x + (t.w - zfont_text_w(BAR_PX, "copiado")) / 2, t.y + 4, C_FG, "copiado");
+        zui_text(BAR_PX, t.x + (t.w - zfont_text_w(BAR_PX, toast_txt)) / 2, t.y + 4, C_FG, toast_txt);
         zui_flush(t);
     }
 }
 
 /* ---- acoes: copiar, recortar, colar (bracketed paste so se o app pediu) ---- */
+static void toast_msg(const char *m)
+{
+    snprintf(toast_txt, sizeof toast_txt, "%s", m);
+    toast_until = zinput_now_ms() + 1200;
+    mark_rect(toast_rect());
+    pending = 1;
+}
+
 static void toast_show(void)
 {
+    snprintf(toast_txt, sizeof toast_txt, "%s", "copiado");
     toast_until = zinput_now_ms() + 1200;
     mark_rect(toast_rect());
     pending = 1;
@@ -391,26 +406,35 @@ static void sel_cut(void)
     sel_sync();
 }
 
-static void paste_text(const char *t)
+/* Colar um item: texto limpo (com ou sem bracketed paste, conforme o app pediu), validado ANTES de enfileirar:
+   vazio ou que nao cabe no buffer junto com 'pre' (recorte) = nada e enfileirado e o aviso aparece.
+   Devolve 1 se colou. */
+static int paste_item(const char *t, const char *pre, size_t pre_n)
 {
     char p[ZCLIP_MAX + 1];
-    size_t n = zsel_paste_clean(t, strlen(t), p, sizeof p);
-    if (!n || olen + n + 16 > OBUF) return;     /* sem espaco no buffer: nao cola pela metade */
-    vterm_keyboard_start_paste(vt);            /* so emite ESC[200~ se o app pediu bracketed paste */
+    int br = vterm_state_get_bracketpaste(vterm_obtain_state(vt));
+    size_t n = t ? zsel_paste_clean(t, strlen(t), p, sizeof p, br) : 0;
+    if (!n || n >= sizeof p) { toast_msg("nada a colar"); return 0; }
+    if (!zsel_paste_fits(pre_n, n, sizeof p, br, OBUF - olen)) { toast_msg("sem espaco para colar"); return 0; }
+    if (pre_n) queue_bytes(pre, pre_n);
+    if (br) vterm_keyboard_start_paste(vt);     /* so emite ESC[200~ se o app pediu o modo 2004 */
     queue_bytes(p, n);
-    vterm_keyboard_end_paste(vt);
+    if (br) vterm_keyboard_end_paste(vt);
+    return 1;
 }
 
-/* colar o topo do historico; com selecao recortavel no prompt, ela e substituida (sem gravar no historico) */
+/* colar o topo do historico; com selecao recortavel no prompt, ela e substituida (sem gravar no historico).
+   Tudo ou nada: se o colar nao cabe, o recorte nao e enfileirado. */
 static void sel_paste(void)
 {
-    const char *t;
+    char cb[ZCLIP_MAX + 64];
+    size_t cn = 0;
     if (!paste_allowed()) return;
-    if (sel.on) queue_cut_keys();
-    t = zclip_get(0);
-    if (t) paste_text(t);
-    zsel_clear(&sel);
-    pt_on = 0;
+    if (sel.on) cn = zsel_cut_bytes(&sel, grid_cp, NULL, rows, cols, cur_pos.col, cb, sizeof cb);
+    if (paste_item(zclip_get(0), cb, cn)) {
+        zsel_clear(&sel);
+        pt_on = 0;
+    }
     sel_sync();
 }
 
@@ -523,7 +547,7 @@ static void sel_grid_touch(const ztouch *ev)
         r = yy < 0 ? 0 : yy / ch;
         if (r >= rows) r = rows - 1;
         c = zsel_edge_col(ev->x, cw, cols, lp_handle);
-        zsel_drag(&sel, lp_handle, (zspos){r, c});
+        zsel_drag(&sel, grid_cp, NULL, rows, cols, lp_handle, (zspos){r, c});
         sel_sync();
     }
 }
@@ -557,8 +581,14 @@ static void pan_draw(void)
         const char *tx = zclip_get(i);
         size_t k = 0;
         char num[12];
-        while (tx[k] && tx[k] != '\n' && k < sizeof lab - 1) { lab[k] = tx[k]; k++; }
-        if (k == sizeof lab - 1) while (k > 0 && (((unsigned char)tx[k]) & 0xC0) == 0x80) k--;   /* sem cortar UTF-8 */
+        /* so a primeira linha; UTF-8 invalido vira '?' (o zui_text nao recebe lixo); corte sem partir caractere */
+        while (tx[k] && tx[k] != '\n' && k < sizeof lab - 8) {
+            uint32_t cp;
+            int kk = zsel_utf8_dec((const unsigned char *)tx + k, strlen(tx + k), &cp);
+            if (kk == 0) { lab[k++] = '?'; continue; }
+            memcpy(lab + k, tx + k, (size_t)kk);
+            k += (size_t)kk;
+        }
         lab[k] = 0;
         snprintf(num, sizeof num, "%d", i + 1);
         zui_text(16, r.x + 12, r.y + 12, C_HANDLE, num);
@@ -604,7 +634,7 @@ static void pan_touch(const ztouch *ev)
     for (i = 0; i < n; i++) {
         int y0 = CARD_ROW0 + i * CARD_RH;
         if (ev->x >= card.x && ev->x < card.x + card.w && ev->y >= y0 && ev->y < y0 + CARD_RH) {
-            paste_text(zclip_get(i));
+            paste_item(zclip_get(i), NULL, 0);
             pan_close();
             return;
         }
@@ -615,6 +645,7 @@ static void pan_touch(const ztouch *ev)
 /* 1 = o toque e da grade ou da barra (nao e da gaveta) */
 static int sel_claim(const ztouch *ev)
 {
+    if (drawer_on && ev->y >= DRAWER_H) return 0;          /* a gaveta nunca e reivindicada pela selecao */
     if ((sel.on || pt_on) && (handle_at(ev->x, ev->y) >= 0 || bar_at(ev->x, ev->y) >= 0)) return 1;
     return drawer_on ? ev->y < DRAWER_H : 1;
 }
@@ -635,6 +666,7 @@ static int cb_moverect(VTermRect dst, VTermRect src, void *u)
 {
     (void)u; (void)src;
     if (sel.on) zsel_clear(&sel);      /* rolagem: a selecao ja nao aponta para o mesmo texto */
+    pt_on = 0;                         /* e a barra do ponto some junto */
     mark_rows(dst.start_row, dst.end_row);
     sel_sync();
     return 1;
