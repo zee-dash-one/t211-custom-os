@@ -1,6 +1,6 @@
 # Tela Dispositivo, bloqueio do aparelho e tela apagada
 
-Status: aguardando o ok do Hil. Data: 18/12/2026.
+Status: aprovado pelo Hil em 18/12/2026.
 
 ## Para que serve
 O tablet fica ligado como vigia. A tela inicial mostra de relance se ele está bem; ela apaga para poupar bateria
