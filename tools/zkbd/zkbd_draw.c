@@ -132,7 +132,7 @@ static void desenha_tecla(const zkeydef *k, int idx, const zkbd_view *v) {
     }
     if (locked && !streq(k->id, "pill") && !streq(k->id, "panel")) zui_disc(cx, k->r.y + k->r.h - 5, 2, t, 1);
     /* ponto de "tem variantes": canto superior direito, 4 px, --text3 (mock: .hasv) */
-    if (zkbd_has_popup(k->id))
+    if (zkbd_has_popup_l(k->id, v->layer))
         zui_disc(k->r.x + k->r.w - 7, k->r.y + 6, 2, C_TXT3, 1);
 
     /* rotulo: vetor para os icones fora das fontes, texto para o resto */

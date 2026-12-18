@@ -209,6 +209,18 @@ static void upper_text(const char *in, char *out, size_t cap)
     out[o] = 0;
 }
 
+/* variantes de uma tecla de caractere. Na camada 123 (ruling 20) "pad:X" (teclado numerico) tem prioridade */
+static int lookup_variants(int layer, const char *key, zvarrow *zr)
+{
+    char pk[16];
+    if (layer == 1) {
+        snprintf(pk, sizeof pk, "pad:%s", key);
+        if (zvar_lookup(pk, zr))
+            return 1;
+    }
+    return zvar_lookup(key, zr);
+}
+
 /* monta as celulas de quem abriu (tecla idx). 0 = a tecla nao tem popup. */
 static int build_popup(zkbd_state *s, int idx)
 {
@@ -237,11 +249,11 @@ static int build_popup(zkbd_state *s, int idx)
         int nb, rows = 0, i, lower = (base >= 'a' && base <= 'z') || base == 0xE7;
         int upc = lower && ((s->caps || (s->mods_armed & ZM_SHIFT)) != 0);
 
-        if (base == '#')
+        if (base == '#' && s->layer != 1)
             return 0;                       /* # nao tem popup de caracteres: fica o teclado numerico */
         nb = enc_utf8(base, key);
         key[nb] = 0;
-        if (!zvar_lookup(key, &zr))
+        if (!lookup_variants(s->layer, key, &zr))
             return 0;
         if (zr.nsp) {
             for (i = 0; i < zr.nsp; i++) add_texto(p, &n, zr.sp[i], rows);
@@ -348,7 +360,7 @@ static void close_popup(zkbd_state *s)
 static int open_for(zkbd_state *s, zout *o, int idx)
 {
     const char *id = ZK_KEYS[idx].id;
-    if (streq(id, "c_23")) {
+    if (streq(id, "c_23") && s->layer != 1) {
         zkey k = {0, ZS_OPEN_NUMPAD, mods_now(s), {0}};
         push(o, k);
         consume(s);
@@ -571,7 +583,7 @@ void zkbd_view_of(const zkbd_state *s, zkbd_view *v)
     v->popup_hl = s->pop.open ? s->pop.hl : -1;
 }
 
-int zkbd_has_popup(const char *id)
+int zkbd_has_popup_l(const char *id, int layer)
 {
     uint32_t base;
     char key[8];
@@ -581,10 +593,15 @@ int zkbd_has_popup(const char *id)
     if (!is_char(id))
         return 0;
     base = (uint32_t)strtoul(id + 2, NULL, 16);
-    if (base == '#')
+    if (base == '#' && layer != 1)
         return 1;
     key[enc_utf8(base, key)] = 0;
-    return zvar_lookup(key, &zr);
+    return lookup_variants(layer, key, &zr);
+}
+
+int zkbd_has_popup(const char *id)
+{
+    return zkbd_has_popup_l(id, 0);
 }
 
 int zkbd_popup_rect(const zkbd_state *s, zrect *r)

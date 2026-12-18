@@ -103,6 +103,8 @@ void zkbd_view_of(const zkbd_state *s, zkbd_view *v);
 
 /* 1 se a tecla (id do layout) tem popup ou acao no segurar/arrastar (ponto de "tem variantes"). */
 int zkbd_has_popup(const char *id);
+/* Igual, na camada (1 = 123: variantes pad: primeiro; # abre variantes e nao o teclado numerico). */
+int zkbd_has_popup_l(const char *id, int layer);
 /* Posiciona um painel w x h acima de anchor (centro, clamp 8 px nas laterais, topo >= 4). */
 void zkbd_popup_place(zrect anchor, int w, int h, zrect *out);
 /* Retangulo a repintar quando o popup muda (painel + sombra). 1 = aberto (r preenchido), 0 = fechado. */

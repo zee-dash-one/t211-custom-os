@@ -539,6 +539,51 @@ static int test_vib(const char *conf0)
     return 0;
 }
 
+/* Ruling 20: na camada 123 o popup usa as variantes pad: (teclado numerico); # abre variantes, nao o painel */
+static int idx_label(int layer, const char *lab)
+{
+    int i;
+    for (i = 0; i < ZK_NKEYS; i++)
+        if (ZK_KEYS[i].layer == layer && !strcmp(ZK_KEYS[i].label, lab))
+            return i;
+    return -1;
+}
+
+static int test_pad_123(void)
+{
+    zkbd_state s;
+    char b[128];
+    int e = find("c_28", 1), d = idx_label(1, "$"), h = find("c_23", 1), h0 = find("c_23", 0);
+
+    CHECK(e >= 0 && d >= 0 && h >= 0 && h0 >= 0);
+    CHECK(zkbd_has_popup_l("c_28", 1) == 1);
+
+    zkbd_init(&s); nout = 0; T = 1000; vibs = 0;
+    zkbd_set_layer(&s, 1);
+    hold_xy(&s, cxk(e), cyk(e));
+    CHECK(s.pop.open == 1 && s.pop.key == e);
+    row_join(&s, 0, b, sizeof b); CHECK(!strcmp(b, "< { [ « ⟨"));
+    CHECK(nout == 0);
+
+    zkbd_init(&s); nout = 0; T = 1000;
+    zkbd_set_layer(&s, 1);
+    hold_xy(&s, cxk(d), cyk(d));
+    CHECK(s.pop.open == 1 && s.pop.rows == 2);
+    row_join(&s, 1, b, sizeof b); CHECK(!strcmp(b, "₪ ₺ ฿ ₫ ₴ ₦ R$ CHF"));
+
+    zkbd_init(&s); nout = 0; T = 1000;
+    zkbd_set_layer(&s, 1);
+    hold_xy(&s, cxk(h), cyk(h));
+    CHECK(s.pop.open == 1 && s.pop.key == h);
+    row_join(&s, 0, b, sizeof b); CHECK(!strcmp(b, "№ ♯"));
+    CHECK(nout == 0);
+
+    zkbd_init(&s); nout = 0; T = 1000;
+    hold_xy(&s, cxk(h0), cyk(h0));
+    CHECK(nout == 1 && out[0].special == ZS_OPEN_NUMPAD);
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     int rc = 0;
@@ -551,6 +596,7 @@ int main(int argc, char **argv)
         return 2;
     }
     rc |= test_popup_e();
+    rc |= test_pad_123();
     rc |= test_shift_accents();
     rc |= test_choose_a_tilde();
     rc |= test_swipe();
