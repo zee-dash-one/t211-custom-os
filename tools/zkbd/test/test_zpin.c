@@ -377,6 +377,21 @@ static void test_pin_not_in_files(void)
     wipe_dir();
 }
 
+/* modo troca (ruling 36): so confere o atual e grava o novo; sair ok so depois do novo gravado */
+static void test_troca_passo(void)
+{
+    CHECK(zpin_troca_passo(ZT_VERIFICA, 1) == ZT_NOVO);      /* atual certo -> pede o novo */
+    CHECK(zpin_troca_passo(ZT_VERIFICA, 0) == ZT_SEGUE);     /* atual errado -> segue pedindo */
+    CHECK(zpin_troca_passo(ZT_NOVO, 1) == ZT_SAI_OK);        /* novo gravado -> sai */
+    CHECK(zpin_troca_passo(ZT_NOVO, 0) == ZT_SEGUE);         /* nao gravou -> segue, nunca sai ok */
+    /* nunca sai ok sem o novo: so ZT_NOVO com ok=1 chega em ZT_SAI_OK */
+    for (int f = 0; f <= 1; f++)
+        for (int ok = 0; ok <= 1; ok++) {
+            int r = zpin_troca_passo(f, ok);
+            CHECK(r != ZT_SAI_OK || (f == ZT_NOVO && ok == 1));
+        }
+}
+
 int main(void)
 {
     test_sha256();
@@ -397,6 +412,7 @@ int main(void)
     test_expiry_counts_one();
     test_iter_absurd();
     test_pin_not_in_files();
+    test_troca_passo();
     if (fails_n) { fprintf(stderr, "test_zpin: %d falha(s)\n", fails_n); return 1; }
     printf("test_zpin ok\n");
     return 0;

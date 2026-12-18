@@ -75,6 +75,7 @@ static int kv_valid, pop_had;
 static zrect pop_r;
 static int grip_eat;
 static int trace;                 /* --trace: K <hex> no stderr por tecla enviada (roteiro de teste) */
+static int trocar;                /* --trocar-pin (ruling 36): so confere o PIN atual, grava o novo e sai; sem pty nem shell */
 
 static void on_signal(int sig) { (void)sig; stop_flag = 1; }
 
@@ -1265,7 +1266,12 @@ static int pin_submit(void)
         }
         r = zpin_check(pin_buf);
         pin_clear();
-        if (r == 0) return 0;
+        if (r == 0) {
+            if (!trocar) return 0;
+            pin_enter_state(1);            /* modo troca: PIN atual certo -> pede o novo (duas vezes) */
+            snprintf(pin_msg, sizeof pin_msg, "PIN atual certo: digite o novo");
+            return 2;
+        }
         if (r == -2) {                 /* sem escrita em /etc/zterm: nada abre */
             snprintf(pin_msg, sizeof pin_msg, "Sem escrita em /etc/zterm: nada aberto");
             return 1;
@@ -1303,7 +1309,7 @@ static int pin_submit(void)
         r = zpin_set(pin_buf);
         wipe_mem(pin_first, sizeof pin_first);
         pin_clear();
-        if (r == 0) return 0;
+        if (r == 0) return 0;          /* na troca: 0 = novo gravado, sai sem shell */
         snprintf(pin_msg, sizeof pin_msg, "Nao gravei o PIN em /etc/zterm: nada aberto");
         return 1;
     }
@@ -1464,13 +1470,14 @@ static void usage(void)
 {
     fprintf(stderr,
 #ifdef ZTERM_TEST
-        "uso: zterm [--seconds N] [--nograb] [--trace] [--shell CAMINHO]\n"
+        "uso: zterm [--seconds N] [--nograb] [--trace] [--trocar-pin] [--shell CAMINHO]\n"
 #else
-        "uso: zterm [--seconds N] [--nograb] [--trace]\n"
+        "uso: zterm [--seconds N] [--nograb] [--trace] [--trocar-pin]\n"
 #endif
         "  --seconds N     sai sozinho depois de N segundos\n"
         "  --nograb        nao toma o toque (teste)\n"
         "  --trace         grava K <hex> no stderr por tecla enviada (teste)\n"
+        "  --trocar-pin    confere o PIN atual, pede o novo (duas vezes), grava e sai: nunca abre o shell\n"
 #ifdef ZTERM_TEST
         "  --shell CAMINHO shell a abrir (SO no build de teste; caminho inexistente = falha do exec)\n"
 #endif
@@ -1491,6 +1498,7 @@ int main(int argc, char **argv)
         if (!strcmp(argv[i], "--seconds") && i + 1 < argc) secs = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--nograb")) grab = 0;
         else if (!strcmp(argv[i], "--trace")) trace = 1;
+        else if (!strcmp(argv[i], "--trocar-pin")) trocar = 1;
 #ifdef ZTERM_TEST
         else if (!strcmp(argv[i], "--shell") && i + 1 < argc) shell = argv[++i];
 #endif
@@ -1528,6 +1536,12 @@ int main(int argc, char **argv)
         zui_close();
         zfont_close();
         return 1;
+    }
+    if (trocar) {                     /* PIN novo gravado: sai aqui, antes de qualquer pty/fork */
+        zinput_close();
+        zui_close();
+        zfont_close();
+        return 0;
     }
 
     if (open_pty(slave, sizeof slave) < 0) {

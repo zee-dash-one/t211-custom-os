@@ -4,7 +4,7 @@ CFLAGS = -std=c99 -Wall -Wextra -O1 -I.
 ARM = /data/t211-build/buildroot/output/host/bin/arm-buildroot-linux-musleabi-gcc
 ARMFLAGS = -O2 -static -Wall -I.
 ARMSTRIP = /data/t211-build/buildroot/output/host/bin/arm-buildroot-linux-musleabi-strip
-TESTS = test_zcalc test_zvar test_zgest test_zfont test_layout test_zkbd test_popup test_keymap test_cell test_zpin test_zsel test_znum test_macros
+TESTS = test_zcalc test_zvar test_zgest test_zfont test_layout test_zkbd test_popup test_keymap test_cell test_zpin test_zsel test_znum test_macros test_zconf
 ZFONT_SRC = zfont.c zui.c
 # sanitizers so nos testes de host (nunca no arm)
 SANFLAGS = -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer -g
@@ -12,9 +12,16 @@ SANFLAGS = -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omi
 .PHONY: test arm clean
 
 test: $(addprefix build/,$(TESTS)) build/glyph_has
-	./build/test_zcalc && ./build/test_zvar $(CURDIR)/data/variants.conf $(CURDIR)/build/zvar_tmp.conf && ./build/test_zgest && ./build/test_zkbd $(CURDIR)/data/variants.conf && ./build/test_popup $(CURDIR)/data/variants.conf $(CURDIR)/build/popup_vib0.conf && ./build/test_zfont && ./build/test_layout && ./build/test_keymap && ./build/test_cell && ./build/test_zpin && ./build/test_zsel && ./build/test_znum $(CURDIR)/build/znum_conf_tmp.conf && ./build/test_macros $(CURDIR)/build/macros_tmp.conf $(CURDIR)/build && python3 -I test/test_dev_guard.py && echo "todos os testes passaram"
+	./build/test_zcalc && ./build/test_zvar $(CURDIR)/data/variants.conf $(CURDIR)/build/zvar_tmp.conf && ./build/test_zgest && ./build/test_zkbd $(CURDIR)/data/variants.conf && ./build/test_popup $(CURDIR)/data/variants.conf $(CURDIR)/build/popup_vib0.conf && ./build/test_zfont && ./build/test_layout && ./build/test_keymap && ./build/test_cell && ./build/test_zpin && ./build/test_zsel && ./build/test_znum $(CURDIR)/build/znum_conf_tmp.conf && ./build/test_zconf && ./build/test_macros $(CURDIR)/build/macros_tmp.conf $(CURDIR)/build && python3 -I test/test_dev_guard.py && echo "todos os testes passaram"
 
-arm: build/arm/dev_glyphs build/arm/zkbd_demo build/arm/zkbd-type build/arm/zterm
+arm: build/arm/dev_glyphs build/arm/zkbd_demo build/arm/zkbd-type build/arm/zterm build/arm/zcfg
+
+# Config (tools/ztest): usa o zconf/numfmt/vibrar do zterm. zfb.h compartilhado (zhw, zgate) tem funcoes
+# static nao usadas e a indentacao do zcfg/zfb.h e de antes: so esses avisos ficam fora deste alvo.
+build/arm/zcfg: ../ztest/zcfg.c ../ztest/zfb.h znumst.c znumst.h zconf.c zconf.h zcalc.c zcalc.h zvib.c zvib.h
+	@mkdir -p build/arm
+	$(ARM) -O2 -static -Wall -Wno-misleading-indentation -Wno-unused-function -I. -I../ztest -o $@ ../ztest/zcfg.c znumst.c zconf.c zcalc.c zvib.c -lm
+	$(ARMSTRIP) $@
 
 build/arm/dev_glyphs: test/dev_glyphs.c $(ZFONT_SRC) zfont.h zui.h vendor/stb_truetype.h
 	@mkdir -p build/arm
@@ -69,9 +76,13 @@ build/test_zpin: test/test_zpin.c zpin.c zpin.h
 	@mkdir -p build
 	$(CC) $(CFLAGS) $(SANFLAGS) -o $@ test/test_zpin.c zpin.c
 
-build/test_znum: test/test_znum.c znumst.c znumst.h zcalc.c zcalc.h $(ZFONT_SRC) zfont.h zui.h vendor/stb_truetype.h
+build/test_znum: test/test_znum.c znumst.c znumst.h zconf.c zconf.h zcalc.c zcalc.h $(ZFONT_SRC) zfont.h zui.h vendor/stb_truetype.h
 	@mkdir -p build
-	$(CC) $(CFLAGS) $(SANFLAGS) -o $@ test/test_znum.c znumst.c zcalc.c $(ZFONT_SRC) -lm
+	$(CC) $(CFLAGS) $(SANFLAGS) -o $@ test/test_znum.c znumst.c zconf.c zcalc.c $(ZFONT_SRC) -lm
+
+build/test_zconf: test/test_zconf.c zconf.c zconf.h
+	@mkdir -p build
+	$(CC) $(CFLAGS) $(SANFLAGS) -o $@ test/test_zconf.c zconf.c
 
 build/test_zsel: test/test_zsel.c zsel.c zsel.h
 	@mkdir -p build
@@ -92,8 +103,8 @@ build/arm/vt/%.o: vendor/libvterm/src/%.c
 	@mkdir -p build/arm/vt
 	$(ARM) $(ARMFLAGS) -Wno-maybe-uninitialized -Ivendor/libvterm/include -Ivendor/libvterm/src -c -o $@ $<
 
-ZTERM_SRC = zterm.c keymap.c zinput.c zvar.c zvib.c zkbd.c zgest.c zkbd_draw.c zpin.c zsel.c znum.c znumst.c zcalc.c zmacros.c $(ZFONT_SRC)
-ZTERM_DEPS = $(ZTERM_SRC) $(VT_OBJ) keymap.h zkbd.h zinput.h zui.h zfont.h zvar.h zvib.h zpin.h zsel.h zcell.h znum.h znumst.h zcalc.h zmacros.h layout_gen.h vendor/stb_truetype.h
+ZTERM_SRC = zterm.c keymap.c zinput.c zvar.c zvib.c zkbd.c zgest.c zkbd_draw.c zpin.c zsel.c znum.c znumst.c zconf.c zcalc.c zmacros.c $(ZFONT_SRC)
+ZTERM_DEPS = $(ZTERM_SRC) $(VT_OBJ) keymap.h zkbd.h zinput.h zui.h zfont.h zvar.h zvib.h zpin.h zsel.h zcell.h znum.h znumst.h zconf.h zcalc.h zmacros.h layout_gen.h vendor/stb_truetype.h
 # produto: sem --shell (so o shell padrao, depois do PIN)
 build/arm/zterm: $(ZTERM_DEPS)
 	@mkdir -p build/arm

@@ -15,6 +15,11 @@ int zpin_state(void);
 void zpin_test_faults(int write_fail, int clear_fail); /* SO TESTES: falha simulada ao gravar/zerar o contador */
 int zpin_fails(void);                        /* erros seguidos persistidos (0..5) */
 int zpin_lock_left(void);                       /* segundos restantes do bloqueio (0 se nao bloqueado) */
+/* modo troca (ruling 36, zterm --trocar-pin): fase ZT_VERIFICA = confere o PIN atual; ZT_NOVO = grava o novo.
+   zpin_troca_passo: ZT_NOVO quando o atual confere; ZT_SAI_OK so quando o novo foi gravado; senao ZT_SEGUE. */
+enum { ZT_VERIFICA = 0, ZT_NOVO = 1 };
+enum { ZT_SEGUE = 0, ZT_SAI_OK = 2 };       /* retorno: ZT_NOVO (= passa a fase do novo), ZT_SEGUE ou ZT_SAI_OK */
+int zpin_troca_passo(int fase, int ok);
 void zpin_sha256(const unsigned char *data, size_t n, unsigned char out[32]);
 
 #endif

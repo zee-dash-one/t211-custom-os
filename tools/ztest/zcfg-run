@@ -1,5 +1,12 @@
 #!/bin/sh
 # Abre a tela de Config por cima do painel e devolve o painel ao sair.
+# zcfg sai com 3 quando o bloco TECLADO pede a troca de PIN: zterm-run trocar-pin (so o PIN atual, o novo
+# e a gravacao, sem shell) e a Config volta. Um so desenhador por vez: o painel fica parado enquanto roda.
 /etc/init.d/S90panel stop
-/usr/bin/zcfg >>/var/log/ztest.log 2>&1
+while :; do
+  /usr/bin/zcfg >>/var/log/ztest.log 2>&1
+  [ $? -eq 3 ] || break
+  /usr/bin/zterm-run trocar-pin >>/var/log/ztest.log 2>&1
+  /etc/init.d/S90panel stop
+done
 /etc/init.d/S90panel start

@@ -2,6 +2,7 @@
 #define ZNUMST_H
 #include <stddef.h>
 #include "zcalc.h"
+#include "zconf.h"
 
 /* Estado puro do painel numerico (Tarefa 9): modo NUM/CALC (buffers separados), digitacao, avaliacao,
    opcoes do Enviar e formato guardado em zterm.conf (numfmt=iso|ptbr). Sem tela e sem toque: testado no servidor. */
@@ -14,7 +15,7 @@ enum { ZN_OPT_RES, ZN_OPT_EXPR, ZN_OPT_RAW };
 #define ZN_TINY 5e-11       /* resultado nao zero menor que isso = erro "muito pequeno" (ruling 31) */
 #define ZN_ERR_MAX 40
 #define ZN_OUT_MAX 512       /* buffer de envio/previa: cabe expressao + resultado */
-#define ZN_CONF_LINE 512     /* linha do zterm.conf (com \n): >= 512 bytes = ignorada na leitura e recusada na gravacao */
+#define ZN_CONF_LINE ZCONF_LINE /* linha do zterm.conf (com \n): >= 512 bytes = ignorada na leitura e recusada na gravacao */
 
 typedef struct {
     char raw[ZN_EXPR_MAX + 1];

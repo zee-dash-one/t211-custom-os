@@ -9,8 +9,8 @@
 #include <sys/types.h>
 #include <unistd.h>
 #include "znumst.h"
+#include "zconf.h"
 
-#define CONF_MAX 16384
 #define PI_TXT "3.14159265358979"    /* valor de pi que o zcalc le; na tela e no estado o token e π */
 #define PI_UTF8 "\xcf\x80"
 #define ELLIPSIS "\xe2\x80\xa6"
@@ -634,30 +634,6 @@ int znum_fmt_parse(const char *v)
     return v && strcmp(v, "ptbr") == 0 ? ZF_PTBR : ZF_ISO;
 }
 
-/* linha de configuracao: chave em key (sem espacos nas pontas), valor em val. 0 = comentario/sem '=' */
-static int conf_line(char *line, char **key, char **val)
-{
-    char *p = line, *eq, *v;
-    while (*p == ' ' || *p == '\t')
-        p++;
-    if (*p == '#' || (p[0] == '/' && p[1] == '/'))
-        return 0;
-    eq = strchr(p, '=');
-    if (!eq)
-        return 0;
-    v = eq + 1;
-    *eq = '\0';
-    while (eq > p && (eq[-1] == ' ' || eq[-1] == '\t'))
-        *--eq = '\0';
-    while (*v == ' ' || *v == '\t')
-        v++;
-    while (*v && strchr(" \t\r\n", v[strlen(v) - 1]))
-        v[strlen(v) - 1] = '\0';
-    *key = p;
-    *val = v;
-    return 1;
-}
-
 /* leitura e gravacao usam o mesmo limite: a linha inteira (com \n) tem de caber em ZN_CONF_LINE bytes */
 int znum_conf_fmt(const char *path)
 {
@@ -673,7 +649,7 @@ int znum_conf_fmt(const char *path)
             do c = fgetc(f); while (c != EOF && c != '\n');
             continue;
         }
-        if (conf_line(buf, &k, &v) && strcmp(k, "numfmt") == 0)
+        if (zconf_line(buf, &k, &v) && strcmp(k, "numfmt") == 0)
             fmt = znum_fmt_parse(v);   /* a ultima linha vence */
     }
     fclose(f);
@@ -682,85 +658,5 @@ int znum_conf_fmt(const char *path)
 
 int znum_conf_save(const char *path, int fmt)
 {
-    static char old[CONF_MAX + 1], neu[CONF_MAX + 64];
-    char tmp[512], line[ZN_CONF_LINE + 16];
-    const char *val = fmt == ZF_PTBR ? "ptbr" : "iso";
-    size_t len = 0, o = 0, cur;
-    int found = 0, c;
-    FILE *f;
-    struct stat st;
-    mode_t mode = 0644;
-
-    if (snprintf(tmp, sizeof tmp, "%s.tmp", path) >= (int)sizeof tmp)
-        return -1;
-    f = fopen(path, "r");
-    if (f) {
-        if (fstat(fileno(f), &st) == 0)
-            mode = st.st_mode & 0777;
-        len = fread(old, 1, CONF_MAX, f);
-        if (ferror(f)) {                       /* falha de leitura: nao grava (nao perde vibrar= nem comentarios) */
-            fclose(f);
-            return -1;
-        }
-        c = fgetc(f);
-        fclose(f);
-        if (c != EOF)
-            return -1;                         /* maior que o buffer: nao mexe */
-        old[len] = '\0';
-    } else if (errno != ENOENT) {
-        return -1;                             /* so arquivo ausente conta como novo */
-    }
-    neu[0] = '\0';
-    cur = 0;
-    while (o < len) {
-        size_t e = o, ll, l2;
-        while (e < len && old[e] != '\n')
-            e++;
-        ll = e - o + (e < len ? 1 : 0);
-        if (ll >= ZN_CONF_LINE)
-            return -1;                         /* mesmo limite da leitura */
-        memcpy(line, old + o, ll);
-        line[ll] = '\0';
-        {
-            char work[ZN_CONF_LINE + 16], *k, *v;
-            snprintf(work, sizeof work, "%s", line);
-            if (conf_line(work, &k, &v) && strcmp(k, "numfmt") == 0) {
-                snprintf(line, sizeof line, "numfmt=%s\n", val);
-                found = 1;
-            }
-        }
-        l2 = strlen(line);
-        if (cur + l2 >= sizeof neu)
-            return -1;
-        memcpy(neu + cur, line, l2 + 1);
-        cur += l2;
-        o = e < len ? e + 1 : e;
-    }
-    if (!found) {
-        if (cur && neu[cur - 1] != '\n') {
-            const char *nl = strrchr(neu, '\n');
-            size_t lastlen = nl ? (size_t)(neu + cur - (nl + 1)) : cur;
-            if (lastlen + 1 >= ZN_CONF_LINE)   /* o \n do fim faria uma linha de 512 bytes: nao grava */
-                return -1;
-            neu[cur++] = '\n';
-        }
-        if (snprintf(neu + cur, sizeof neu - cur, "numfmt=%s\n", val) >= (int)(sizeof neu - cur))
-            return -1;
-        cur = strlen(neu);
-    }
-    f = fopen(tmp, "w");
-    if (!f)
-        return -1;
-    if (fwrite(neu, 1, strlen(neu), f) != strlen(neu) || fflush(f) != 0 || fsync(fileno(f)) != 0) {
-        fclose(f);
-        remove(tmp);
-        return -1;
-    }
-    fclose(f);
-    chmod(tmp, mode);
-    if (rename(tmp, path) != 0) {
-        remove(tmp);
-        return -1;
-    }
-    return 0;
+    return zconf_set(path, "numfmt", fmt == ZF_PTBR ? "ptbr" : "iso");
 }
