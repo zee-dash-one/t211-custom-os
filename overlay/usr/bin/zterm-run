@@ -21,7 +21,10 @@ PANEL_PID=/var/run/panel.pid
 if ! mkdir "$LOCK" 2>/dev/null; then
   old=$(cat "$LOCK/pid" 2>/dev/null)
   if [ -z "$old" ]; then sleep 1 >/dev/null 2>&1 || true; old=$(cat "$LOCK/pid" 2>/dev/null); fi
-  if [ -n "$old" ] && kill -0 "$old" 2>/dev/null && tr '\0' ' ' < "/proc/$old/cmdline" 2>/dev/null | grep -q zterm-run; then exit 1; fi
+  if [ -n "$old" ] && kill -0 "$old" 2>/dev/null && tr '\0' ' ' < "/proc/$old/cmdline" 2>/dev/null | grep -q zterm-run; then
+    echo "$(date +%s) zterm-run: ja existe uma instancia; nada aberto" >> /var/log/zterm.log 2>/dev/null
+    exit 1
+  fi
   rm -rf "$LOCK"
   mkdir "$LOCK" 2>/dev/null || exit 1
 fi
@@ -77,7 +80,10 @@ trap 'exit 1' INT TERM HUP
 [ -n "$ZARGS" ] && [ -z "$(panel_loops)" ] && RESTORE=0   # troca de PIN sem painel de pe: nao religa
 panel_stop
 
-"$ZTERM" $ZARGS </dev/null >/dev/null 2>&1 &
+# stderr do zterm (motivo de falha do PIN/toque) vai para o log; sem /var/log, para /dev/null
+ZLOG=/var/log/zterm.log
+[ -d /var/log ] && [ -w /var/log ] || ZLOG=/dev/null
+"$ZTERM" $ZARGS </dev/null >/dev/null 2>>"$ZLOG" &
 ZP=$!
 echo "$ZP" > "$LOCK/zpid"
 

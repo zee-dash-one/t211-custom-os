@@ -1077,6 +1077,11 @@ static void kbd_refresh(int force)
 static void toggle_drawer(void)
 {
     drawer_on = !drawer_on;
+    if (pan_on) {                 /* historico aberto: fecha junto (senao cola itens invisiveis) */
+        pan_on = 0;
+        all_dirty = 1;
+        pending = 1;
+    }
     mac_on = 0;
     zmac_reset(&mpan);
     zkbd_init(&kst);
@@ -1233,6 +1238,28 @@ static void pin_enter_state(int st)
     else pin_mode = PM_LOCK;
 }
 
+/* falhas do PIN/toque: motivo fixo (nunca PIN nem o que foi digitado) em /var/log/zterm.log; sem o arquivo, so o log some */
+static int gate_io_fail;          /* o zinput falhou durante o PIN */
+static void zlog_falha(const char *m)
+{
+    char b[160];
+    int fd = open("/var/log/zterm.log", O_WRONLY | O_CREAT | O_APPEND, 0600);
+    if (fd < 0) return;
+    snprintf(b, sizeof b, "%ld zterm: %s\n", (long)time(NULL), m);
+    if (write(fd, b, strlen(b)) < 0) { /* so log */ }
+    close(fd);
+}
+
+/* motivo da falha do gate na tela (3 s): o zui ja esta aberto; ZG_CANCEL (ESC) nao e falha */
+static void falha_aviso(const char *m)
+{
+    zui_fill((zrect){0, 0, FB_W, FB_H}, C_BG);
+    zui_text(40, 60, 40, C_FG, "Terminal nao abriu");
+    zui_text(24, 60, 200, C_PIN_TXT, m);
+    zui_flush((zrect){0, 0, FB_W, FB_H});
+    sleep(3);
+}
+
 static void gate_draw(void)
 {
     zkbd_view v;
@@ -1328,7 +1355,7 @@ static int pin_submit(void)
 static int gate_key(const zkey *k)
 {
     if (k->special == ZS_ESC) { pin_fail = ZG_CANCEL; return 1; }
-    if (k->special == ZS_ENTER) return pin_submit();
+    if (k->special == ZS_ENTER || k->special == ZS_OK) return pin_submit();   /* ✓ OK = Enter no PIN (I1) */
     if (k->special == ZS_BKSP) {
         if (pin_mode != PM_LOCK && pin_len > 0) { pin_buf[--pin_len] = 0; }
         return 2;
@@ -1380,6 +1407,7 @@ static int gate_run(int secs, long t0)
     pin_enter_state(zpin_state());
     zkbd_init(&kst);
     zkbd_set_layer(&kst, 1);          /* 123: digitos (o layout final do PIN vem na Tarefa 9) */
+    zkbd_set_popups(&kst, 0);         /* PIN: sem popup (segurar/deslizar nao abre nada escondido) */
     kv_valid = 0;
     gate_draw();
     if (trocar) idle_arm(TROCA_IDLE_S);      /* prazo de ociosidade: so reinicia com toque (ticks nao contam) */
@@ -1396,7 +1424,7 @@ static int gate_run(int secs, long t0)
             if (left != pin_last_left) { pin_last_left = left; gate_draw(); }
         }
         zr = zinput_wait(&ev, idle_fd);
-        if (zr < 0) return ZG_CANCEL;
+        if (zr < 0) { gate_io_fail = 1; return ZG_CANCEL; }
         if (zr == 1) return ZG_OCIOSO;       /* so o temporizador: nenhum toque no prazo (modo troca) */
         n = zkbd_touch(&kst, &ev, keys, 8);
         if (trocar && (n > 0 || ev.down == 1)) idle_arm(TROCA_IDLE_S);   /* toque reinicia o prazo */
@@ -1404,7 +1432,7 @@ static int gate_run(int secs, long t0)
             r = gate_key(&keys[i]);
             if (r != 2) return r == 0 ? ZG_OK : pin_fail;
         }
-        if (n > 0 || ev.down == 1) gate_draw();
+        if (n > 0) gate_draw();          /* so muda com tecla (campo/estado), nunca a cada evento de dedo */
     }
 }
 
@@ -1570,6 +1598,11 @@ int main(int argc, char **argv)
     t0 = zinput_now_ms();
     if (zinput_open(grab)) {
         fprintf(stderr, "%s: sem toque (event0 ou /etc/touch.conf)\n", LOG_NAME);
+        zlog_falha("sem toque (event0 ou /etc/touch.conf): nada aberto");
+        zui_open();
+        falha_aviso("Sem toque: nada aberto");
+        zui_close();
+        zfont_close();
         return 1;
     }
     zkbd_init(&kst);
@@ -1584,7 +1617,15 @@ int main(int argc, char **argv)
     }
     gr = gate_run(secs, t0);
     act = zpin_fim_gate(trocar, gr);
+    if (gate_io_fail) zlog_falha("falha de toque durante o PIN: nada aberto");
+    else if (gr == ZG_SEMESCRITA) zlog_falha("sem escrita em /etc/zterm: nada aberto");
+    else if (gr == ZG_GRAVAR) zlog_falha("nao gravei o PIN em /etc/zterm: nada aberto");
     if (trocar) trocar_aviso(gr);
+    else if (act >= 0 && (gate_io_fail || gr == ZG_SEMESCRITA || gr == ZG_GRAVAR)) {
+        falha_aviso(gate_io_fail ? "Falha de toque: nada aberto"
+                    : gr == ZG_SEMESCRITA ? "Sem escrita em /etc/zterm: nada aberto"
+                    : "Nao gravei o PIN em /etc/zterm: nada aberto");
+    }
     if (act >= 0) {
         if (!trocar) fprintf(stderr, "%s: sem PIN verificado: nada foi aberto\n", LOG_NAME);
         zinput_close();
