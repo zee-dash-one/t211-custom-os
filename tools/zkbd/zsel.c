@@ -1,0 +1,372 @@
+/* zsel: veja zsel.h. Sem alocacao dinamica; historico em memoria (5 x 4096) espelhado no arquivo. */
+#define _DEFAULT_SOURCE
+#include <errno.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <sys/types.h>
+#include <unistd.h>
+#include "zsel.h"
+
+/* ---- UTF-8 ---- */
+int zsel_utf8_dec(const unsigned char *s, size_t n, uint32_t *cp)
+{
+    uint32_t v;
+    int len, i;
+    if (n == 0) return 0;
+    if (s[0] < 0x80) { *cp = s[0]; return 1; }
+    if (s[0] >= 0xC2 && s[0] <= 0xDF) { len = 2; v = s[0] & 0x1F; }
+    else if (s[0] >= 0xE0 && s[0] <= 0xEF) { len = 3; v = s[0] & 0x0F; }
+    else if (s[0] >= 0xF0 && s[0] <= 0xF4) { len = 4; v = s[0] & 0x07; }
+    else return 0;
+    if ((size_t)len > n) return 0;
+    for (i = 1; i < len; i++) {
+        if ((s[i] & 0xC0) != 0x80) return 0;
+        v = (v << 6) | (s[i] & 0x3F);
+    }
+    if (len == 3 && (v < 0x800 || (v >= 0xD800 && v <= 0xDFFF))) return 0;
+    if (len == 4 && (v < 0x10000 || v > 0x10FFFF)) return 0;
+    *cp = v;
+    return len;
+}
+
+/* escreve n bytes em out (w = posicao); 0 se nao cabe (nada e escrito) */
+static int put(char *out, size_t cap, size_t *w, const char *s, size_t n)
+{
+    if (*w + n + 1 > cap) return 0;
+    memcpy(out + *w, s, n);
+    *w += n;
+    return 1;
+}
+
+static size_t enc(uint32_t cp, char *o)
+{
+    if (cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) cp = 0xFFFD;
+    if (cp < 0x80) { o[0] = (char)cp; return 1; }
+    if (cp < 0x800) { o[0] = (char)(0xC0 | (cp >> 6)); o[1] = (char)(0x80 | (cp & 0x3F)); return 2; }
+    if (cp < 0x10000) {
+        o[0] = (char)(0xE0 | (cp >> 12)); o[1] = (char)(0x80 | ((cp >> 6) & 0x3F));
+        o[2] = (char)(0x80 | (cp & 0x3F));
+        return 3;
+    }
+    o[0] = (char)(0xF0 | (cp >> 18)); o[1] = (char)(0x80 | ((cp >> 12) & 0x3F));
+    o[2] = (char)(0x80 | ((cp >> 6) & 0x3F)); o[3] = (char)(0x80 | (cp & 0x3F));
+    return 4;
+}
+
+size_t zsel_paste_clean(const char *in, size_t n, char *out, size_t cap)
+{
+    const unsigned char *s = (const unsigned char *)in;
+    size_t i = 0, w = 0;
+    while (i < n) {
+        unsigned char c = s[i];
+        uint32_t cp;
+        int k;
+        if (c == '\n' || c == '\r') { if (w + 1 < cap) out[w++] = '\r'; i++; continue; }
+        if (c == '\t') { if (w + 1 < cap) out[w++] = '\t'; i++; continue; }
+        if (c < 0x20 || c == 0x7F) { i++; continue; }        /* ESC e demais controles */
+        k = zsel_utf8_dec(s + i, n - i, &cp);
+        if (k == 0) { i++; continue; }                       /* UTF-8 invalido */
+        if (cp >= 0x80 && cp <= 0x9F) { i += (size_t)k; continue; }   /* C1 (U+009B = CSI) */
+        if (w + (size_t)k < cap) { memcpy(out + w, s + i, (size_t)k); w += (size_t)k; }
+        i += (size_t)k;
+    }
+    if (cap) out[w < cap ? w : cap - 1] = 0;
+    return w;
+}
+
+/* ---- classes e grade ---- */
+static uint32_t cell(zsel_cell_fn f, void *u, int rows, int cols, int r, int c)
+{
+    if (!f || r < 0 || c < 0 || r >= rows || c >= cols) return 0;
+    return f(u, r, c);
+}
+
+/* 0 espaco/vazio, 1 palavra (letra, digito, _ e qualquer nao ASCII), 2 pontuacao; continuacao = palavra */
+static int cls(uint32_t cp)
+{
+    if (cp == 0 || cp == ' ' || cp == '\t' || cp == 0xA0) return 0;
+    if (cp == ZSEL_CONT) return 1;
+    if (cp < 0x80) {
+        if ((cp >= '0' && cp <= '9') || (cp >= 'a' && cp <= 'z') || (cp >= 'A' && cp <= 'Z') || cp == '_') return 1;
+        return 2;
+    }
+    return 1;
+}
+
+static int pos_ok(zspos p, int rows, int cols)
+{
+    return p.r >= 0 && p.c >= 0 && p.r < rows && p.c < cols;
+}
+
+static int pcmp(zspos a, zspos b)
+{
+    if (a.r != b.r) return a.r < b.r ? -1 : 1;
+    if (a.c != b.c) return a.c < b.c ? -1 : 1;
+    return 0;
+}
+
+/* ---- selecao ---- */
+void zsel_clear(zsel *s) { s->on = 0; s->anc.r = s->anc.c = s->end.r = s->end.c = 0; }
+
+void zsel_start(zsel *s, zspos p) { s->on = 1; s->anc = p; s->end = p; }
+
+void zsel_range(const zsel *s, zspos *a, zspos *b)
+{
+    if (pcmp(s->anc, s->end) <= 0) { *a = s->anc; *b = s->end; }
+    else { *a = s->end; *b = s->anc; }
+}
+
+void zsel_drag(zsel *s, int handle, zspos p)
+{
+    zspos *lo = &s->anc, *hi = &s->end;
+    if (pcmp(s->anc, s->end) > 0) { lo = &s->end; hi = &s->anc; }
+    if (handle == 0) *lo = p; else *hi = p;
+    s->on = 1;
+}
+
+void zsel_extend(zsel *s, zsel_cell_fn f, void *u, int rows, int cols, int dir, int word)
+{
+    int total = rows * cols;
+    int pos = s->end.r * cols + s->end.c;
+    int step = dir == 0 ? -1 : dir == 1 ? 1 : dir == 2 ? -cols : cols;
+    if (rows <= 0 || cols <= 0) return;
+    if (!s->on) zsel_start(s, s->end);
+    if (word && (dir == 0 || dir == 1)) {
+        /* palavra: esquerda = inicio da anterior; direita = fim da seguinte (cruza linhas) */
+        if (dir == 0) {
+            while (pos > 0 && cls(cell(f, u, rows, cols, (pos - 1) / cols, (pos - 1) % cols)) == 0) pos--;
+            while (pos > 0 && cls(cell(f, u, rows, cols, (pos - 1) / cols, (pos - 1) % cols)) != 0) pos--;
+        } else {
+            while (pos < total - 1 && cls(cell(f, u, rows, cols, (pos + 1) / cols, (pos + 1) % cols)) == 0) pos++;
+            while (pos < total - 1 && cls(cell(f, u, rows, cols, (pos + 1) / cols, (pos + 1) % cols)) != 0) pos++;
+        }
+    } else {
+        pos += step;
+    }
+    if (pos < 0) pos = 0;
+    if (pos >= total) pos = total - 1;
+    s->end.r = pos / cols;
+    s->end.c = pos % cols;
+}
+
+void zsel_all(zsel *s, int rows, int cols)
+{
+    s->on = 1;
+    s->anc.r = 0; s->anc.c = 0;
+    s->end.r = rows > 0 ? rows - 1 : 0;
+    s->end.c = cols > 0 ? cols - 1 : 0;
+}
+
+int zsel_word_at(zsel *s, zsel_cell_fn f, void *u, int rows, int cols, int r, int c)
+{
+    int a, b, k;
+    if (rows <= 0 || cols <= 0 || r < 0 || c < 0 || r >= rows || c >= cols) return 0;
+    if (cell(f, u, rows, cols, r, c) == ZSEL_CONT && c > 0) c--;   /* continuacao: a letra da esquerda */
+    k = cls(cell(f, u, rows, cols, r, c));
+    a = b = c;
+    if (k == 2) { /* pontuacao isolada */
+    } else {
+        while (a > 0 && cls(cell(f, u, rows, cols, r, a - 1)) == k) a--;
+        while (b < cols - 1 && cls(cell(f, u, rows, cols, r, b + 1)) == k) b++;
+    }
+    s->on = 1;
+    s->anc.r = r; s->anc.c = a;
+    s->end.r = r; s->end.c = b;
+    return 1;
+}
+
+int zsel_count(const zsel *s, zsel_cell_fn f, void *u, int rows, int cols)
+{
+    zspos a, b;
+    int r, c, n = 0;
+    if (!s->on) return 0;
+    zsel_range(s, &a, &b);
+    for (r = a.r; r <= b.r && r < rows; r++)
+        for (c = (r == a.r ? a.c : 0); c < cols && (r < b.r || c <= b.c); c++)
+            if (cell(f, u, rows, cols, r, c) != ZSEL_CONT) n++;
+    return n;
+}
+
+size_t zsel_text(const zsel *s, zsel_cell_fn f, void *u, int rows, int cols, char *out, size_t cap)
+{
+    zspos a, b;
+    size_t w = 0;
+    int r;
+    if (!cap) return 0;
+    out[0] = 0;
+    if (!s->on) return 0;
+    zsel_range(s, &a, &b);
+    for (r = a.r; r <= b.r && r < rows; r++) {
+        int c0 = r == a.r ? a.c : 0;
+        int c1 = r == b.r ? b.c : cols - 1;
+        size_t keep = w;                 /* ate o ultimo caractere que nao e espaco */
+        int c;
+        for (c = c0; c <= c1 && c < cols; c++) {
+            uint32_t cp = cell(f, u, rows, cols, r, c);
+            char e[4];
+            size_t k;
+            if (cp == ZSEL_CONT) continue;
+            if (cp == 0) cp = ' ';
+            k = enc(cp, e);
+            if (!put(out, cap, &w, e, k)) { w = keep; goto fim; }
+            if (cp != ' ') keep = w;
+        }
+        w = keep;
+        if (r < b.r) {
+            if (!put(out, cap, &w, "\n", 1)) goto fim;
+        }
+    }
+fim:
+    out[w] = 0;
+    return w;
+}
+
+int zsel_cut_ok(const zsel *s, zsel_cell_fn f, void *u, int rows, int cols, int cur_r, int cur_c, int alt, int cont)
+{
+    zspos a, b;
+    int c, pe = -1;
+    (void)cur_c;                         /* o fim da selecao pode estar antes ou depois do cursor */
+    if (alt || cont || !s->on) return 0;
+    zsel_range(s, &a, &b);
+    if (a.r != b.r || a.r != cur_r || !pos_ok(a, rows, cols) || !pos_ok(b, rows, cols)) return 0;
+    /* ultimo marcador de prompt antes do inicio da selecao */
+    for (c = 0; c + 1 < a.c; c++) {
+        uint32_t p = cell(f, u, rows, cols, cur_r, c), q = cell(f, u, rows, cols, cur_r, c + 1);
+        if ((p == '#' || p == '$' || p == '%' || p == '>') && q == ' ') pe = c + 2;
+    }
+    if (pe < 0 || a.c < pe) return 0;
+    if (cur_r > 0) {                     /* linha de cima termina em '\' = comando de varias linhas */
+        for (c = cols - 1; c >= 0 && cell(f, u, rows, cols, cur_r - 1, c) == 0; c--) ;
+        if (c >= 0 && cell(f, u, rows, cols, cur_r - 1, c) == '\\') return 0;
+    }
+    return 1;
+}
+
+/* ---- historico de copias ---- */
+static char clip_file[256] = ZCLIP_DEFAULT;
+static char items[ZCLIP_N][ZCLIP_MAX + 1];
+static size_t ilen[ZCLIP_N];
+static int nitems;
+
+/* corta s em no maximo ZCLIP_MAX bytes sem partir um caractere UTF-8 */
+static size_t clip_cut(const char *s, size_t n)
+{
+    size_t i;
+    if (n <= ZCLIP_MAX) return n;
+    n = ZCLIP_MAX;
+    i = n;
+    while (i > 0 && (((unsigned char)s[i]) & 0xC0) == 0x80) i--;   /* acha o inicio do caractere */
+    if (i < n) {                                                     /* caractere que passa do corte: fora */
+        unsigned char l = (unsigned char)s[i];
+        size_t len = l >= 0xF0 ? 4 : l >= 0xE0 ? 3 : l >= 0xC0 ? 2 : 1;
+        if (i + len > n) n = i;
+    }
+    return n;
+}
+
+static void clip_store(int i, const char *s, size_t n)
+{
+    memcpy(items[i], s, n);
+    items[i][n] = 0;
+    ilen[i] = n;
+}
+
+static int clip_save(void)
+{
+    char tmp[sizeof clip_file + 8];
+    char hdr[24];
+    int fd, i, ok = 0;
+    snprintf(tmp, sizeof tmp, "%s.tmp", clip_file);
+    fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+    if (fd < 0) return -1;
+    fchmod(fd, 0600);
+    ok = 1;
+    for (i = 0; i < nitems && ok; i++) {
+        int hl = snprintf(hdr, sizeof hdr, "%lu\n", (unsigned long)ilen[i]);
+        if (write(fd, hdr, (size_t)hl) != hl || write(fd, items[i], ilen[i]) != (ssize_t)ilen[i]
+            || write(fd, "\n", 1) != 1)
+            ok = 0;
+    }
+    if (ok && fsync(fd) != 0) ok = 0;
+    if (close(fd) != 0) ok = 0;
+    if (!ok || rename(tmp, clip_file) != 0) { unlink(tmp); return -1; }
+    return 0;
+}
+
+static void clip_load(void)
+{
+    static char buf[ZCLIP_N * (ZCLIP_MAX + 16) + 64];
+    size_t n = 0, p = 0;
+    int fd = open(clip_file, O_RDONLY | O_CLOEXEC);
+    nitems = 0;
+    if (fd < 0) return;
+    for (;;) {
+        ssize_t r = read(fd, buf + n, sizeof buf - n);
+        if (r < 0 && errno == EINTR) continue;
+        if (r <= 0) break;
+        n += (size_t)r;
+        if (n >= sizeof buf) break;
+    }
+    close(fd);
+    while (nitems < ZCLIP_N && p < n) {
+        size_t len = 0, q = p;
+        int digits = 0;
+        while (q < n && buf[q] >= '0' && buf[q] <= '9' && digits < 5) {
+            len = len * 10 + (size_t)(buf[q] - '0');
+            q++; digits++;
+        }
+        if (!digits || q >= n || buf[q] != '\n' || len > ZCLIP_MAX) break;   /* cabecalho ruim: para */
+        q++;
+        if (q + len + 1 > n || buf[q + len] != '\n') break;                   /* corpo/fim ruim: para */
+        clip_store(nitems, buf + q, clip_cut(buf + q, len));
+        nitems++;
+        p = q + len + 1;
+    }
+}
+
+int zclip_init(const char *file)
+{
+    char dir[256];
+    char *slash;
+    snprintf(clip_file, sizeof clip_file, "%s", file ? file : ZCLIP_DEFAULT);
+    snprintf(dir, sizeof dir, "%s", clip_file);
+    slash = strrchr(dir, '/');
+    if (slash && slash != dir) {
+        *slash = 0;
+        if (mkdir(dir, 0700) != 0 && errno != EEXIST) { /* sem diretorio: segue so em memoria */ }
+    }
+    nitems = 0;
+    clip_load();
+    return 0;
+}
+
+int zclip_push(const char *s)
+{
+    size_t n = s ? strlen(s) : 0, i;
+    int k;
+    char tmp[ZCLIP_MAX + 1];
+    if (!n) return 0;
+    n = clip_cut(s, n);
+    memcpy(tmp, s, n);
+    tmp[n] = 0;
+    if (nitems > 0 && ilen[0] == n && memcmp(items[0], tmp, n) == 0) return 0;   /* sem duplicar o topo */
+    k = nitems < ZCLIP_N ? nitems : ZCLIP_N - 1;
+    for (i = (size_t)k; i > 0; i--) {
+        memcpy(items[i], items[i - 1], ilen[i - 1] + 1);
+        ilen[i] = ilen[i - 1];
+    }
+    clip_store(0, tmp, n);
+    nitems = k + 1;
+    clip_save();
+    return 1;
+}
+
+const char *zclip_get(int i)
+{
+    if (i < 0 || i >= nitems) return NULL;
+    return items[i];
+}
+
+int zclip_count(void) { return nitems; }
