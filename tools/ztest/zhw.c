@@ -111,6 +111,8 @@ static int t_sens(void){
 
 int main(int argc,char**argv){
   if(argc<2){ fprintf(stderr,"uso: zhw vibra|botoes|tela\n"); return 2; }
+  /* dentro do terminal as duas telas desenhariam no mesmo framebuffer */
+  if(getenv("ZTERM")){ fprintf(stderr,"zhw: teste de tela cheia; abra por CONFIG > Diagnostico, nao pelo terminal\n"); return 5; }
   if(loadcal()){ fprintf(stderr,"sem /etc/touch.conf — rode ztest-touch antes\n"); return 4; }
   if(fb_open()) return 1;
   input_open(0xF,1);

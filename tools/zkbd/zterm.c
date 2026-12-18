@@ -1657,6 +1657,7 @@ static void child_exec(const char *slave_name, int wfd, const char *shell)
     sigemptyset(&all);
     sigprocmask(SIG_SETMASK, &all, NULL);
     setenv("TERM", "xterm-256color", 1);
+    setenv("ZTERM", "1", 1);   /* programas de tela cheia (zhw) se recusam aqui dentro */
     setenv("HOME", "/root", 1);
     execl(shell, "sh", "-l", (char *)NULL);
     child_fail(wfd, 127);

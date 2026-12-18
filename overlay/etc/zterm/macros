@@ -10,7 +10,6 @@ Bateria | cat /sys/class/power_supply/battery/capacity | 0
 Logs | dmesg | tail -18 | 0
 Processos | top -bn1 | head -15 | 0
 IP | ip -4 a | 0
-Sensores | zhw sensores | 0
 Limpar | clear | 0
 Hora | date | 0
 Desligar | poweroff | 1
