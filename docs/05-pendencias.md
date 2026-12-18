@@ -8,6 +8,17 @@ Ordem combinada com o Hil. Tudo o que já está pronto está no README, na tabel
 copiar uma palavra da saída e colar; `(12+3)*4` enviado como `60`; `1/0` não insere nada; macro **Disco**; `exit` volta ao painel;
 ao fim: sem PIN, sem zterm, 1 painel, `zterm.conf`, `macros` e clip iguais ao início.
 
+**Limites conhecidos (não são bugs da entrega, são o que não existe):**
+- **Sem rolagem para trás (scrollback):** a saída do terminal só mostra a tela atual. A macro **Logs** mostra `dmesg | tail -18` por isso.
+- **Ctrl+V só chega ao shell em tela cheia:** fora de tela cheia (ex.: `less`/`vi` fechado) o Ctrl+V não é enviado ao shell.
+- **Histórico de cópias em texto claro:** o histórico da área de transferência fica em `/var/lib/zterm/clip` sem criptografia.
+- **Arquivo de PIN corrompido permite criar outro:** se `/etc/zterm/pin*` estiver ruim, o terminal oferece criar um PIN novo (o contador e o bloqueio continuam valendo).
+- **Não rodar `dev_*.sh` enquanto o Hil usa o aparelho:** os roteiros tomam o toque e mexem no painel.
+- **Trava por inatividade (`travar_min`, Ruling 38): não implementada ainda.** Quando existir, esta lista será atualizada.
+
+**Já resolvido (baixa):** popup do PIN invisível e segurar dígito (C1); OK como Enter no PIN (I1); histórico fantasma ao fechar a gaveta (I3);
+falhas do PIN sem aviso (I4, agora no log e na tela 3 s); zona do TERMINAL no zgate (M1); macro Logs com `tail -18`.
+
 **Ainda não visto no aparelho** (feito só no servidor, com teste de unidade ou contagem):
 - Vibração física (o pulso foi contado no código, não sentido no dedo).
 - Popup de 3 opções, arrasto pra cima (swipe-up), `fn`, `Ans`, `±`, `π`, `10^`: só testados no servidor e em roteiros antigos.

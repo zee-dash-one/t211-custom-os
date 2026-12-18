@@ -142,7 +142,8 @@ Faça com o tablet já ligado e o painel na tela. Cada passo diz o que esperar.
 
 1. **Abrir o terminal:** toque em **TERMINAL** no painel.
    Espera: aparece "Crie um PIN" (ou "Digite o PIN", se já existir um).
-2. **Criar o PIN:** digite um PIN de 4 a 12 dígitos e repita.
+2. **Criar o PIN:** digite um PIN de 4 a 12 dígitos e repita. Confirme com **ENTER** ou com **✓ OK** (os dois valem).
+   Recomendado: 6 dígitos ou mais (4 é o mínimo aceito).
    Espera: o terminal abre com o prompt `#`. Este é o PIN da primeira abertura; guarde-o.
 3. **Digitar com acento:** digite `echo ação`. Para o `ã`, **segure o `a`** e escolha o `ã` no popup.
    Espera: a linha mostra `echo ação` e, embaixo, `ação`.
@@ -153,13 +154,19 @@ Faça com o tablet já ligado e o painel na tela. Cada passo diz o que esperar.
    Espera: o número `60` vai para o prompt. Não é preciso apertar Enter.
 6. **Macro:** toque em **⚡** (macros) e depois em **Disco**.
    Espera: aparece `df -h /` no prompt e a tabela de disco logo abaixo.
-7. **Sair:** digite `exit` e Enter.
-   Espera: volta ao painel em até 3 s. O painel tem só um.
+7. **Sair:** toque em **teclado** (o painel de macros fica aberto na gaveta; volte ao teclado), digite `exit` e Enter.
+   Espera: volta ao painel em até 3 s. O painel aparece e o relógio atualiza.
 8. **Vibração:** em **CONFIG › TECLADO**, mude **Vibrar** para desligado e de volta para ligado.
    Espera: a tela mostra a mudança na hora. (A vibração física ainda não foi checada com o dedo; ver `docs/05-pendencias.md`.)
 9. **Troca de PIN:** no bloco **TECLADO** da Config, use o botão de trocar PIN e digite o PIN atual e o novo duas vezes.
    Espera: a tela mostra **"PIN trocado"** (ou "PIN nao trocado" com o motivo), sem campo de PIN e sem teclado. Some sozinha em 3 s
    ou ao tocar.
+10. **Segurar dígito no PIN:** na tela do PIN, segure um dígito (ex.: `1`) e solte.
+    Espera: o dígito entra no campo na soltura; nenhum popup aparece. Toque em seguida outro dígito: ele entra normalmente.
+11. **ESC no PIN:** na tela do PIN, toque em **ESC**.
+    Espera: o terminal fecha sem abrir shell e o painel volta. Nada é escrito no log.
+12. **Falha visível:** se o terminal não abrir por erro de arquivo (ex.: `/etc/zterm` sem escrita), a tela mostra o motivo por 3 s
+    e o motivo fica em `/var/log/zterm.log` (sem PIN e sem o que foi digitado).
 
 ### Se precisar apagar o PIN de teste (por SSH)
 `rm /etc/zterm/pin*` apaga o PIN, o contador e o bloqueio. Na próxima abertura o terminal pede um PIN novo.
