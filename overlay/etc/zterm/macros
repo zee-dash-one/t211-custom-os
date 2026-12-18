@@ -7,7 +7,7 @@ Disco | df -h / | 0
 Tailscale | tailscale status | 0
 Wi-Fi | wpa_cli status | 0
 Bateria | cat /sys/class/power_supply/battery/capacity | 0
-Logs | dmesg | tail -30 | 0
+Logs | dmesg | tail -18 | 0
 Processos | top -bn1 | head -15 | 0
 IP | ip -4 a | 0
 Sensores | zhw sensores | 0

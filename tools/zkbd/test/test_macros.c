@@ -29,8 +29,8 @@ static void test_parse(void)
     CHECK(parse("Disco | df -h / | 0", &e) == 0);
     CHECK(strcmp(e.name, "Disco") == 0 && strcmp(e.cmd, "df -h /") == 0 && e.danger == 0);
     /* divide pelo PRIMEIRO e pelo ULTIMO |: o comando guarda os pipes do meio */
-    CHECK(parse("Logs | dmesg | tail -30 | 0", &e) == 0);
-    CHECK(strcmp(e.name, "Logs") == 0 && strcmp(e.cmd, "dmesg | tail -30") == 0 && e.danger == 0);
+    CHECK(parse("Logs | dmesg | tail -18 | 0", &e) == 0);
+    CHECK(strcmp(e.name, "Logs") == 0 && strcmp(e.cmd, "dmesg | tail -18") == 0 && e.danger == 0);
     CHECK(parse("Procs | ps | grep x | 0", &e) == 0 && strcmp(e.cmd, "ps | grep x") == 0);
     CHECK(parse("Nome | x | 0 | 0", &e) == 0 && strcmp(e.cmd, "x | 0") == 0 && e.danger == 0);
     /* flag 1 = perigoso mesmo fora da lista */
