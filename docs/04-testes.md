@@ -116,3 +116,50 @@ Detalhes em `../docs/bluetooth.md` e `../patches/backports/README.md`.
 Testado pelo servidor com toques simulados (`ztap`) e capturas do `/dev/fb0` a cada passo:
 painel com CONFIG → grade de testes → Bateria → Bluetooth → "Funcionou?" → volta ao painel, vigia (`zgate`) ativo.
 Falta o teste com o dedo do Hil.
+
+## Teclado virtual e terminal (18/12/2026)
+
+### Como testar (no servidor e no aparelho)
+- **Servidor, sem aparelho:** `timeout 600 make -C tools/zkbd test`. Tem que terminar com "todos os testes passaram".
+  Inclui a guarda dos roteiros (`test/test_dev_guard.py`): todo roteiro que mexe no aparelho para sem achar `SEM_PIN`.
+- **Binários:** `make -C tools/zkbd arm` (sem warnings).
+- **Aceite no aparelho:** `sh tools/zkbd/test/dev_aceite.sh`. Ele faz, nesta ordem:
+  1. Cria um PIN de teste aleatório (12 dígitos, nunca impresso, entra pela entrada padrão) e abre o terminal.
+  2. Digita `clear` e `echo ação` pelo teclado virtual. O `ã` vem do popup de segurar o `a`.
+  3. Copia a palavra da saída (toque longo + Ctrl+C) e cola no prompt (Ctrl+V). Confere `/var/lib/zterm/clip`.
+  4. Chama `dev_calc.sh`: `(12+3)*4` → `60` no prompt, e `1/0` não insere nada.
+  5. Chama `dev_macros.sh`: macro **Disco** (`df -h /`) roda e grava a saída.
+  6. `exit` volta ao painel.
+  7. No fim confere: sem `/etc/zterm/pin*`, sem zterm vivo, 1 laço de `S90panel`, `zterm.conf`, `macros` e `clip` iguais ao início.
+  Se a guarda achar `/etc/zterm/pin`, o roteiro para sem tocar em nada.
+- **Capturas:** ficam em `tools/zkbd/build/shots/` (fora do git). Algumas estão em `docs/img/`.
+- **Roteiros antigos:** `dev_term.sh` está desativado de propósito (desde a Tarefa 7, o zterm pede o PIN). Use `dev_aceite.sh`.
+
+Resultado do último aceite (18/12/2026): passou. Ver o que foi visto e o que não foi em `docs/05-pendencias.md`.
+
+### Roteiro manual para o Hil (com o dedo)
+Faça com o tablet já ligado e o painel na tela. Cada passo diz o que esperar.
+
+1. **Abrir o terminal:** toque em **TERMINAL** no painel.
+   Espera: aparece "Crie um PIN" (ou "Digite o PIN", se já existir um).
+2. **Criar o PIN:** digite um PIN de 4 a 12 dígitos e repita.
+   Espera: o terminal abre com o prompt `#`. Este é o PIN da primeira abertura; guarde-o.
+3. **Digitar com acento:** digite `echo ação`. Para o `ã`, **segure o `a`** e escolha o `ã` no popup.
+   Espera: a linha mostra `echo ação` e, embaixo, `ação`.
+4. **Copiar e colar:** segure a palavra `ação` na saída (um toque longo, até aparecer a seleção). Toque em **CTRL** e depois em **C**.
+   Depois toque em **CTRL** e **V**.
+   Espera: `ação` aparece no prompt. Cancele a linha com **CTRL** + **C**.
+5. **Calcular:** toque em **fn** e depois em **#** (painel numérico). Vá para **CALC**, digite `(12+3)*4` e toque em **Enviar**.
+   Espera: o número `60` vai para o prompt. Não é preciso apertar Enter.
+6. **Macro:** toque em **⚡** (macros) e depois em **Disco**.
+   Espera: aparece `df -h /` no prompt e a tabela de disco logo abaixo.
+7. **Sair:** digite `exit` e Enter.
+   Espera: volta ao painel em até 3 s. O painel tem só um.
+8. **Vibração:** em **CONFIG › TECLADO**, mude **Vibrar** para desligado e de volta para ligado.
+   Espera: a tela mostra a mudança na hora. (A vibração física ainda não foi checada com o dedo; ver `docs/05-pendencias.md`.)
+9. **Troca de PIN:** no bloco **TECLADO** da Config, use o botão de trocar PIN e digite o PIN atual e o novo duas vezes.
+   Espera: a tela mostra **"PIN trocado"** (ou "PIN nao trocado" com o motivo), sem campo de PIN e sem teclado. Some sozinha em 3 s
+   ou ao tocar.
+
+### Se precisar apagar o PIN de teste (por SSH)
+`rm /etc/zterm/pin*` apaga o PIN, o contador e o bloqueio. Na próxima abertura o terminal pede um PIN novo.
