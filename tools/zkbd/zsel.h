@@ -44,6 +44,12 @@ int zsel_last_col(zsel_cell_fn f, void *u, int rows, int cols, int row);
 /* Selecionar tudo no prompt: se a selecao comeca na entrada do prompt da linha cur_r, seleciona da entrada ate o
    fim da linha; devolve 0 se nao se aplica (quem chama faz a selecao da grade inteira) */
 int zsel_prompt_all(zsel *s, zsel_cell_fn f, void *u, int rows, int cols, int cur_r);
+/* Selecionar tudo sem selecao: a entrada do prompt da linha do cursor (do marcador ate o ultimo caractere).
+   Devolve 0 se nao ha marcador antes do cursor ou se a entrada esta vazia (nada e selecionado). */
+int zsel_prompt_input(zsel *s, zsel_cell_fn f, void *u, int rows, int cols, int cur_r, int cur_c);
+/* coluna da alca sobre a grade: x em pixels; is_end = 1 para a alca do fim (fica na borda direita da celula).
+   Arredonda para a borda mais proxima e limita a 0..cols-1 */
+int zsel_edge_col(int x, int cw, int cols, int is_end);
 /* bytes para Recortar na linha do cursor: ← ou → ate o fim do ultimo caractere da selecao, depois \x7f por
    caractere (so celulas com texto; continuacao nao conta). Devolve o tamanho ou 0 (sem o que apagar / sem
    espaco em cap). */

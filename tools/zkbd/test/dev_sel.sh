@@ -30,7 +30,7 @@ printf '%s\n' "$PIN" | $SSH 'sh /tmp/zsel_steps.sh' > "$OUT" 2>&1 || true
 if printf '%s\n' "$PIN" | grep -qFf - "$OUT"; then fail "PIN apareceu na saida do teste"; fi
 cat "$OUT"
 
-for n in t0 meio_antes meio_recortou t1 pt_bar sel_palavra copiou colou sel_abc recortou painel painel_colou; do
+for n in t0 meio_antes meio_recortou t1 pt_bar sel_palavra sel_arrasto copiou colou sel_abc recortou painel painel_colou; do
   $SSH "cat /tmp/zsel/$n.raw" > "$D/build/shots/sel_$n.raw" 2>/dev/null || true
   [ -s "$D/build/shots/sel_$n.raw" ] && python3 -I "$D/test/fb2png.py" "$D/build/shots/sel_$n.raw" "$D/build/shots/sel_$n.png"
   rm -f "$D/build/shots/sel_$n.raw"
@@ -39,6 +39,7 @@ grep -q "^ABRIU=1$" "$OUT" || fail "terminal nao abriu com o PIN criado"
 grep -q "^CLIP=tailscale$" "$OUT" || fail "Ctrl+C nao copiou a palavra para /var/lib/zterm/clip"
 grep -q "^CLIP_MODO=-rw-------$" "$OUT" || fail "modo do arquivo de copias nao e 0600"
 grep -q "^FIM_ZTERM=0 WRAP=0$" "$OUT" || fail "zterm/zterm-run nao sairam"
+grep -q "^CLIP_ARRASTO=12|tailscale|#||$" "$OUT" || fail "arrastar a alca do fim nao pegou a linha de baixo (ver sel_arrasto.png)"
 grep -q "^MEIO=abc$" "$OUT" || fail "Recortar no meio da linha nao apagou so 'xyz' (ver meio_*.png)"
 grep -q "^PAINEL_APOS_EXIT=1$" "$OUT" || fail "painel nao voltou depois do exit"
 echo "dev_sel: ok (ver as capturas sel_*.png)"

@@ -413,9 +413,15 @@ static void sel_paste(void)
     sel_sync();
 }
 
+/* Selecionar tudo (mockup): com selecao, a entrada do prompt se ela comeca ali, senao a grade; sem selecao,
+   a entrada do prompt da linha do cursor (vazia = nada) */
 static void sel_select_all(void)
 {
-    if (!zsel_prompt_all(&sel, grid_cp, NULL, rows, cols, cur_pos.row)) zsel_all(&sel, rows, cols);
+    if (sel.on) {
+        if (!zsel_prompt_all(&sel, grid_cp, NULL, rows, cols, cur_pos.row)) zsel_all(&sel, rows, cols);
+    } else {
+        zsel_prompt_input(&sel, grid_cp, NULL, rows, cols, cur_pos.row, cur_pos.col);
+    }
     pt_on = 0;
     sel_sync();
 }
@@ -435,6 +441,10 @@ static int sel_key(const zkey *k)
 {
     zkctx c;
     int dir = 0, word = 0, a;
+    if (pt_on && !k->str[0]) {        /* qualquer tecla que vai ao shell tira a barra do ponto */
+        pt_on = 0;
+        sel_sync();
+    }
     c.sel_on = sel.on;
     c.alt_screen = alt_on;
     c.cut_ok = sel.on && cut_allowed();
@@ -508,7 +518,10 @@ static void sel_grid_touch(const ztouch *ev)
         return;
     }
     if (lp_st == 2 && ev->down == 1) {
-        cell_at(ev->x, ev->y - 12, &r, &c);     /* a alca fica acima do dedo (como no mockup) */
+        int yy = ev->y - 12;                    /* a alca fica acima do dedo (como no mockup) */
+        r = yy < 0 ? 0 : yy / ch;
+        if (r >= rows) r = rows - 1;
+        c = zsel_edge_col(ev->x, cw, cols, lp_handle);
         zsel_drag(&sel, lp_handle, (zspos){r, c});
         sel_sync();
     }

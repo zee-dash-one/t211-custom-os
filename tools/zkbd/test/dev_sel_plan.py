@@ -75,7 +75,13 @@ out.append("sleep 0.5")
 H_X, H_Y = 36, 33                            # palavra 'tailscale' (linha 1, colunas 0..8)
 out.append("H %d %d 600" % (H_X, H_Y))
 out.append("cap sel_palavra")
-key("ctrl"); key("c_63"); out.append("sleep 0.8")          # Ctrl+C: copia
+# alca do fim (81,45) arrastada para a linha de baixo (linha 3): copia 'tailscale', '#' e linha vazia
+out.append("ztap drag 81 45 40 76 600 >/dev/null; sleep 0.8")
+out.append("cap sel_arrasto")
+key("ctrl"); key("c_63"); out.append("sleep 0.8")          # Ctrl+C: copia o arrasto
+out.append("echo CLIP_ARRASTO=$(head -c 16 /var/lib/zterm/clip 2>/dev/null | tr '\\n' '|')")
+out.append("H %d %d 600" % (H_X, H_Y))                     # seleciona de novo a palavra
+key("ctrl"); key("c_63"); out.append("sleep 0.8")          # Ctrl+C: copia so 'tailscale' (vira o topo)
 out.append("echo CLIP=$(sed -n 2p /var/lib/zterm/clip 2>/dev/null)")
 out.append("echo CLIP_MODO=$(ls -l /var/lib/zterm/clip 2>/dev/null | cut -c1-10)")
 out.append("cap copiou")

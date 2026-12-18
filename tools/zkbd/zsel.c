@@ -120,10 +120,13 @@ void zsel_range(const zsel *s, zspos *a, zspos *b)
 
 void zsel_drag(zsel *s, int handle, zspos p)
 {
-    zspos *lo = &s->anc, *hi = &s->end;
-    if (pcmp(s->anc, s->end) > 0) { lo = &s->end; hi = &s->anc; }
-    if (handle == 0) *lo = p; else *hi = p;
+    zspos a, b;
+    zsel_range(s, &a, &b);
+    if (handle == 0) { if (pcmp(p, b) >= 0) return; a = p; }     /* a alca do inicio nao passa do fim */
+    else { if (pcmp(p, a) <= 0) return; b = p; }                 /* a alca do fim nao volta antes do inicio */
     s->on = 1;
+    s->anc = a;
+    s->end = b;
 }
 
 void zsel_extend(zsel *s, zsel_cell_fn f, void *u, int rows, int cols, int dir, int word)
@@ -258,6 +261,31 @@ int zsel_cut_ok(const zsel *s, zsel_cell_fn f, void *u, int rows, int cols, int 
     return 1;
 }
 
+int zsel_prompt_input(zsel *s, zsel_cell_fn f, void *u, int rows, int cols, int cur_r, int cur_c)
+{
+    int pe, last;
+    pe = zsel_prompt_end(f, u, rows, cols, cur_r, cur_c);
+    if (pe < 0) return 0;
+    last = zsel_last_col(f, u, rows, cols, cur_r);
+    if (last < pe) return 0;
+    s->on = 1;
+    s->anc.r = cur_r; s->anc.c = pe;
+    s->end.r = cur_r; s->end.c = last;
+    return 1;
+}
+
+int zsel_edge_col(int x, int cw, int cols, int is_end)
+{
+    int c;
+    if (cw < 1) cw = 1;
+    c = (x + cw / 2) / cw;
+    if (x < 0) c = 0;
+    if (is_end) c -= 1;
+    if (c < 0) c = 0;
+    if (c > cols - 1) c = cols - 1;
+    return c;
+}
+
 int zsel_prompt_all(zsel *s, zsel_cell_fn f, void *u, int rows, int cols, int cur_r)
 {
     zspos a, b;
@@ -326,7 +354,7 @@ int zsel_key_action(const zkey *k, const zkctx *c, int *dir, int *word)
         if (lc >= 'A' && lc <= 'Z') lc += 32;
         if (lc == 'a' && c->sel_on) return ZA_ALL;
         if (lc == 'c' && c->sel_on) return ZA_COPY;
-        if (lc == 'x' && c->sel_on) return c->cut_ok ? ZA_CUT : ZA_PASS;
+        if (lc == 'x' && c->sel_on) return c->cut_ok ? ZA_CUT : ZA_EAT;   /* fora do prompt: nada (como o mockup) */
         if (lc == 'v') return c->paste_ok ? ZA_PASTE : ZA_EAT;
     }
     if (c->sel_on) {
