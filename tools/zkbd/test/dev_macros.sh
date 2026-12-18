@@ -1,0 +1,112 @@
+#!/bin/sh
+# Teste do painel de macros NO APARELHO (Tarefa 10). Cria um PIN de teste aleatorio (nunca impresso), abre o
+# terminal e o painel (tecla ⚡), instala um arquivo de macros de TESTE com comandos inofensivos:
+#   Disco  = df -h /                      (executa direto)
+#   Perigo = echo NAO > /tmp/zmac/marca   (flag 1: pede confirmacao)
+#   Lista  = echo poweroff > /tmp/zmac/marca2 (flag 0, mas casa a lista: pede confirmacao)
+# Confere: Cancelar, toque fora, duplo toque na macro e duplo toque no Confirmar (antes de 600 ms) nao executam;
+# Confirmar depois do atraso executa. PARA se /etc/zterm/pin existir (antes de qualquer escrita).
+# /etc/zterm/macros e zterm.conf sao restaurados (trap); S90panel volta SEMPRE. Capturas em build/shots/macros_*.png
+# (git-ignored). Nao reinicia o aparelho.
+set -eu
+D=$(cd "$(dirname "$0")/.." && pwd)
+H="-i /home/melchior/.ssh/id_tablet_ed25519 -o IdentitiesOnly=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=8"
+SSH="ssh $H -p 22 root@192.168.2.46"
+OUT="$D/build/shots/macros_out.txt"
+fail() { echo "FALHOU: $1" >&2; exit 1; }
+
+make -s -C "$D" arm
+if $SSH 'test -e /etc/zterm/pin'; then echo "PIN_EXISTENTE no aparelho: parei sem tocar nele" >&2; exit 2; fi
+PIN=$(python3 -I -c 'import secrets; print("%012d" % secrets.randbelow(10**12))')
+MD5_CONF=$($SSH 'md5sum /etc/zterm/zterm.conf 2>/dev/null | awk "{print \$1}"' 2>/dev/null || true)
+MD5_MAC=$($SSH 'md5sum /etc/zterm/macros 2>/dev/null | awk "{print \$1}"' 2>/dev/null || true)
+MACROS_ANTES=$($SSH 'if [ -e /etc/zterm/macros ]; then echo file; else echo none; fi' 2>/dev/null || true)
+
+limpa() {   # sempre: PIN de teste fora, macros e conf restaurados, zterm morto; o wrapper religa o painel
+  $SSH 'rm -f /etc/zterm/pin /etc/zterm/pin.lock /etc/zterm/pin.lock.tmp /etc/zterm/pin.tmp; if [ -e /tmp/zmac-orig/macros.orig ]; then mv /tmp/zmac-orig/macros.orig /etc/zterm/macros; elif [ -e /tmp/zmac-orig/macros.none ]; then rm -f /etc/zterm/macros; fi; for p in $(ps | grep " /usr/bin/zterm\$" | awk "{print \$1}"); do kill $p 2>/dev/null; done; sleep 8; if [ "$(ps | grep -c "[{]S90panel}")" != 1 ] || [ -n "$(ps | grep " /usr/bin/zterm\$")" ]; then for p in $(ps | grep " /usr/bin/zterm\$" | awk "{print \$1}"); do kill -9 $p 2>/dev/null; done; /etc/init.d/S90panel stop >/dev/null 2>&1; rm -rf /var/run/zterm-run.lock; /etc/init.d/S90panel start >/dev/null 2>&1; sleep 4; fi; rm -rf /tmp/zmac /tmp/zmac-orig /tmp/zmac_steps.sh' >/dev/null 2>&1 || true
+  # sem macros antes do teste: o padrao do overlay entra no aparelho (o Hil edita depois)
+  if [ "$MACROS_ANTES" = none ] && [ -s "$D/../../overlay/etc/zterm/macros" ]; then cat "$D/../../overlay/etc/zterm/macros" | $SSH 'cat > /etc/zterm/macros.new && mv -f /etc/zterm/macros.new /etc/zterm/macros' >/dev/null 2>&1 || true; fi
+  $SSH 'echo PAINEL_LACOS=$(ps | grep -c "[{]S90panel}"); echo ZTERM_FINAL=$(ps | grep -c " /usr/bin/zterm$") WRAP_FINAL=$(ps | grep -c "[z]term-run"); echo CONF_MD5=$(md5sum /etc/zterm/zterm.conf 2>/dev/null | awk "{print \$1}"); echo MAC_MD5=$(md5sum /etc/zterm/macros 2>/dev/null | awk "{print \$1}")' > "$OUT.fim" 2>/dev/null || true
+  cat "$OUT.fim" 2>/dev/null || true
+}
+
+$SSH 'mkdir -p /tmp/zmac-orig; if [ -e /etc/zterm/macros ]; then cp -p /etc/zterm/macros /tmp/zmac-orig/macros.orig; else : > /tmp/zmac-orig/macros.none; fi; true'
+trap 'limpa' EXIT
+trap 'exit 1' INT TERM HUP
+cat "$D/build/arm/zterm" | $SSH "cat > /usr/bin/zterm.new && chmod 755 /usr/bin/zterm.new && mv -f /usr/bin/zterm.new /usr/bin/zterm"
+
+# roteiro do aparelho: PIN de teste (linha de entrada) -> terminal -> macros (coordenadas: layout_gen.h e zmacros.c)
+#  tecla ⚡ (macros) centro (570,485); slots: x = 124 + col*178 + 86, y = 408 + row*62 + 28 -> 0 (210,436) 1 (388,436) 2 (566,436)
+#  coluna da esquerda: teclado/Cancelar (60,429), Confirmar (60,477), pagina (60,525); fora da confirmacao (700,500)
+cat > "$OUT.steps" <<'PLANO'
+set -u
+mkdir -p /tmp/zmac; rm -f /tmp/zmac/*
+T() { ztap "$1" "$2" >/dev/null; sleep 0.45; }
+cap() { dd if=/dev/fb0 bs=4096 count=600 2>/dev/null > /tmp/zmac/$1.raw; }
+read -r PIN
+sleep 2
+T 784 42
+sleep 2
+for rep in 1 2; do
+  s=$PIN
+  while [ -n "$s" ]; do c=${s%"${s#?}"}; case $c in 0) T 652 579;; 1) T 652 532;; 2) T 733 532;; 3) T 813 532;; 4) T 652 485;; 5) T 733 485;; 6) T 813 485;; 7) T 652 438;; 8) T 733 438;; 9) T 813 438;; esac; s=${s#?}; done
+  T 974 485
+  sleep 1
+done
+sleep 2
+echo ABRIU=$(ps | grep -c ' /usr/bin/zterm$')
+cat > /etc/zterm/macros <<'M'
+# teste (Tarefa 10): comandos inofensivos
+Disco | df -h / | 0
+Perigo | echo NAO > /tmp/zmac/marca | 1
+Lista | echo poweroff > /tmp/zmac/marca2 | 0
+Malformada sem flags
+M
+T 570 485; sleep 1.0; cap macros_aberto
+T 210 436; sleep 2.5; cap macros_disco
+T 388 436; sleep 0.8; cap macros_confirma
+T 60 429; sleep 0.8
+echo MARCA_1=$(test -e /tmp/zmac/marca && echo 1 || echo 0)
+T 388 436; sleep 0.8; T 700 500; sleep 0.8
+echo MARCA_2=$(test -e /tmp/zmac/marca && echo 1 || echo 0)
+ztap 388 436 >/dev/null; ztap 388 436 >/dev/null; sleep 1.0
+echo MARCA_3=$(test -e /tmp/zmac/marca && echo 1 || echo 0)
+ztap 388 436 >/dev/null; ztap 60 477 >/dev/null; ztap 60 477 >/dev/null; sleep 1.2
+echo MARCA_4=$(test -e /tmp/zmac/marca && echo 1 || echo 0)
+T 700 500; sleep 0.8
+T 566 436; sleep 0.8; cap macros_lista
+T 60 429; sleep 0.8
+echo LISTA_1=$(test -e /tmp/zmac/marca2 && echo 1 || echo 0)
+T 566 436; sleep 1.2; T 60 477; sleep 1.2
+echo LISTA_OK=$(cat /tmp/zmac/marca2 2>/dev/null)
+T 388 436; sleep 1.2; cap macros_perigo_depois
+T 60 477; sleep 1.2
+echo MARCA_OK=$(cat /tmp/zmac/marca 2>/dev/null)
+T 60 429; sleep 0.8; cap macros_fecha
+PLANO
+$SSH 'cat > /tmp/zmac_steps.sh && chmod 755 /tmp/zmac_steps.sh' < "$OUT.steps"
+printf '%s\n' "$PIN" | $SSH 'sh /tmp/zmac_steps.sh' > "$OUT" 2>&1 || true
+if printf '%s\n' "$PIN" | grep -qFf - "$OUT"; then fail "PIN apareceu na saida do teste"; fi
+cat "$OUT"
+for n in macros_aberto macros_disco macros_confirma macros_lista macros_perigo_depois macros_fecha; do
+  $SSH "cat /tmp/zmac/$n.raw" > "$D/build/shots/$n.raw" 2>/dev/null || true
+  [ -s "$D/build/shots/$n.raw" ] && python3 -I "$D/test/fb2png.py" "$D/build/shots/$n.raw" "$D/build/shots/$n.png"
+  rm -f "$D/build/shots/$n.raw"
+done
+grep -q "^ABRIU=1$" "$OUT" || fail "terminal nao abriu com o PIN criado"
+grep -q "^MARCA_1=0$" "$OUT" || fail "Cancelar executou o perigoso"
+grep -q "^MARCA_2=0$" "$OUT" || fail "toque fora da confirmacao executou o perigoso"
+grep -q "^MARCA_3=0$" "$OUT" || fail "duplo toque na macro executou o perigoso"
+grep -q "^MARCA_4=0$" "$OUT" || fail "duplo toque no Confirmar (antes de 600 ms) executou"
+grep -q "^LISTA_1=0$" "$OUT" || fail "Cancelar na macro da lista executou"
+grep -q "^LISTA_OK=poweroff$" "$OUT" || fail "Confirmar da macro da lista nao executou"
+grep -q "^MARCA_OK=NAO$" "$OUT" || fail "Confirmar depois do atraso nao executou o perigoso"
+trap - EXIT
+limpa                                   # restaura macros e conf e grava o .fim ANTES de checar o estado final
+grep -q "^PAINEL_LACOS=1$" "$OUT.fim" || fail "fim: nao ha exatamente 1 laco de painel"
+grep -q "^ZTERM_FINAL=0 WRAP_FINAL=0$" "$OUT.fim" || fail "fim: sobrou zterm/zterm-run"
+MD5_FIM=$(sed -n 's/^CONF_MD5=//p' "$OUT.fim")
+[ -n "$MD5_CONF" ] && [ "$MD5_CONF" = "$MD5_FIM" ] || fail "zterm.conf mudou (ou md5 indisponivel)"
+MAC_FIM=$(sed -n 's/^MAC_MD5=//p' "$OUT.fim")
+[ "$MD5_MAC" = "$MAC_FIM" ] || fail "macros nao voltou ao que estava"
+echo "dev_macros: ok (ver as capturas macros_*.png)"

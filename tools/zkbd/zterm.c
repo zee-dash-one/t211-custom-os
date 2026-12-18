@@ -26,6 +26,7 @@
 #include "zpin.h"
 #include "zsel.h"
 #include "znum.h"
+#include "zmacros.h"
 
 #define TPX 18                    /* px da fonte do terminal (DejaVu Sans Mono) */
 #define MAXROWS 64
@@ -152,6 +153,9 @@ static int lp_st;                /* 0 nada; 1 espera o longo; 2 arrasta alca; 3 
 static int lp_handle, lp_x0, lp_y0;
 static long lp_t0;
 static int pan_on, pan_eat;      /* painel do historico aberto / engole ate soltar */
+static int mac_on;               /* painel de macros aberto (ocupa a gaveta) */
+static zmac_panel mpan;
+static void kbd_refresh(int force);
 static long toast_until;
 static char toast_txt[40] = "copiado";   /* texto aviso (copiado / nada a colar / ...) */
 
@@ -648,6 +652,124 @@ static void pan_touch(const ztouch *ev)
     pan_close();                         /* fora do cartao: fecha */
 }
 
+/* ---- painel de macros (Tarefa 10): ocupa a gaveta; /etc/zterm/macros; tocar executa ou confirma ---- */
+#define MAC_PATH "/etc/zterm/macros"
+#define BTN_X_MAC 12              /* coluna da esquerda e grade (mesma geometria de zmacros.c) */
+#define GRID_X0_MAC 124
+#define C_MAC_DANGER 0xff9b92u
+#define C_MAC_WARN_BG 0x2c1714u   /* vermelho suave: macro perigosa */
+#define C_MAC_CONF 0xd93526u      /* vermelho: Confirmar */
+#define C_MAC_DIM 0x858196u       /* texto de comando */
+static const zrect MAC_DLG = {124, 408, 888, 180};   /* grade inteira: a confirmacao cobre so ela */
+
+static void mac_draw(void)
+{
+    zrect area = {0, DRAWER_H, FB_W, FB_H - DRAWER_H};
+    int i, x, y, w, h, pages = zmac_pages(&mpan);
+    char t[32];
+    const char *lbl;
+
+    zui_fill(area, C_BG);
+    /* coluna da esquerda: teclado (ou Cancelar), Confirmar (so na confirmacao), pagina */
+    zmac_button_rect(0, &x, &y, &w, &h);
+    lbl = mpan.confirm >= 0 ? "Cancelar" : "teclado";
+    zui_rrect((zrect){x, y, w, h}, 9, mpan.confirm >= 0 ? 0x3c3458u : C_BAR, 1.0);
+    zui_text(14, x + (w - zfont_text_w(14, lbl)) / 2, y + 12, C_BAR_TXT, lbl);
+    if (mpan.confirm >= 0) {
+        zmac_button_rect(1, &x, &y, &w, &h);
+        zui_rrect((zrect){x, y, w, h}, 9, C_MAC_CONF, 1.0);
+        zui_text(14, x + (w - zfont_text_w(14, "Confirmar")) / 2, y + 12, C_BAR_TXT, "Confirmar");
+    }
+    snprintf(t, sizeof t, "%d/%d", mpan.page + 1, pages);
+    zmac_button_rect(2, &x, &y, &w, &h);
+    zui_text(14, x + (w - zfont_text_w(14, t)) / 2, y + 12, C_MAC_DIM, t);
+    if (mpan.ignored > 0) {
+        snprintf(t, sizeof t, "%d ignorada(s)", mpan.ignored);
+        zui_text(11, BTN_X_MAC, 556, C_MAC_DIM, t);
+    }
+
+    if (mpan.status != ZMAC_LOAD_OK || mpan.n == 0) {
+        const char *msg = mpan.status == ZMAC_LOAD_MISSING ? "Sem arquivo de macros em /etc/zterm/macros"
+                        : mpan.status == ZMAC_LOAD_EMPTY ? "Arquivo de macros sem entradas"
+                        : "Arquivo de macros ilegivel";
+        zui_text(16, GRID_X0_MAC, 420, C_BAR_TXT, msg);
+    } else {
+        for (i = 0; i < ZMAC_PER_PAGE; i++) {
+            int idx = mpan.page * ZMAC_PER_PAGE + i, nx, ny, nw, nh;
+            zrect c;
+            if (idx >= mpan.n) break;
+            zmac_slot_rect(i, &nx, &ny, &nw, &nh);
+            c = (zrect){nx, ny, nw, nh};
+            zui_rrect(c, 9, mpan.m[idx].danger ? C_MAC_WARN_BG : C_BAR, 1.0);
+            zui_clip((zrect){nx + 8, ny, nw - 16, nh});
+            zui_text(15, nx + 10, ny + 8, mpan.m[idx].danger ? C_MAC_DANGER : C_BAR_TXT,
+                     mpan.m[idx].danger ? "! " : "");
+            zui_text(15, nx + 10 + (mpan.m[idx].danger ? zfont_text_w(15, "! ") : 0), ny + 8,
+                     mpan.m[idx].danger ? C_MAC_DANGER : C_BAR_TXT, mpan.m[idx].name);
+            zui_text(12, nx + 10, ny + 32, C_MAC_DIM, mpan.m[idx].cmd);
+            zui_clip_reset();
+        }
+    }
+
+    if (mpan.confirm >= 0) {
+        /* confirmacao: comando inteiro, em 2 linhas (o limite do comando cabe nelas) */
+        const char *cmd = mpan.m[mpan.confirm].cmd;
+        size_t len = strlen(cmd), cut = len > 60 ? 60 : len;
+        char l1[64], l2[64];
+        memcpy(l1, cmd, cut);
+        l1[cut] = 0;
+        l2[0] = 0;
+        if (len > cut) snprintf(l2, sizeof l2, "%s", cmd + cut);
+        zui_rrect(MAC_DLG, 12, C_BAR, 1.0);
+        zui_text(16, MAC_DLG.x + 20, MAC_DLG.y + 20, C_BAR_TXT, "Executar este comando?");
+        zui_text(14, MAC_DLG.x + 20, MAC_DLG.y + 60, C_MAC_DANGER, l1);
+        zui_text(14, MAC_DLG.x + 20, MAC_DLG.y + 88, C_MAC_DANGER, l2);
+    }
+    zui_flush(area);
+}
+
+/* abre: le o arquivo de novo (editar vale sem reiniciar); a gaveta vira o painel */
+static void mac_open(void)
+{
+    zmac_load(MAC_PATH, &mpan);
+    mac_on = 1;
+    zsel_clear(&sel);
+    pt_on = 0;
+    sel_sync();
+    all_dirty = 1;
+    redraw();
+    mac_draw();
+}
+
+/* fecha: volta o teclado inteiro */
+static void mac_close(void)
+{
+    mac_on = 0;
+    zmac_reset(&mpan);
+    kv_valid = 0;
+    all_dirty = 1;
+    redraw();
+    kbd_refresh(1);
+}
+
+static void mac_touch(const ztouch *ev)
+{
+    zmac_act o;
+    char buf[ZMAC_CMD_MAX + 2];
+    size_t n;
+    zmac_touch(&mpan, ev, &o);
+    if (o.act == ZMA_CLOSE) {
+        mac_close();
+    } else if (o.act == ZMA_RUN) {
+        /* comando + \r de uma vez: se nao coube no buffer do pty, nada e enviado */
+        n = zmac_send_bytes(o.cmd, buf, sizeof buf);
+        if (!n || !queue_bytes(buf, n)) toast_msg("sem espaco para o comando");
+        mac_draw();
+    } else if (o.act == ZMA_REDRAW) {
+        mac_draw();
+    }
+}
+
 /* 1 = o toque e da grade ou da barra (nao e da gaveta) */
 static int sel_claim(const ztouch *ev)
 {
@@ -892,7 +1014,7 @@ static void kbd_refresh(int force)
     zrect rn, old_r;
     int has, full, old_had;
 
-    if (!drawer_on) return;
+    if (!drawer_on || mac_on) return;
     zkbd_view_of(&kst, &nv);
     has = zkbd_popup_rect(&kst, &rn);
     ov = kv;
@@ -928,6 +1050,8 @@ static void kbd_refresh(int force)
 static void toggle_drawer(void)
 {
     drawer_on = !drawer_on;
+    mac_on = 0;
+    zmac_reset(&mpan);
     zkbd_init(&kst);
     kv_valid = 0;
     pop_had = 0;
@@ -1016,6 +1140,10 @@ static void on_touch(const ztouch *ev)
         pan_touch(ev);
         return;
     }
+    if (mac_on) {
+        mac_touch(ev);
+        return;
+    }
     if (ev->down == 1 && tch_owner == 0) tch_owner = sel_claim(ev) ? 2 : 1;
     if (tch_owner == 2) {
         sel_grid_touch(ev);
@@ -1028,6 +1156,7 @@ static void on_touch(const ztouch *ev)
         size_t k, j;
         if (keys[i].special == ZS_OPEN_CLIP) { pan_open(); break; }
         if (keys[i].special == ZS_OPEN_NUMPAD) { numpad_open(); break; }
+        if (keys[i].special == ZS_OPEN_MACROS) { mac_open(); break; }
         if (sel_key(&keys[i])) continue;
         k = keymap_bytes(&keys[i], b, sizeof b);
         if (k) queue_bytes(b, k);
