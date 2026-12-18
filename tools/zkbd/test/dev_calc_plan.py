@@ -56,11 +56,22 @@ CHIP = (713, 123)
 HASH = keys[("c_23", 0)]
 
 
+CAL = {"^": (LXC[1], ROWC[1]), "±": (LXC[2], ROWC[1]), "√": (LXC[0], ROWC[1]), "π": (LXC[0], ROWC[2]),
+       "ANS": (LXC[1], ROWC[2]), "C": (LXC[2], ROWC[2])}
+
+
 def num(texto):
-    mapa = {"(": PAD["("], ")": PAD[")"], "%": PAD["%"], "=": EQ, "±": None}
-    for c in texto:
-        if c in mapa and mapa[c] is not None:
+    mapa = {"(": PAD["("], ")": PAD[")"], "%": PAD["%"], "=": EQ}
+    i = 0
+    while i < len(texto):
+        if texto.startswith("ANS", i):
+            tap(*CAL["ANS"]); i += 3; continue
+        c = texto[i]
+        i += 1
+        if c in mapa:
             tap(*mapa[c])
+        elif c in CAL:
+            tap(*CAL[c])
         elif c in NUM:
             tap(*NUM[c])
         else:
@@ -121,6 +132,68 @@ out.append("cap erro_1_0")
 tap(*X_CALC); out.append("sleep 0.6")
 digita(" >/tmp/zcalc/e"); key("enter"); out.append("sleep 1.5")
 out.append("echo R3_BYTES=$(wc -c < /tmp/zcalc/e 2>/dev/null)")
+
+# 3b) popup do Enviar com 3 opcoes (toque longo): escolhe "resultado" -> 60
+digita("echo "); out.append("sleep 0.4")
+abre_painel()
+num("(12+3)*4=")
+out.append("sleep 0.4")
+out.append("H 967 338 700"); out.append("sleep 0.8")
+out.append("cap popup3")
+tap(886, 164); out.append("sleep 0.8")                 # 1a opcao = resultado
+digita(" >/tmp/zcalc/d"); key("enter"); out.append("sleep 1.5")
+out.append("echo R5=$(cat /tmp/zcalc/d 2>/dev/null | tr -d '\\n')")
+
+# 3c) arrasto pra cima no Enviar: abre o popup de 3 opcoes; escolhe "resultado" -> 60
+digita("echo "); out.append("sleep 0.4")
+abre_painel()
+num("(12+3)*4=")
+out.append("ztap drag 967 338 967 290 400 >/dev/null; sleep 1.0")
+out.append("cap swipe3")
+tap(886, 164); out.append("sleep 0.8")
+digita(" >/tmp/zcalc/f"); key("enter"); out.append("sleep 1.5")
+out.append("echo R6=$(cat /tmp/zcalc/f 2>/dev/null | tr -d '\\n')")
+
+# 3d) fn + Enviar: abre o popup (fn desarma depois) -> resultado 42
+digita("echo "); out.append("sleep 0.4")
+abre_painel()
+num("7*6=")
+tap(561, 360); out.append("sleep 0.5")               # fn armada
+tap(*ENVIAR); out.append("sleep 0.8")
+out.append("cap fn_envio")
+tap(886, 164); out.append("sleep 0.8")
+digita(" >/tmp/zcalc/h"); key("enter"); out.append("sleep 1.5")
+out.append("echo R7=$(cat /tmp/zcalc/h 2>/dev/null | tr -d '\\n')")
+
+# 3e) Ans e ±: 2+3=5; Ans*2=10 ; 5 ± *2= -10
+digita("echo "); out.append("sleep 0.4")
+abre_painel()
+num("2+3=")
+num("ANS*2=")
+out.append("sleep 0.4"); out.append("cap ans_10")
+tap(*ENVIAR); out.append("sleep 0.8")
+digita(" >/tmp/zcalc/i"); key("enter"); out.append("sleep 1.5")
+out.append("echo R8=$(cat /tmp/zcalc/i 2>/dev/null | tr -d '\\n')")
+digita("echo "); out.append("sleep 0.4")
+abre_painel()
+num("5")
+tap(*CAL["±"]); out.append("sleep 0.4")
+num("*2=")
+out.append("sleep 0.4"); out.append("cap sinal_m10")
+tap(*ENVIAR); out.append("sleep 0.8")
+digita(" >/tmp/zcalc/j"); key("enter"); out.append("sleep 1.5")
+out.append("echo R9=$(cat /tmp/zcalc/j 2>/dev/null | tr -d '\\n')")
+
+# 3f) 10^200: nao cabe -> erro e Enviar nao insere nada
+digita("echo "); out.append("sleep 0.4")
+abre_painel()
+num("10^200=")
+out.append("sleep 0.5")
+tap(*ENVIAR); out.append("sleep 0.8")
+out.append("cap erro_200")
+tap(*X_CALC); out.append("sleep 0.6")
+digita(" >/tmp/zcalc/g"); key("enter"); out.append("sleep 1.5")
+out.append("echo R10_BYTES=$(wc -c < /tmp/zcalc/g 2>/dev/null)")
 
 # 4) chip ISO -> PT-BR regrava zterm.conf; 1234567.891 em PT-BR; popup do Enviar; numero puro
 digita("echo "); out.append("sleep 0.4")
