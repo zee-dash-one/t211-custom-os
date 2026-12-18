@@ -100,7 +100,8 @@ T $PINB $BTN_Y; sleep 2
 echo "CHK trocar2_wrap=$(n_wrap) cfg_saiu=$(test "$(n_cfg)" = 0 && echo 1 || echo 0)"
 digits "$P1"; ENTER_PIN; sleep 1; cap troca_novo
 digits "$P2"; ENTER_PIN; sleep 0.5
-digits "$P2"; ENTER_PIN; sleep 4
+digits "$P2"; ENTER_PIN; sleep 1; cap troca_resultado   # tela do zterm: so o resultado (T12)
+sleep 3
 echo "CHK trocou_cfg_volta=$(n_cfg) zterm=$(n_zt) sh=$(n_sh) wrap=$(n_wrap)"
 cap troca_ok_aviso
 SAIR; echo "CHK sair_panel=$(n_start) cfg=$(n_cfg)"

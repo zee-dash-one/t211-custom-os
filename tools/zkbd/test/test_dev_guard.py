@@ -47,6 +47,10 @@ MODES = ("pin", "falha", "vazio")
 def main(argv):
     scripts = argv or sorted(glob.glob(os.path.join(HERE, "dev_*.sh")))
     falhas = 0
+    # o aceite do terminal (Tarefa 12) tem de estar coberto por esta guarda
+    if not argv and not any(os.path.basename(s) == "dev_aceite.sh" for s in scripts):
+        print("FALHOU: dev_aceite.sh nao esta na lista de roteiros de aparelho")
+        falhas += 1
     for s in scripts:
         for mode in MODES:
             with tempfile.TemporaryDirectory() as tmp:

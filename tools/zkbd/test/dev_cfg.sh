@@ -55,7 +55,7 @@ if printf '%s\n%s\n' "$P1" "$P2" | grep -qFf - "$OUT"; then fail "PIN apareceu n
 HITS=$(printf '%s\n%s\n' "$P1" "$P2" | $SSH 'grep -rlF -f /dev/stdin /var/log /tmp /etc/zterm 2>/dev/null' || true)
 [ -z "$HITS" ] || fail "PIN achado no aparelho em: $HITS"
 
-for c in cfg_0 cfg_vib_off cfg_fmt_ptbr cfg_som troca_criar0 troca_criada_aviso num_ptbr troca_novo troca_ok_aviso p1_errado atual_errado_cfg cancela_novo cancela_volta idle_aviso; do
+for c in troca_resultado cfg_0 cfg_vib_off cfg_fmt_ptbr cfg_som troca_criar0 troca_criada_aviso num_ptbr troca_novo troca_ok_aviso p1_errado atual_errado_cfg cancela_novo cancela_volta idle_aviso; do
   $SSH "cat /tmp/zcfg/$c.raw" > "$D/build/shots/cfg_$c.raw" 2>/dev/null || true
   [ -s "$D/build/shots/cfg_$c.raw" ] && python3 -I "$D/test/fb2png.py" "$D/build/shots/cfg_$c.raw" "$D/build/shots/cfg_$c.png"
   rm -f "$D/build/shots/cfg_$c.raw"
