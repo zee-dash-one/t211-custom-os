@@ -88,8 +88,8 @@ build/arm/vt/%.o: vendor/libvterm/src/%.c
 	@mkdir -p build/arm/vt
 	$(ARM) $(ARMFLAGS) -Wno-maybe-uninitialized -Ivendor/libvterm/include -Ivendor/libvterm/src -c -o $@ $<
 
-ZTERM_SRC = zterm.c keymap.c zinput.c zvar.c zvib.c zkbd.c zgest.c zkbd_draw.c zpin.c zsel.c $(ZFONT_SRC)
-ZTERM_DEPS = $(ZTERM_SRC) $(VT_OBJ) keymap.h zkbd.h zinput.h zui.h zfont.h zvar.h zvib.h zpin.h zsel.h zcell.h layout_gen.h vendor/stb_truetype.h
+ZTERM_SRC = zterm.c keymap.c zinput.c zvar.c zvib.c zkbd.c zgest.c zkbd_draw.c zpin.c zsel.c znum.c znumst.c zcalc.c $(ZFONT_SRC)
+ZTERM_DEPS = $(ZTERM_SRC) $(VT_OBJ) keymap.h zkbd.h zinput.h zui.h zfont.h zvar.h zvib.h zpin.h zsel.h zcell.h znum.h znumst.h zcalc.h layout_gen.h vendor/stb_truetype.h
 # produto: sem --shell (so o shell padrao, depois do PIN)
 build/arm/zterm: $(ZTERM_DEPS)
 	@mkdir -p build/arm

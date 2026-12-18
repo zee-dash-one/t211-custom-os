@@ -25,6 +25,7 @@
 #include "zcell.h"
 #include "zpin.h"
 #include "zsel.h"
+#include "znum.h"
 
 #define TPX 18                    /* px da fonte do terminal (DejaVu Sans Mono) */
 #define MAXROWS 64
@@ -39,6 +40,7 @@
 #define C_TAB 0x3c3458u           /* accent suave: aba da gaveta escondida */
 #define C_TAB_HI 0xb6a4ecu
 #define LOG_NAME "zterm"
+#define ZTERM_CONF "/etc/zterm/zterm.conf"   /* numfmt= (formato ISO/PT-BR do painel numerico) */
 
 static const char *const FONTES[] = {
     "/usr/share/fonts/ztw/DejaVuSansMono.ttf",
@@ -830,6 +832,7 @@ static void redraw(void)
         draw_tab();
     else
         kbd_draw_popup_if();
+    if (znum_is_open()) znum_draw();
     pending = 0;
 }
 
@@ -937,6 +940,23 @@ static void toggle_drawer(void)
     if (drawer_on) kbd_refresh(1);
 }
 
+/* painel numerico (fn + #): abre/fecha e zera o teclado (o dedo que o abriu nao deixa tecla presa) */
+static void numpad_reset(void)
+{
+    zkbd_init(&kst);
+    kv_valid = 0;
+    pop_had = 0;
+    tch_owner = 0;
+}
+
+static void numpad_open(void)
+{
+    if (znum_is_open()) return;
+    numpad_reset();
+    znum_open(ZTERM_CONF);
+    mark_rect(znum_bounds());
+}
+
 /* toque: alca/aba alterna a gaveta; a grade e a selecao ficam com o toque (tch_owner 2); o painel engole */
 static void on_touch(const ztouch *ev)
 {
@@ -944,6 +964,30 @@ static void on_touch(const ztouch *ev)
     char b[16];
     int n, i;
 
+    if (znum_is_open()) {
+        /* painel aberto: so ele recebe toque; fora do painel nao vaza para a grade nem para o teclado */
+        char txt[128];
+        zrect before = znum_bounds(), after;
+        int r = znum_touch(ev, txt, sizeof txt);
+        after = znum_bounds();
+        if (r == ZNUM_SEND) {
+            mark_rect(before);
+            queue_bytes(txt, strlen(txt));
+            numpad_reset();
+        } else if (r == ZNUM_CLOSE) {
+            mark_rect(before);
+            numpad_reset();
+        } else if (r == ZNUM_REDRAW) {
+            /* so o painel mudou: desenha por cima (sem repintar as linhas, que piscaria) */
+            if (before.x != after.x || before.y != after.y || before.w != after.w || before.h != after.h) {
+                mark_rect(before);
+                mark_rect(after);
+            } else {
+                znum_draw();
+            }
+        }
+        return;
+    }
     if (grip_eat) {
         if (ev->down != 1) grip_eat = 0;
         return;
@@ -978,6 +1022,7 @@ static void on_touch(const ztouch *ev)
     for (i = 0; i < n; i++) {
         size_t k, j;
         if (keys[i].special == ZS_OPEN_CLIP) { pan_open(); break; }
+        if (keys[i].special == ZS_OPEN_NUMPAD) { numpad_open(); break; }
         if (sel_key(&keys[i])) continue;
         k = keymap_bytes(&keys[i], b, sizeof b);
         if (k) queue_bytes(b, k);
