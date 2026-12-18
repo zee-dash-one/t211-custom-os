@@ -28,13 +28,14 @@ make -s -C "$D" arm
 mkdir -p "$D/build/shots"
 
 limpa() {   # sempre: PINs de teste fora, conf restaurado, zterm morto; o wrapper religa o painel
-  $SSH 'rm -f /etc/zterm/pin /etc/zterm/pin.lock /etc/zterm/pin.lock.tmp /etc/zterm/pin.tmp; if [ -e /tmp/zcfg-orig/conf.orig ]; then mv /tmp/zcfg-orig/conf.orig /etc/zterm/zterm.conf; elif [ -e /tmp/zcfg-orig/conf.none ]; then rm -f /etc/zterm/zterm.conf; fi; for p in $(ps | grep " /usr/bin/zterm\$" | awk "{print \$1}"); do kill $p 2>/dev/null; done; sleep 4; if [ -n "$(ps | grep " /usr/bin/zterm\$")" ]; then for p in $(ps | grep " /usr/bin/zterm\$" | awk "{print \$1}"); do kill -9 $p 2>/dev/null; done; fi; rm -rf /tmp/zcfg /tmp/zcfg_steps.sh /tmp/zcfg-orig' >/dev/null 2>&1 || true
-  $SSH 'i=0; while [ -n "$(ps | grep "[z]term-run")" ] && [ $i -lt 30 ]; do sleep 0.1; i=$((i+1)); done; if [ "$(ps | grep -c "[{]S90panel}")" != 1 ]; then /etc/init.d/S90panel stop >/dev/null 2>&1; for p in $(ps | grep "[{]S90panel}" | awk "{print \$1}"); do kill -9 $p 2>/dev/null; done; /etc/init.d/S90panel start >/dev/null 2>&1; sleep 1; fi; rm -rf /var/run/zterm-run.lock' >/dev/null 2>&1 || true
-  $SSH 'echo PAINEL_LACOS=$(ps | grep -c "[{]S90panel}"); echo ZTERM_FINAL=$(ps | grep -c " /usr/bin/zterm$") WRAP_FINAL=$(ps | grep -c "[z]term-run") CFG_FINAL=$(ps | grep -c " /usr/bin/zcfg$")' > "$OUT.fim" 2>/dev/null || true
+  $SSH 'rm -f /etc/zterm/pin /etc/zterm/pin.lock /etc/zterm/pin.lock.tmp /etc/zterm/pin.tmp; if [ -e /tmp/zcfg-orig/conf.orig ]; then mv /tmp/zcfg-orig/conf.orig /etc/zterm/zterm.conf; elif [ -e /tmp/zcfg-orig/conf.none ]; then rm -f /etc/zterm/zterm.conf; fi; for p in $(ps | grep "[/]usr/bin/zterm" | grep -v zterm-run | awk "{print \$1}"); do kill $p 2>/dev/null; done; sleep 4; for p in $(ps | grep "[/]usr/bin/zterm" | grep -v zterm-run | awk "{print \$1}"); do kill -9 $p 2>/dev/null; done; rm -rf /tmp/zcfg /tmp/zcfg_steps.sh /tmp/zcfg-orig' >/dev/null 2>&1 || true
+  $SSH 'i=0; while [ -n "$(ps | grep "[z]term-run" | grep -v "sh -c")" ] && [ $i -lt 100 ]; do sleep 0.1; i=$((i+1)); done; if [ "$(ps | grep -c "[{]S90panel}")" != 1 ]; then /etc/init.d/S90panel stop >/dev/null 2>&1; for p in $(ps | grep "[{]S90panel}" | awk "{print \$1}"); do kill -9 $p 2>/dev/null; done; /etc/init.d/S90panel start >/dev/null 2>&1; sleep 1; fi; rm -rf /var/run/zterm-run.lock' >/dev/null 2>&1 || true
+  $SSH 'echo PAINEL_LACOS=$(ps | grep -c "[{]S90panel}"); echo ZTERM_FINAL=$(ps | grep "[/]usr/bin/zterm" | grep -v zterm-run | grep -vc "sh -c"); echo WRAP_FINAL=$(ps | grep "[z]term-run" | grep -vc "sh -c"); echo CFG_FINAL=$(ps | grep "[/]usr/bin/zcfg" | grep -v zcfg-run | grep -vc "sh -c")' > "$OUT.fim" 2>/dev/null || true
 }
 
 # backup do conf do aparelho (fora do /tmp/zcfg que o roteiro apaga) e so depois a trap
-$SSH 'mkdir -p /tmp/zcfg-orig; if [ -e /etc/zterm/zterm.conf ]; then cp -p /etc/zterm/zterm.conf /tmp/zcfg-orig/conf.orig; else : > /tmp/zcfg-orig/conf.none; fi; true'
+MD5_ANTES=$($SSH 'mkdir -p /tmp/zcfg-orig && if [ -e /etc/zterm/zterm.conf ]; then cp -p /etc/zterm/zterm.conf /tmp/zcfg-orig/conf.orig && md5sum /etc/zterm/zterm.conf | cut -d" " -f1; else : > /tmp/zcfg-orig/conf.none; echo NONE; fi' 2>/dev/null) || fail "backup do zterm.conf falhou: parei antes de escrever"
+[ -n "$MD5_ANTES" ] || fail "backup sem md5"
 trap 'limpa' EXIT
 trap 'exit 1' INT TERM HUP
 
@@ -54,7 +55,7 @@ if printf '%s\n%s\n' "$P1" "$P2" | grep -qFf - "$OUT"; then fail "PIN apareceu n
 HITS=$(printf '%s\n%s\n' "$P1" "$P2" | $SSH 'grep -rlF -f /dev/stdin /var/log /tmp /etc/zterm 2>/dev/null' || true)
 [ -z "$HITS" ] || fail "PIN achado no aparelho em: $HITS"
 
-for c in cfg_0 cfg_vib_off cfg_fmt_ptbr cfg_som troca_criar0 troca_criada num_ptbr troca_novo p1_errado cancela_novo; do
+for c in cfg_0 cfg_vib_off cfg_fmt_ptbr cfg_som troca_criar0 troca_criada_aviso num_ptbr troca_novo troca_ok_aviso p1_errado atual_errado_cfg cancela_novo cancela_volta idle_aviso; do
   $SSH "cat /tmp/zcfg/$c.raw" > "$D/build/shots/cfg_$c.raw" 2>/dev/null || true
   [ -s "$D/build/shots/cfg_$c.raw" ] && python3 -I "$D/test/fb2png.py" "$D/build/shots/cfg_$c.raw" "$D/build/shots/cfg_$c.png"
   rm -f "$D/build/shots/cfg_$c.raw"
@@ -70,6 +71,8 @@ grep -q "^CHK troca_entrou_wrap=[1-9] cfg_saiu=1 panel_durante=0$" "$OUT" || fai
 grep -q "^CHK criou_pin=1 zterm=0 sh=0 wrap=0 cfg_volta=1 panel_durante=0$" "$OUT" || fail "criar PIN pela troca: sem PIN, sobra de processo, Config nao voltou ou painel de pe"
 grep -q "^CHK p1_abre=1$" "$OUT" || fail "terminal nao abriu com o PIN criado pela troca"
 grep -q "^CHK fim_term_panel=1 zterm=0 wrap=0 sh=0$" "$OUT" || fail "fechar o terminal nao devolveu o painel limpo"
+grep -q "^CHK atual_errado_ainda_pede=[1-9] cfg=0 pin_igual=1$" "$OUT" || fail "PIN atual errado na troca: nao continuou pedindo ou trocou o PIN"
+grep -q "^CHK atual_errado_cfg=1 wrap=0 pin_igual=1$" "$OUT" || fail "PIN atual errado: ESC nao voltou a Config mantendo o PIN"
 grep -q "^CHK trocar2_wrap=[1-9] cfg_saiu=1$" "$OUT" || fail "segunda troca nao entrou"
 grep -q "^CHK trocou_cfg_volta=1 zterm=0 sh=0 wrap=0$" "$OUT" || fail "troca PIN1->PIN2: Config nao voltou ou sobrou processo"
 grep -q "^CHK sair_panel=1 cfg=0$" "$OUT" || fail "SAIR nao devolveu o painel"
@@ -79,10 +82,16 @@ grep -q "^CHK p2_fim_panel=1 zterm=0 wrap=0$" "$OUT" || fail "PIN novo: fim do t
 grep -q "^CHK cancela_cfg_volta=1 wrap=0 zterm=0 pin_igual=1$" "$OUT" || fail "cancelar a troca: PIN mudou, Config nao voltou ou sobrou processo"
 grep -q "^CHK cancela_p2_abre=1$" "$OUT" || fail "cancelar a troca: PIN antigo deixou de abrir"
 grep -q "^CHK cancela_fim_panel=1 cfg=0$" "$OUT" || fail "fim da Config: painel nao voltou sozinho"
+grep -q "^CHK idle_wrap=0 cfg=1 pin_igual=1$" "$OUT" || fail "ociosidade na troca (120 s): nao saiu do gate mantendo o PIN, ou a Config nao voltou"
+grep -q "^CHK idle_fim_panel=1 cfg=0$" "$OUT" || fail "fim apos ociosidade: painel nao voltou sozinho"
 grep -q "^steps: fim" "$OUT" || fail "roteiro nao chegou ao fim"
 
 limpa
 trap - EXIT
 grep -q "^PAINEL_LACOS=1$" "$OUT.fim" || fail "fim: nao ha exatamente 1 laco de painel"
-grep -q "^ZTERM_FINAL=0 WRAP_FINAL=0 CFG_FINAL=0$" "$OUT.fim" || fail "fim: sobrou zterm, zterm-run ou zcfg"
+grep -q "^ZTERM_FINAL=0$" "$OUT.fim" && grep -q "^WRAP_FINAL=0$" "$OUT.fim" && grep -q "^CFG_FINAL=0$" "$OUT.fim" || fail "fim: sobrou zterm, zterm-run ou zcfg"
+MD5_DEPOIS=$($SSH 'if [ -e /etc/zterm/zterm.conf ]; then md5sum /etc/zterm/zterm.conf | cut -d" " -f1; else echo NONE; fi' 2>/dev/null || true)
+[ "$MD5_ANTES" = "$MD5_DEPOIS" ] || fail "zterm.conf nao voltou igual ao do aparelho"
+HITS2=$($SSH 'test -e /etc/zterm/pin && echo PIN_SOBROU || echo SEM_PIN' 2>/dev/null || true)
+[ "$HITS2" = SEM_PIN ] || fail "PIN de teste sobrou no aparelho"
 echo "dev_cfg: ok (ver as capturas cfg_*.png em $D/build/shots)"

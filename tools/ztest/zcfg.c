@@ -89,6 +89,8 @@ enum { KB_VIB, KB_FMT, KB_PIN, KB_SOM, KB_N };
 static int kvib = 1, kfmt;       /* kfmt: 1 = PT-BR */
 static char kmsg[64];            /* erro de gravacao (vermelho); vazio = nada */
 static int want_pin;             /* 1 = saiu para a troca de PIN (codigo 3) */
+static int kmsg_ok;              /* aviso verde (PIN trocado) em vez de vermelho */
+static int kmsg_on;              /* aviso do resultado da troca: some em 3 s ou no proximo toque */
 
 static int kb_at(double x,double y){
   for(int k=0;k<KB_N;k++) if(in(x,y,KB_X+k*(KB_BTN_W+10),KB_BTN_Y,KB_BTN_W,KB_BTN_H)) return k;
@@ -98,7 +100,8 @@ static void kb_block(void){
   const unsigned char*c=bg+(590*SW+5)*4;                      /* cor lisa do fundo, a mesma do canto */
   for(int y=KB_Y;y<KB_Y+KB_H;y++) for(int x=KB_X;x<KB_X+KB_W;x++){ unsigned char*p=fb+y*stride+x*4; p[0]=c[0]; p[1]=c[1]; p[2]=c[2]; }
   drawmono(KB_X,KB_Y+6,"TECLADO",119,115,141);
-  if(kmsg[0]) drawmono(KB_X+monow("TECLADO")+28,KB_Y+6,kmsg,255,138,125);
+  if(kmsg[0]){ if(kmsg_ok) drawmono(KB_X+monow("TECLADO")+28,KB_Y+6,kmsg,117,196,183);
+    else drawmono(KB_X+monow("TECLADO")+28,KB_Y+6,kmsg,255,138,125); }
   const char *n[KB_N]={"Vibrar","Formato","PIN","Som"}, *v[KB_N];
   v[KB_VIB]=kvib?"ligado":"desligado"; v[KB_FMT]=kfmt?"PT-BR":"ISO"; v[KB_PIN]="trocar"; v[KB_SOM]="requer áudio";
   for(int k=0;k<KB_N;k++){
@@ -106,15 +109,26 @@ static void kb_block(void){
     if(som) tile(x,KB_BTN_Y,KB_BTN_W,KB_BTN_H,133,129,150,0);
     else tile(x,KB_BTN_Y,KB_BTN_W,KB_BTN_H,182,164,236,0);
     int tr=som?133:232, tg=som?129:230, tb=som?150:240;
-    drawmono(x+9,KB_BTN_Y+6,n[k],tr,tg,tb);
-    drawmono(x+9,KB_BTN_Y+28,v[k],tr,tg,tb);
+    drawmono(x+9,KB_BTN_Y+4,n[k],tr,tg,tb);     /* 2 linhas: a de baixo termina antes da borda (56 px) */
+    drawmono(x+9,KB_BTN_Y+24,v[k],tr,tg,tb);
   }
 }
 /* grava em zterm.conf e relê do arquivo: a tela mostra o que ficou gravado */
 static void kb_set(const char*key,const char*val){
-  if(zconf_set(ZTERM_CONF,key,val)!=0){ snprintf(kmsg,sizeof kmsg,"não gravei /etc/zterm/zterm.conf"); }
-  else kmsg[0]=0;
+  if(zconf_set(ZTERM_CONF,key,val)!=0){ snprintf(kmsg,sizeof kmsg,"não gravei /etc/zterm/zterm.conf"); kmsg_ok=0; kmsg_on=0; }
+  else { kmsg[0]=0; kmsg_on=0; }
   kb_reload();
+}
+/* resultado da troca de PIN (zcfg-run passa o codigo do zterm): 0 ok; 1 cancelado (nada); outro = falha com motivo */
+static void kb_aviso(int code){
+  kmsg[0]=0; kmsg_on=0; kmsg_ok=0;
+  if(code==1) return;
+  if(code==0){ snprintf(kmsg,sizeof kmsg,"PIN trocado"); kmsg_ok=1; }
+  else if(code==2) snprintf(kmsg,sizeof kmsg,"PIN não foi trocado: tempo esgotado");
+  else if(code==3) snprintf(kmsg,sizeof kmsg,"PIN não foi trocado: não gravei o novo");
+  else if(code==4) snprintf(kmsg,sizeof kmsg,"PIN não foi trocado: sem escrita");
+  else snprintf(kmsg,sizeof kmsg,"PIN não foi trocado (código %d)",code);
+  kmsg_on=1;
 }
 static void kb_tap(int k){
   if(k==KB_VIB){ int nv=!kvib; kb_set("vibrar",nv?"1":"0"); if(nv && kvib) vib(30); }
@@ -199,18 +213,23 @@ static void info(int i){
   }
 }
 
-int main(void){
+int main(int argc,char**argv){
+  int aviso=-1;                                             /* --aviso N: resultado da troca de PIN (zcfg-run) */
+  if(argc>=3 && !strcmp(argv[1],"--aviso")) aviso=atoi(argv[2]);
   if(loadcal()){ fprintf(stderr,"sem /etc/touch.conf\n"); return 4; }
   if(fb_open()) return 1;
   gm=loada8("mono22.a8",(95+19)*MW*MH);
   FILE*f=fopen(SHARE "cfg_badges.raw","rb"); if(f){ badges=malloc(5*26*156*4); if(fread(badges,1,5*26*156*4,f)!=5*26*156*4){free(badges);badges=0;} fclose(f); }
   input_open(IN_MASK,getenv("ZCFG_NOGRAB")?0:1);
   kb_reload();
+  if(aviso>=0) kb_aviso(aviso);
   draw_main();
   double x,y; int code;
   for(;;){
-    int e=wait_ev(IDLE,&x,&y,&code);
+    int e=wait_ev(kmsg_on?3:IDLE,&x,&y,&code);
+    if(!e && kmsg_on){ kmsg_on=0; kmsg[0]=0; kb_block(); continue; }   /* aviso da troca: 3 s */
     if(!e) break;                                            /* 2 min parado: volta ao painel */
+    if(kmsg_on){ kmsg_on=0; kmsg[0]=0; kb_block(); }         /* qualquer toque apaga o aviso */
     if(e==2){ if(code==KEY_HOMEPAGE||code==KEY_HOME) break; continue; }
     if(is_sair(x,y)) break;
     int hit=-1; for(int i=0;i<10;i++) if(in(x,y,tx(i),ty(i),184,168)) hit=i;

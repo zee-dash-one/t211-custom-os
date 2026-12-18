@@ -493,12 +493,9 @@ int zpin_set(const char *pin)
     return 0;
 }
 
-/* modo troca: fase do PIN atual com ok = confere -> ZT_NOVO; fase do novo com ok = gravado -> ZT_SAI_OK */
-int zpin_troca_passo(int fase, int ok)
+int zpin_fim_gate(int trocar, int r)
 {
-    if (fase == ZT_VERIFICA)
-        return ok ? ZT_NOVO : ZT_SEGUE;
-    if (fase == ZT_NOVO && ok)
-        return ZT_SAI_OK;
-    return ZT_SEGUE;
+    if (!trocar)
+        return r == ZG_OK ? -1 : 1;
+    return r;
 }

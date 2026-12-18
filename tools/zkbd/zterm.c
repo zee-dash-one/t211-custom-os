@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
+#include <sys/timerfd.h>
 #include <sys/wait.h>
 #include <termios.h>
 #include <time.h>
@@ -76,6 +77,10 @@ static zrect pop_r;
 static int grip_eat;
 static int trace;                 /* --trace: K <hex> no stderr por tecla enviada (roteiro de teste) */
 static int trocar;                /* --trocar-pin (ruling 36): so confere o PIN atual, grava o novo e sai; sem pty nem shell */
+static int idle_fd = -1;          /* temporizador de ociosidade do gate no modo troca (ruling 37) */
+#define TROCA_IDLE_S 120          /* telas de PIN no modo troca: sem toque por 120 s = sai mantendo o PIN antigo */
+#define TROCA_AVISO_S 3           /* resultado da troca fica na tela ate tocar ou 3 s */
+static int pin_fail = ZG_CANCEL;  /* motivo do fim do gate (ZG_*), devolvido por gate_run */
 
 static void on_signal(int sig) { (void)sig; stop_flag = 1; }
 
@@ -1274,6 +1279,7 @@ static int pin_submit(void)
         }
         if (r == -2) {                 /* sem escrita em /etc/zterm: nada abre */
             snprintf(pin_msg, sizeof pin_msg, "Sem escrita em /etc/zterm: nada aberto");
+            pin_fail = ZG_SEMESCRITA;
             return 1;
         }
         if (r == -1) {
@@ -1311,6 +1317,7 @@ static int pin_submit(void)
         pin_clear();
         if (r == 0) return 0;          /* na troca: 0 = novo gravado, sai sem shell */
         snprintf(pin_msg, sizeof pin_msg, "Nao gravei o PIN em /etc/zterm: nada aberto");
+        pin_fail = ZG_GRAVAR;
         return 1;
     }
     return 2;                          /* bloqueado: ignora o campo */
@@ -1318,7 +1325,7 @@ static int pin_submit(void)
 
 static int gate_key(const zkey *k)
 {
-    if (k->special == ZS_ESC) return 1;
+    if (k->special == ZS_ESC) { pin_fail = ZG_CANCEL; return 1; }
     if (k->special == ZS_ENTER) return pin_submit();
     if (k->special == ZS_BKSP) {
         if (pin_mode != PM_LOCK && pin_len > 0) { pin_buf[--pin_len] = 0; }
@@ -1331,20 +1338,50 @@ static int gate_key(const zkey *k)
     return 2;
 }
 
-/* 0 = liberado; 1 = sair sem shell (cancelado, erro, --seconds ou sinal) */
+static void idle_arm(int secs)
+{
+    struct itimerspec it;
+    memset(&it, 0, sizeof it);
+    it.it_value.tv_sec = secs;
+    timerfd_settime(idle_fd, 0, &it, NULL);
+}
+
+/* resultado da troca (modo --trocar-pin): mensagem na propria tela ate tocar ou 3 s. Cancelar nao mostra nada. */
+static void trocar_aviso(int r)
+{
+    ztouch ev;
+    char m[120];
+    if (r == ZG_OK) snprintf(m, sizeof m, "PIN trocado");
+    else if (r == ZG_OCIOSO) snprintf(m, sizeof m, "PIN nao foi trocado: tempo esgotado (PIN antigo mantido)");
+    else if (r == ZG_GRAVAR) snprintf(m, sizeof m, "PIN nao foi trocado: nao gravei o novo PIN");
+    else if (r == ZG_SEMESCRITA) snprintf(m, sizeof m, "PIN nao foi trocado: sem escrita em /etc/zterm");
+    else return;
+    pin_enter_state(0);               /* zera o campo e o modo; a mensagem vem depois */
+    snprintf(pin_msg, sizeof pin_msg, "%s", m);
+    gate_draw();
+    idle_arm(TROCA_AVISO_S);
+    for (;;) {                        /* o toque que fechou o PIN (soltar) nao conta: so um toque novo */
+        int zr = zinput_wait(&ev, idle_fd);
+        if (zr != 0 || ev.down == 1) break;
+    }
+}
+
+/* motivo do fim: ZG_OK = PIN verificado ou criado; os demais saem sem shell (ver zpin_fim_gate) */
 static int gate_run(int secs, long t0)
 {
     ztouch ev;
     zkey keys[8];
-    int n, i, r;
+    int n, i, r, zr;
+    pin_fail = ZG_CANCEL;
     pin_enter_state(zpin_state());
     zkbd_init(&kst);
     zkbd_set_layer(&kst, 1);          /* 123: digitos (o layout final do PIN vem na Tarefa 9) */
     kv_valid = 0;
     gate_draw();
+    if (trocar) idle_arm(TROCA_IDLE_S);      /* prazo de ociosidade: so reinicia com toque (ticks nao contam) */
     for (;;) {
-        if (stop_flag) return 1;
-        if (secs && zinput_now_ms() - t0 >= secs * 1000L) return 1;
+        if (stop_flag) return ZG_CANCEL;
+        if (secs && zinput_now_ms() - t0 >= secs * 1000L) return ZG_CANCEL;
         if (pin_mode == PM_LOCK) {
             int left = zpin_lock_left();
             if (left == 0) {           /* acabou o bloqueio: volta a pedir */
@@ -1354,11 +1391,14 @@ static int gate_run(int secs, long t0)
             }
             if (left != pin_last_left) { pin_last_left = left; gate_draw(); }
         }
-        if (zinput_wait(&ev, -1) < 0) return 1;
+        zr = zinput_wait(&ev, idle_fd);
+        if (zr < 0) return ZG_CANCEL;
+        if (zr == 1) return ZG_OCIOSO;       /* so o temporizador: nenhum toque no prazo (modo troca) */
         n = zkbd_touch(&kst, &ev, keys, 8);
+        if (trocar && (n > 0 || ev.down == 1)) idle_arm(TROCA_IDLE_S);   /* toque reinicia o prazo */
         for (i = 0; i < n; i++) {
             r = gate_key(&keys[i]);
-            if (r != 2) return r;
+            if (r != 2) return r == 0 ? ZG_OK : pin_fail;
         }
         if (n > 0 || ev.down == 1) gate_draw();
     }
@@ -1486,7 +1526,7 @@ static void usage(void)
 
 int main(int argc, char **argv)
 {
-    int secs = 0, grab = 1, i, zr, rc = 0;
+    int secs = 0, grab = 1, i, zr, rc = 0, gr, act;
     const char *shell = "/bin/sh";
     long t0;
     char slave[64];
@@ -1530,18 +1570,24 @@ int main(int argc, char **argv)
     }
     zkbd_init(&kst);
     zui_open();
-    if (gate_run(secs, t0)) {
-        fprintf(stderr, "%s: sem PIN verificado: nada foi aberto\n", LOG_NAME);
-        zinput_close();
-        zui_close();
-        zfont_close();
-        return 1;
+    /* decisao unica (zpin_fim_gate): modo troca sai aqui com o motivo, antes de qualquer pty/fork */
+    if (trocar) {
+        idle_fd = timerfd_create(CLOCK_MONOTONIC, 0);
+        if (idle_fd < 0) {
+            zinput_close(); zui_close(); zfont_close();
+            return ZG_CANCEL;
+        }
     }
-    if (trocar) {                     /* PIN novo gravado: sai aqui, antes de qualquer pty/fork */
+    gr = gate_run(secs, t0);
+    act = zpin_fim_gate(trocar, gr);
+    if (trocar) trocar_aviso(gr);
+    if (act >= 0) {
+        if (!trocar) fprintf(stderr, "%s: sem PIN verificado: nada foi aberto\n", LOG_NAME);
         zinput_close();
         zui_close();
         zfont_close();
-        return 0;
+        if (idle_fd >= 0) close(idle_fd);
+        return act;
     }
 
     if (open_pty(slave, sizeof slave) < 0) {

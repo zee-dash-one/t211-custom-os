@@ -377,19 +377,23 @@ static void test_pin_not_in_files(void)
     wipe_dir();
 }
 
-/* modo troca (ruling 36): so confere o atual e grava o novo; sair ok so depois do novo gravado */
-static void test_troca_passo(void)
+/* fim do gate (ruling 36/37): modo normal abre o pty so com r == ZG_OK; modo troca nunca abre o pty,
+   sai com o proprio codigo (0 = trocado, ou o motivo da falha, que vai para o zcfg-run) */
+static void test_fim_gate(void)
 {
-    CHECK(zpin_troca_passo(ZT_VERIFICA, 1) == ZT_NOVO);      /* atual certo -> pede o novo */
-    CHECK(zpin_troca_passo(ZT_VERIFICA, 0) == ZT_SEGUE);     /* atual errado -> segue pedindo */
-    CHECK(zpin_troca_passo(ZT_NOVO, 1) == ZT_SAI_OK);        /* novo gravado -> sai */
-    CHECK(zpin_troca_passo(ZT_NOVO, 0) == ZT_SEGUE);         /* nao gravou -> segue, nunca sai ok */
-    /* nunca sai ok sem o novo: so ZT_NOVO com ok=1 chega em ZT_SAI_OK */
-    for (int f = 0; f <= 1; f++)
-        for (int ok = 0; ok <= 1; ok++) {
-            int r = zpin_troca_passo(f, ok);
-            CHECK(r != ZT_SAI_OK || (f == ZT_NOVO && ok == 1));
-        }
+    CHECK(zpin_fim_gate(0, ZG_OK) == -1);                    /* abre o pty */
+    CHECK(zpin_fim_gate(0, ZG_CANCEL) == 1);
+    CHECK(zpin_fim_gate(0, ZG_OCIOSO) == 1);
+    CHECK(zpin_fim_gate(0, ZG_GRAVAR) == 1);
+    CHECK(zpin_fim_gate(0, ZG_SEMESCRITA) == 1);
+    CHECK(zpin_fim_gate(1, ZG_OK) == ZG_OK);                 /* troca feita: sai 0, sem pty */
+    CHECK(zpin_fim_gate(1, ZG_CANCEL) == ZG_CANCEL);
+    CHECK(zpin_fim_gate(1, ZG_OCIOSO) == ZG_OCIOSO);
+    CHECK(zpin_fim_gate(1, ZG_GRAVAR) == ZG_GRAVAR);
+    CHECK(zpin_fim_gate(1, ZG_SEMESCRITA) == ZG_SEMESCRITA);
+    for (int t = 0; t <= 1; t++)                             /* nenhum r abre o pty no modo troca */
+        for (int r = 0; r <= 4; r++)
+            CHECK(t == 0 || zpin_fim_gate(t, r) >= 0);
 }
 
 int main(void)
@@ -412,7 +416,7 @@ int main(void)
     test_expiry_counts_one();
     test_iter_absurd();
     test_pin_not_in_files();
-    test_troca_passo();
+    test_fim_gate();
     if (fails_n) { fprintf(stderr, "test_zpin: %d falha(s)\n", fails_n); return 1; }
     printf("test_zpin ok\n");
     return 0;

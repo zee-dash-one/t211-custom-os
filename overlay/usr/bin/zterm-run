@@ -1,6 +1,6 @@
 #!/bin/sh
 # zterm-run: para o painel, abre o terminal (zterm: PIN antes de qualquer shell) e SEMPRE religa o painel.
-# Sem argumentos: abre o terminal. Argumento unico "trocar-pin" (literal; outro qualquer = recusado):
+# Sem argumentos: abre o terminal. (Troca: sai com o codigo do zterm; 0 = trocado, senao o motivo.) Argumento unico "trocar-pin" (literal; outro qualquer = recusado):
 # o zterm so confere o PIN atual, grava o novo e sai, sem shell. Nesse modo o painel so volta se estava
 # de pe ao chamar (quem chama, o zcfg-run, ja parou a Config e a religa depois).
 # Sem entradas do ambiente: caminhos fixos. Uma instancia por vez (lock em /var/run).
@@ -94,4 +94,6 @@ vivo() {                          # existe e nao e zumbi (zumbi ja morreu para o
 WD=$!
 
 wait "$ZP"
+RC=$?
+[ -n "$ZARGS" ] && exit $RC       # troca de PIN: o codigo do zterm (motivo da falha) segue para o zcfg-run
 exit 0

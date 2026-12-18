@@ -24,25 +24,30 @@ TERMINAL() { T 784 42; }
 CONFIG() { ztap 900 50 >/dev/null; sleep 1.5; }   # canto do painel (zgate) abre a Config
 VIB=117; FMT=313; PINB=509; SOM=705; BTN_Y=564   # bloco TECLADO: centro de cada controle
 SAIR() { T 908 554; sleep 1; }
+# contagens: o zterm e o zcfg aparecem com argumentos (zterm --trocar-pin, zcfg --aviso N); zterm-run/zcfg-run nao contam
 n_start() { ps | grep -c '[{]S90panel}' || true; }   # laco do painel (subshell {S90panel})
 n_sh()    { ps | grep -c '[s]h -l' || true; }
-n_zt()    { ps | grep -c ' /usr/bin/zterm$' || true; }
+n_zt()    { ps | grep '[/]usr/bin/zterm' | grep -vc 'zterm-run' || true; }
 n_wrap()  { ps | grep -c '[z]term-run' || true; }
-n_cfg()   { ps | grep -c ' /usr/bin/zcfg$' || true; }
+n_cfg()   { ps | grep '[/]usr/bin/zcfg' | grep -vc 'zcfg-run' || true; }
 conf()    { sed -n "s/^$1=//p" /etc/zterm/zterm.conf 2>/dev/null | tail -1; }
-# terminal aberto com PIN: 1 se abriu o shell (sh -l), depois mata o zterm (TERM) e espera o painel
+pin_md5() { md5sum /etc/zterm/pin | cut -d' ' -f1; }
+# terminal aberto com PIN: 1 se abriu o shell (sh -l)
 abre_term() {
   TERMINAL; sleep 1.5
   digits "$1"; ENTER_PIN; sleep 2
-  ABRIU=$(n_sh)
-  echo "$ABRIU"
+  n_sh
 }
+# mata o terminal (TERM) e espera o painel voltar
 fecha_term() {
-  ZP=$(ps | grep ' /usr/bin/zterm$' | grep -v grep | awk '{print $1}' | head -1)
+  ZP=$(ps | grep '[/]usr/bin/zterm' | grep -v 'zterm-run' | awk '{print $1}' | head -1)
   [ -n "$ZP" ] && kill "$ZP" 2>/dev/null || true
   i=0; while [ "$(n_wrap)" != 0 ] && [ $i -lt 40 ]; do sleep 0.1; i=$((i+1)); done
   sleep 1
 }
+# PIN1 com o primeiro digito trocado (errado, mas com 12 digitos)
+FIRST=${P1%"${P1#?}"}
+PWRONG="$(( (FIRST + 1) % 10 ))${P1#?}"
 
 # seguranca: nao toca num PIN real
 if [ -e /etc/zterm/pin ]; then echo "PIN_EXISTENTE: parei sem tocar"; exit 2; fi
@@ -62,14 +67,14 @@ T $FMT $BTN_Y; echo "CHK fmt_ptbr=$(conf numfmt) cfg=$(n_cfg)"; cap cfg_fmt_ptbr
 # 4) Som: travado, nao muda conf nem fecha a tela
 T $SOM $BTN_Y; echo "CHK som_conf=$(conf numfmt)/$(conf vibrar) cfg=$(n_cfg)"; cap cfg_som
 
-# 5) PIN: sem PIN ainda -> Config sai, a troca cria o PIN (dois toques) e sai; a Config volta
+# 5) PIN: sem PIN ainda -> Config sai, a troca cria o PIN (dois toques) e sai; a Config volta com o aviso
 T $PINB $BTN_Y; sleep 2
 echo "CHK troca_entrou_wrap=$(n_wrap) cfg_saiu=$(test "$(n_cfg)" = 0 && echo 1 || echo 0) panel_durante=$(n_start)"
 cap troca_criar0
 digits "$P1"; ENTER_PIN; sleep 0.5
-digits "$P1"; ENTER_PIN; sleep 2
+digits "$P1"; ENTER_PIN; sleep 4
 echo "CHK criou_pin=$(test -e /etc/zterm/pin && echo 1 || echo 0) zterm=$(n_zt) sh=$(n_sh) wrap=$(n_wrap) cfg_volta=$(n_cfg) panel_durante=$(n_start)"
-cap troca_criada
+cap troca_criada_aviso
 SAIR
 
 # 6) PIN criado abre o terminal; o numero aparece no formato do zterm.conf (PT-BR)
@@ -81,16 +86,26 @@ cap num_ptbr
 fecha_term
 echo "CHK fim_term_panel=$(n_start) zterm=$(n_zt) wrap=$(n_wrap) sh=$(n_sh)"
 
-# 7) trocar com o PIN atual certo: PIN1 -> PIN2 (o painel fica parado; a Config volta no fim)
+# 7) troca com PIN atual ERRADO: continua pedindo (sem trocar); ESC volta sem aviso e PIN igual
+ANTES=$(pin_md5)
 CONFIG; T $PINB $BTN_Y; sleep 2
+digits "$PWRONG"; ENTER_PIN; sleep 2
+echo "CHK atual_errado_ainda_pede=$(n_wrap) cfg=$(n_cfg) pin_igual=$(test "$ANTES" = "$(pin_md5)" && echo 1 || echo 0)"
+ESC_PIN; sleep 2.5
+echo "CHK atual_errado_cfg=$(n_cfg) wrap=$(n_wrap) pin_igual=$(test "$ANTES" = "$(pin_md5)" && echo 1 || echo 0)"
+cap atual_errado_cfg
+
+# 8) troca com o PIN atual certo: PIN1 -> PIN2; o resultado aparece na Config
+T $PINB $BTN_Y; sleep 2
 echo "CHK trocar2_wrap=$(n_wrap) cfg_saiu=$(test "$(n_cfg)" = 0 && echo 1 || echo 0)"
 digits "$P1"; ENTER_PIN; sleep 1; cap troca_novo
 digits "$P2"; ENTER_PIN; sleep 0.5
-digits "$P2"; ENTER_PIN; sleep 2
+digits "$P2"; ENTER_PIN; sleep 4
 echo "CHK trocou_cfg_volta=$(n_cfg) zterm=$(n_zt) sh=$(n_sh) wrap=$(n_wrap)"
+cap troca_ok_aviso
 SAIR; echo "CHK sair_panel=$(n_start) cfg=$(n_cfg)"
 
-# 8) PIN1 agora falha (sem shell); PIN2 abre
+# 9) PIN1 agora falha (sem shell); PIN2 abre
 TERMINAL; sleep 1.5
 digits "$P1"; ENTER_PIN; sleep 2; cap p1_errado
 echo "CHK p1_errado_sh=$(n_sh) zterm=$(n_zt)"
@@ -100,19 +115,27 @@ echo "CHK p2_abre=$(abre_term "$P2")"
 fecha_term
 echo "CHK p2_fim_panel=$(n_start) zterm=$(n_zt) wrap=$(n_wrap)"
 
-# 9) cancelar a troca no novo PIN mantem o antigo (PIN2)
-ANTES=$(md5sum /etc/zterm/pin | cut -d' ' -f1)
+# 10) cancelar a troca no novo PIN mantem o antigo (PIN2), sem aviso de sucesso
+ANTES=$(pin_md5)
 CONFIG; T $PINB $BTN_Y; sleep 2
 digits "$P2"; ENTER_PIN; sleep 1
 digits "$P1"; ENTER_PIN; sleep 1; cap cancela_novo
-ESC_PIN; sleep 2
-echo "CHK cancela_cfg_volta=$(n_cfg) wrap=$(n_wrap) zterm=$(n_zt) pin_igual=$(test "$ANTES" = "$(md5sum /etc/zterm/pin | cut -d' ' -f1)" && echo 1 || echo 0)"
+ESC_PIN; sleep 2.5
+echo "CHK cancela_cfg_volta=$(n_cfg) wrap=$(n_wrap) zterm=$(n_zt) pin_igual=$(test "$ANTES" = "$(pin_md5)" && echo 1 || echo 0)"
+cap cancela_volta
 SAIR
 echo "CHK cancela_p2_abre=$(abre_term "$P2")"
 fecha_term
 echo "CHK cancela_fim_panel=$(n_start) cfg=$(n_cfg)"
 
-for c in cfg_0 cfg_vib_off cfg_fmt_ptbr cfg_som troca_criar0 troca_criada num_ptbr troca_novo p1_errado cancela_novo; do
-  [ -s "$D/$c.raw" ] || echo "sem captura: $c"
-done
+# 11) ociosidade na troca (120 s sem toque): sai mantendo o PIN antigo e avisa "tempo esgotado"
+ANTES=$(pin_md5)
+CONFIG; T $PINB $BTN_Y; sleep 2
+digits "$P2"; ENTER_PIN; sleep 1
+sleep 124                  # zterm sai em 120 s + 3 s do aviso; o aviso da Config dura 3 s
+echo "CHK idle_wrap=$(n_wrap) cfg=$(n_cfg) pin_igual=$(test "$ANTES" = "$(pin_md5)" && echo 1 || echo 0)"
+cap idle_aviso
+SAIR
+echo "CHK idle_fim_panel=$(n_start) cfg=$(n_cfg)"
+
 echo "steps: fim"
