@@ -58,7 +58,7 @@ key("space"); out.append("sleep 0.3")
 key("c_61"); out.append("sleep 0.3")                     # a
 key("c_e7"); out.append("sleep 0.3")                     # ç
 out.append("ztap hold %d %d 450 >/dev/null; sleep 0.6" % keys[("c_61", 0)])   # segurar a: popup
-out.append("cap popup"); tap(*POPUP_A_TIL); out.append("sleep 0.5")              # escolhe ã
+out.append("cap popup"); out.append("sleep 2"); out.append("cap popup2"); tap(*POPUP_A_TIL); out.append("sleep 0.5")              # escolhe ã
 key("c_6f"); out.append("sleep 0.3")                    # o
 out.append("cap digitou")
 key("enter"); out.append("sleep 1")
@@ -73,6 +73,12 @@ out.append("cap colou")
 key("ctrl"); key("c_63"); out.append("sleep 0.8")      # Ctrl+C sem selecao: cancela a linha (nada executa)
 out.append("cap cancelou")
 key("ctrl"); key("c_6c"); out.append("sleep 0.5")      # Ctrl+L: limpa a tela
+# macros com o arquivo PADRAO (overlay; o dev_macros.sh so roda depois e restaura): abre o painel e roda Disco
+tap(570, 485); out.append("sleep 1.2")                      # tecla de macros (centro da gaveta)
+out.append("cap macros_padrao")
+tap(388, 446); out.append("sleep 1.5")                      # slot 1 = Disco na ordem do overlay
+out.append("cap macros_disco_padrao")
+tap(60, 440); out.append("sleep 0.8")                       # teclado: volta a gaveta (o exit tem de ir para o shell)
 for ident in ("c_65", "c_78", "c_69", "c_74"):         # e x i t
     key(ident)
 key("enter"); out.append("sleep 5")

@@ -34,7 +34,7 @@ $SSH 'cat > /tmp/zaceite_steps.sh && chmod 755 /tmp/zaceite_steps.sh' < "$D/buil
 printf '%s\n' "$PIN" | $SSH 'sh /tmp/zaceite_steps.sh' > "$OUT" 2>&1 || true
 if printf '%s\n' "$PIN" | grep -qFf - "$OUT"; then fail "PIN apareceu na saida do teste"; fi
 cat "$OUT"
-for n in popup digitou saida sel_palavra colou cancelou; do
+for n in popup popup2 digitou saida sel_palavra colou cancelou macros_padrao macros_disco_padrao; do
   $SSH "cat /tmp/zaceite/$n.raw" > "$D/build/shots/aceite_$n.raw" 2>/dev/null || true
   [ -s "$D/build/shots/aceite_$n.raw" ] && python3 -I "$D/test/fb2png.py" "$D/build/shots/aceite_$n.raw" "$D/build/shots/aceite_$n.png"
   rm -f "$D/build/shots/aceite_$n.raw"
