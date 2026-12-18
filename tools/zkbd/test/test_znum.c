@@ -442,6 +442,52 @@ static int test_r2(const char *conf)
     return 0;
 }
 
+
+/* ---- rodada 3: R34 residuo de ponto flutuante, pi 1/x, borda de 1e15, conf de 511 bytes sem \n final ---- */
+static int test_r3(const char *conf)
+{
+    znum z;
+    char o[600], line[512], back[600];
+    int k;
+
+    /* R34: |v| < 1e-13 vira 0 (residuo de ponto flutuante) */
+    znum_init(&z, ZF_ISO); znum_set_mode(&z, ZN_CALC);
+    calc(&z, "0.1 + 0.2 - 0.3 =");
+    CHECK(z.err == 0 && z.evald && z.res == 0);
+    CHECK(znum_send_text(&z, o, sizeof o) == 0 && strcmp(o, "0") == 0);
+    znum_init(&z, ZF_ISO); znum_set_mode(&z, ZN_CALC);
+    calc(&z, "1.1 - 1 - 0.1 =");
+    CHECK(z.err == 0 && z.res == 0);
+    /* 1/10^11 e 1/10^12 continuam muito pequeno (nao viram 0) */
+    znum_init(&z, ZF_ISO); znum_set_mode(&z, ZN_CALC);
+    calc(&z, "1 / 1 0 ^ 1 2 =");
+    CHECK(z.err == 1 && strcmp(z.errmsg, "muito pequeno") == 0);
+
+    /* pi 1/x sem * : 1/x aplica a pi, nunca concatena "π1/(" */
+    znum_init(&z, ZF_ISO); znum_set_mode(&z, ZN_CALC);
+    calc(&z, "π 1/x");
+    CHECK(strstr(z.raw, "π1/(") == NULL);
+    calc(&z, "=");
+    CHECK(z.err == 0 && fabs(z.res - 1 / 3.14159265358979) < 1e-12);
+
+    /* borda R31: 10^15 - 0.5 arredonda para 1e15 = muito grande; 10^15 - 1 cabe */
+    znum_init(&z, ZF_ISO); znum_set_mode(&z, ZN_CALC);
+    calc(&z, "1 0 ^ 1 5 - 0 . 5 =");
+    CHECK(z.err == 1 && strcmp(z.errmsg, "muito grande") == 0);
+    znum_init(&z, ZF_ISO); znum_set_mode(&z, ZN_CALC);
+    calc(&z, "1 0 ^ 1 5 - 1 =");
+    CHECK(z.err == 0 && znum_send_text(&z, o, sizeof o) == 0 && strcmp(o, "999999999999999") == 0);
+
+    /* conf: linha de 511 bytes sem \n no fim; gravar nao pode criar linha de 512 que trava a leitura */
+    line[0] = '/'; line[1] = '/';
+    for (k = 2; k < 511; k++) line[k] = 'a';
+    line[511] = '\0';
+    CHECK(write_file(conf, line));
+    CHECK(znum_conf_save(conf, ZF_PTBR) == -1);
+    CHECK(read_all(conf, back, sizeof back) && strlen(back) == 511 && strcmp(back, line) == 0);
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 2) {
@@ -454,6 +500,7 @@ int main(int argc, char **argv)
     path_conf_review = argv[1];
     if (test_review() != 0) return 1;
     if (test_r2(argv[1]) != 0) return 1;
+    if (test_r3(argv[1]) != 0) return 1;
     printf("test_znum: %d checagens ok\n", n_ok);
     return 0;
 }

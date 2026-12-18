@@ -137,6 +137,8 @@ int znum_fmt(double v, int fmt, char *out, size_t n)
     if (v != 0 && fabs(v) < ZN_TINY)
         return -1;
     iso_fmt(v, iso, sizeof iso);
+    if (fabs(strtod(iso, NULL)) >= ZN_BIG)          /* 999999999999999.5 mostraria 1000000000000000 */
+        return -1;
     if (fmt == ZF_PTBR)
         return to_ptbr(iso, out, n);
     if (strlen(iso) + 1 > n)
@@ -399,6 +401,16 @@ void znum_inv(znum *z)
         replace_raw(z, out);
         return;
     }
+    if (ends_pi(z)) {                       /* 1/x aplica ao pi: π vira 1/(π), nunca π1/( */
+        snprintf(out, sizeof out, "%.*s1/(" PI_UTF8 ")", z->nraw - 2, z->raw);
+        replace_raw(z, out);
+        return;
+    }
+    if (ends_value(z)) {                    /* fecha em ')': 1/x do bloco inteiro */
+        snprintf(out, sizeof out, "1/(%s)", z->raw);
+        replace_raw(z, out);
+        return;
+    }
     if ((size_t)z->nraw + 3 > ZN_EXPR_MAX) {
         set_err(z, "expressão longa");
         return;
@@ -454,9 +466,15 @@ int znum_eval(znum *z)
         set_err(z, msg[0] ? msg : "erro");
         return -1;
     }
-    if (fabs(v) >= ZN_BIG) {
-        set_err(z, "muito grande");
-        return -1;
+    if (fabs(v) < 1e-13)                      /* R34: residuo de ponto flutuante (0.1+0.2-0.3) vira 0 */
+        v = 0;
+    {
+        char rnd[64];
+        iso_fmt(v, rnd, sizeof rnd);          /* o que aparece arredondado: >= 1e15 e muito grande */
+        if (fabs(v) >= ZN_BIG || fabs(strtod(rnd, NULL)) >= ZN_BIG) {
+            set_err(z, "muito grande");
+            return -1;
+        }
     }
     if (v != 0 && fabs(v) < ZN_TINY) {       /* nunca 0 silencioso */
         set_err(z, "muito pequeno");
@@ -719,8 +737,13 @@ int znum_conf_save(const char *path, int fmt)
         o = e < len ? e + 1 : e;
     }
     if (!found) {
-        if (cur && neu[cur - 1] != '\n' && cur + 1 < sizeof neu)
+        if (cur && neu[cur - 1] != '\n') {
+            const char *nl = strrchr(neu, '\n');
+            size_t lastlen = nl ? (size_t)(neu + cur - (nl + 1)) : cur;
+            if (lastlen + 1 >= ZN_CONF_LINE)   /* o \n do fim faria uma linha de 512 bytes: nao grava */
+                return -1;
             neu[cur++] = '\n';
+        }
         if (snprintf(neu + cur, sizeof neu - cur, "numfmt=%s\n", val) >= (int)(sizeof neu - cur))
             return -1;
         cur = strlen(neu);

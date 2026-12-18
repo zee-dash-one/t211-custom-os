@@ -314,10 +314,11 @@ static void draw_value_in(zrect v)
     zui_rrect(v, 9, C_DEEP, 1);
     if (z.mode != ZN_CALC) {
         /* NUM: os ultimos digitos ficam visiveis; erro (ex.: NUM acima de 256) aparece embaixo */
-        draw_fit(v.x + 10, v.y + (v.h - 18) / 2, v.w - 20, PX_KEY + 1, 14, 1, 0, C_TERM, z.raw);
+        /* com erro: numero em cima e erro embaixo, sem sobrepor (menor da rodada 3) */
+        draw_fit(v.x + 10, z.err ? v.y + 1 : v.y + (v.h - 18) / 2, v.w - 20, PX_KEY + 1, 14, 1, 0, C_TERM, z.raw);
         if (z.err) {
             snprintf(s, sizeof s, "erro  %s", z.errmsg);
-            draw_fit(v.x + 10, v.y + v.h - 16, v.w - 20, 12, 9, 0, 1, C_FAIL, s);
+            draw_fit(v.x + 10, v.y + v.h - 13, v.w - 20, 12, 9, 0, 1, C_FAIL, s);
         }
         return;
     }
