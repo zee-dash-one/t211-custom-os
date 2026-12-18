@@ -1070,6 +1070,7 @@ static void kbd_refresh(int force)
         if (has) zkbd_popup_draw(&kst);
     } else {
         zkbd_draw(kbd_uniao(ov.pressed_key, nv.pressed_key), &nv);
+        if (has) zkbd_popup_draw(&kst);       /* popup sempre por cima da gaveta: o desenho parcial nao pode cobri-lo */
     }
 }
 
