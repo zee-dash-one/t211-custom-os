@@ -1,0 +1,33 @@
+#!/bin/sh
+# Abre a tela de Config por cima do painel e devolve o painel ao sair (tambem em falha ou sinal).
+# zcfg sai com 3 quando o bloco TECLADO pede a troca de PIN: zterm-run trocar-pin (so o PIN atual, o novo
+# e a gravacao, sem shell) e a Config volta com o resultado (--aviso N: 0 trocado, 1 cancelado, outro = motivo).
+# Um so desenhador por vez: o painel fica parado enquanto a Config roda.
+PANEL=/etc/init.d/S90panel
+LOG=/var/log/ztest.log
+loops() { ps 2>/dev/null | grep '[{]S90panel}' | awk '{print $1}'; }
+# para o painel e derruba qualquer laco (o stop so mira o pid file)
+panel_stop() {
+  $PANEL stop >/dev/null 2>&1
+  for p in $(loops); do kill -9 "$p" 2>/dev/null; done
+}
+# religa o painel uma vez so (sinais repostos ao padrao no subshell: o cleanup os ignora)
+panel_start() {
+  [ -n "$(loops)" ] && return 0
+  ( trap - INT TERM HUP EXIT; exec $PANEL start ) >/dev/null 2>&1
+}
+cleanup() { trap '' EXIT INT TERM HUP; panel_start; }
+trap cleanup EXIT
+trap 'exit 1' INT TERM HUP
+
+panel_stop
+AV=""
+while :; do
+  if [ -n "$AV" ]; then /usr/bin/zcfg --aviso "$AV" >>$LOG 2>&1
+  else /usr/bin/zcfg >>$LOG 2>&1; fi
+  [ $? -eq 3 ] || break
+  /usr/bin/zterm-run trocar-pin >>$LOG 2>&1
+  AV=$?
+  panel_stop
+done
+panel_start
