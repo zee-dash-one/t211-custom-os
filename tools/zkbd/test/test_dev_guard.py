@@ -12,12 +12,18 @@ FAKE = '''#!/bin/sh
 for a; do last="$a"; done
 printf '%s\\n' "$last" >> "$DEVGUARD_LOG"
 cat >/dev/null 2>&1 || true
-case "$last" in *"test -e /etc/zterm/pin"*) exit 0 ;; esac
+case "$last" in *"test -e /etc/zterm/pin"*)
+  case "$DEVGUARD_MODE" in
+    pin) echo PIN_SIM; exit 0 ;;      # PIN existe
+    falha) exit 255 ;;                # ssh falhou (nao e "sem PIN")
+    *) exit 0 ;;                      # resposta vazia: nao e SEM_PIN explicito
+  esac ;;
+esac
 exit 0
 '''
 
 
-def run(script, tmp):
+def run(script, tmp, mode):
     fake_dir = os.path.join(tmp, "bin")
     os.makedirs(fake_dir, exist_ok=True)
     ssh = os.path.join(fake_dir, "ssh")
@@ -26,31 +32,36 @@ def run(script, tmp):
     os.chmod(ssh, 0o755)
     log = os.path.join(tmp, "remoto.log")
     open(log, "w").close()
-    env = dict(os.environ, PATH=fake_dir + os.pathsep + os.environ.get("PATH", ""), DEVGUARD_LOG=log)
+    env = dict(os.environ, PATH=fake_dir + os.pathsep + os.environ.get("PATH", ""), DEVGUARD_LOG=log, DEVGUARD_MODE=mode)
     p = subprocess.run(["sh", script], cwd=ZKBD, env=env, stdin=subprocess.DEVNULL,
                        capture_output=True, text=True, timeout=600)
     with open(log, encoding="utf-8") as f:
         cmds = [c for c in f.read().split("\n") if c]
-    bad = [c for c in cmds if c != GUARD]
+    bad = [c for c in cmds if "test -e /etc/zterm/pin" not in c]
     return p.returncode, cmds, bad
+
+
+MODES = ("pin", "falha", "vazio")
 
 
 def main(argv):
     scripts = argv or sorted(glob.glob(os.path.join(HERE, "dev_*.sh")))
     falhas = 0
     for s in scripts:
-        with tempfile.TemporaryDirectory() as tmp:
-            rc, cmds, bad = run(os.path.abspath(s), tmp)
-        nome = os.path.basename(s)
-        if bad or rc == 0:
-            falhas += 1
-            print("FALHOU %s: rc=%d, comandos remotos alem da guarda: %s" % (nome, rc, bad[:4]))
-        else:
-            print("ok %s: rc=%d, so a guarda (%d comando)" % (nome, rc, len(cmds)))
+        for mode in MODES:
+            with tempfile.TemporaryDirectory() as tmp:
+                rc, cmds, bad = run(os.path.abspath(s), tmp, mode)
+            nome = os.path.basename(s)
+            # fail-closed: so SEM_PIN explicito libera o roteiro; qualquer outra resposta para antes
+            if bad or rc == 0:
+                falhas += 1
+                print("FALHOU %s [%s]: rc=%d, comandos remotos alem da guarda: %s" % (nome, mode, rc, bad[:4]))
+            else:
+                print("ok %s [%s]: rc=%d, so a guarda (%d comando)" % (nome, mode, rc, len(cmds)))
     if falhas:
-        print("test_dev_guard: %d roteiro(s) mexem no aparelho com PIN existente" % falhas)
+        print("test_dev_guard: %d caso(s) mexem no aparelho sem SEM_PIN explicito" % falhas)
         return 1
-    print("test_dev_guard: todos os roteiros param sem tocar no PIN existente")
+    print("test_dev_guard: todos os roteiros param sem SEM_PIN explicito (PIN, ssh falho, resposta vazia)")
     return 0
 
 

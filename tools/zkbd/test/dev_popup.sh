@@ -7,7 +7,8 @@ set -eu
 D=$(cd "$(dirname "$0")/.." && pwd)
 H="-i /home/melchior/.ssh/id_tablet_ed25519 -o IdentitiesOnly=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=8"
 SSH="ssh $H -p 22 root@192.168.2.46"
-if $SSH 'test -e /etc/zterm/pin'; then echo "PIN_EXISTENTE no aparelho: parei sem tocar nele" >&2; exit 2; fi
+G=$($SSH 'if test -e /etc/zterm/pin; then echo PIN_SIM; else echo SEM_PIN; fi' 2>/dev/null) || G=ERRO
+if [ "$G" != SEM_PIN ]; then echo "guarda do PIN nao respondeu SEM_PIN (PIN existe ou ssh falhou): parei sem tocar nele" >&2; exit 2; fi
 fail() { echo "FALHOU: $1" >&2; exit 1; }
 
 make -s -C "$D" arm

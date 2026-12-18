@@ -22,7 +22,8 @@ $ARM -O2 -static -Wall -I"$R/tools/ztest" "$R/tools/ztest/zgate.c" -o "$D/build/
 $ARM -O2 -static -Wall "$R/tools/fbui/fbtext.c" -o "$D/build/arm/fbtext" -lm 2>/dev/null
 $STRIP "$D/build/arm/zgate" "$D/build/arm/fbtext"
 
-if $SSH 'test -e /etc/zterm/pin'; then echo "PIN_EXISTENTE no aparelho: parei sem tocar nele" >&2; exit 2; fi
+G=$($SSH 'if test -e /etc/zterm/pin; then echo PIN_SIM; else echo SEM_PIN; fi' 2>/dev/null) || G=ERRO
+if [ "$G" != SEM_PIN ]; then echo "guarda do PIN nao respondeu SEM_PIN (PIN existe ou ssh falhou): parei sem tocar nele" >&2; exit 2; fi
 
 # implantacao (cat > .new; mv): binarios stripped e scripts; versao anterior guardada no aparelho
 $SSH 'mkdir -p /tmp/zpin/old && cp -f /usr/bin/zterm-run /usr/bin/zgate /usr/bin/fbtext /etc/init.d/S90panel /tmp/zpin/old/ 2>/dev/null; true'

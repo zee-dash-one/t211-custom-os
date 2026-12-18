@@ -21,7 +21,8 @@ limpa() {   # sempre: PIN de teste fora, clip restaurado. So mata o zterm (o wra
 }
 
 make -s -C "$D" arm
-if $SSH 'test -e /etc/zterm/pin'; then echo "PIN_EXISTENTE no aparelho: parei sem tocar nele" >&2; exit 2; fi
+G=$($SSH 'if test -e /etc/zterm/pin; then echo PIN_SIM; else echo SEM_PIN; fi' 2>/dev/null) || G=ERRO
+if [ "$G" != SEM_PIN ]; then echo "guarda do PIN nao respondeu SEM_PIN (PIN existe ou ssh falhou): parei sem tocar nele" >&2; exit 2; fi
 $SSH 'mkdir -p /tmp/zsel && if [ -e /var/lib/zterm/clip ]; then cp -p /var/lib/zterm/clip /tmp/zsel/clip.orig; fi; true'
 trap 'limpa' EXIT
 trap 'exit 1' INT TERM HUP
