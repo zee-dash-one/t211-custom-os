@@ -24,6 +24,7 @@
 #define STEP_Y 43
 #define VIB_MS 15
 #define PX_KEY 17
+#define ELLIPSIS_TXT "\xe2\x80\xa6"
 #define PX_SMALL 12
 #define MAXB 40
 #define MAXP 30
@@ -292,40 +293,53 @@ static void draw_btn(const nbtn *b)
         draw_text_c(r, px, t, b->lab);
 }
 
-/* visor: o que nao cabe na caixa sai pela esquerda (recorte), o envio nao muda */
+/* texto que nunca passa de maxw: reduz a fonte ate minpx; se ainda nao cabe, reticencias
+   (tail=0 mostra o inicio; tail=1 mostra o fim). right: alinhado a direita dentro de maxw */
+static void draw_fit(int x, int y, int maxw, int maxpx, int minpx, int tail, int right, int col, const char *s)
+{
+    char out[ZN_OUT_MAX + 8];
+    int px = znum_fit_px(s, maxw, maxpx, minpx, text_w);
+    if (px < 0)
+        px = minpx;
+    if (znum_clip(s, px, maxw, tail, text_w, out, sizeof out) < 0)
+        return;
+    if (right)
+        x += maxw - text_w(px, out);
+    zui_text(px, x, y, col, out);
+}
+
 static void draw_value_in(zrect v)
 {
-    char s[ZN_OUT_MAX + 16], shown[ZN_OUT_MAX];
-    if (z.mode != ZN_CALC) {
-        zui_rrect(v, 9, C_DEEP, 1);
-        snprintf(s, sizeof s, "%.*s", z.nraw, z.raw);
-        zui_text(PX_KEY + 1, v.x + 10, v.y + (v.h - 18) / 2, C_TERM, s);
-        return;
-    }
+    char shown[ZN_OUT_MAX], s[ZN_OUT_MAX + 16];
     zui_rrect(v, 9, C_DEEP, 1);
-    {
-        int ew, rw;
-        double pv = 0;
-        char res[128];
-        if (znum_show(&z, 1, shown, sizeof shown) != 0)
-            snprintf(shown, sizeof shown, "...");
-        ew = text_w(15, shown);
-        zui_text(15, v.x + v.w - 10 - ew, v.y + 6, C_TXT2, shown);
+    if (z.mode != ZN_CALC) {
+        /* NUM: os ultimos digitos ficam visiveis; erro (ex.: NUM acima de 256) aparece embaixo */
+        draw_fit(v.x + 10, v.y + (v.h - 18) / 2, v.w - 20, PX_KEY + 1, 14, 1, 0, C_TERM, z.raw);
         if (z.err) {
             snprintf(s, sizeof s, "erro  %s", z.errmsg);
-            rw = text_w(12, s);
-            zui_text(12, v.x + v.w - 10 - rw, v.y + 34, C_FAIL, s);
-            return;
+            draw_fit(v.x + 10, v.y + v.h - 16, v.w - 20, 12, 9, 0, 1, C_FAIL, s);
         }
+        return;
+    }
+    if (znum_show(&z, 1, shown, sizeof shown) != 0)
+        snprintf(shown, sizeof shown, "%s", ELLIPSIS_TXT);
+    draw_fit(v.x + 10, v.y + 6, v.w - 20, 15, 11, 1, 1, C_TXT2, shown);      /* expressao: rola, mostra o fim */
+    if (z.err) {
+        snprintf(s, sizeof s, "erro  %s", z.errmsg);
+        draw_fit(v.x + 10, v.y + 34, v.w - 20, 12, 9, 0, 1, C_FAIL, s);
+        return;
+    }
+    {
+        double pv = 0;
+        char res[128];
         if (z.evald) {
-            if (znum_fmt(z.res, z.fmt, res, sizeof res) != 0) snprintf(res, sizeof res, "...");
+            if (znum_fmt(z.res, z.fmt, res, sizeof res) != 0) snprintf(res, sizeof res, "%s", ELLIPSIS_TXT);
         } else if (znum_partial(&z, &pv)) {
-            if (znum_fmt(pv, z.fmt, res, sizeof res) != 0) snprintf(res, sizeof res, "...");
+            if (znum_fmt(pv, z.fmt, res, sizeof res) != 0) res[0] = '\0';
         } else {
             res[0] = '\0';
         }
-        rw = text_w(24, res);
-        zui_text(24, v.x + v.w - 10 - rw, v.y + 28, (z.evald ? C_TXT : C_TXT3), res);
+        draw_fit(v.x + 10, v.y + 28, v.w - 20, 24, 14, 0, 1, (z.evald ? C_TXT : C_TXT3), res);   /* resultado: inicio visivel */
     }
 }
 
@@ -350,7 +364,7 @@ static void draw_pop(void)
         if (pop_kind == PK_SEND) {
             zui_rrect(r, 9, hl ? C_MUT : C_K1, 1);
             zui_text(14, r.x + 10, r.y + 5, C_TXT, pop[i].txt);
-            zui_text(12, r.x + 10, r.y + 24, C_TXT3, pop[i].pv);
+            draw_fit(r.x + 10, r.y + 24, r.w - 20, 12, 9, 0, 0, C_TXT3, pop[i].pv);   /* previa: cabe na celula */
         } else {
             zui_rrect(r, 9, hl ? C_MUT : C_K1, 1);
             draw_text_c(r, PX_KEY, C_TXT, pop[i].txt);

@@ -1,7 +1,12 @@
 /* Testes do estado do painel numerico (Tarefa 9): modos, contas, Enviar, popup e numfmt. Uso: test_znum CONF_TMP */
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <sys/types.h>
+#include <unistd.h>
 #include "../znumst.h"
+#include "../zfont.h"
 
 static int n_ok;
 #define CHECK(e) do { if (!(e)) { fprintf(stderr, "FALHOU %s:%d: %s\n", __FILE__, __LINE__, #e); return 1; } n_ok++; } while (0)
@@ -295,6 +300,148 @@ static int test_review(void)
     return 0;
 }
 
+
+/* ---- rodada 2: R31 precisao, R32 pi, R33 ajuste de texto, x2 negativo, conf 512, ENOENT ---- */
+static int write_file(const char *p, const char *txt)
+{
+    FILE *f = fopen(p, "w");
+    if (!f) return 0;
+    fputs(txt, f);
+    return fclose(f) == 0;
+}
+
+static int read_all(const char *p, char *o, size_t n)
+{
+    FILE *f = fopen(p, "r");
+    size_t k;
+    if (!f) return 0;
+    k = fread(o, 1, n - 1, f);
+    o[k] = '\0';
+    fclose(f);
+    return 1;
+}
+
+static int test_r2(const char *conf)
+{
+    znum z;
+    char o[600], c[256], big[600];
+    int i, r;
+    double v;
+
+    /* R31: |v| >= 1e15 -> muito grande; 1e14 cabe */
+    znum_init(&z, ZF_ISO); znum_set_mode(&z, ZN_CALC);
+    calc(&z, "1 0 ^ 1 5 =");
+    CHECK(z.err == 1 && strcmp(z.errmsg, "muito grande") == 0);
+    CHECK(znum_send_text(&z, o, sizeof o) == -1);
+    znum_init(&z, ZF_ISO); znum_set_mode(&z, ZN_CALC);
+    calc(&z, "1 0 ^ 1 4 =");
+    CHECK(z.err == 0 && znum_send_text(&z, o, sizeof o) == 0 && strcmp(o, "100000000000000") == 0);
+    /* 10^23 nao manda digitos falsos */
+    znum_init(&z, ZF_ISO); znum_set_mode(&z, ZN_CALC);
+    calc(&z, "1 0 ^ 2 3 =");
+    CHECK(z.err == 1 && znum_send_text(&z, o, sizeof o) == -1);
+
+    /* R31: resultado nao zero que vira 0 com 10 casas -> muito pequeno; Ans intacto */
+    znum_init(&z, ZF_ISO); znum_set_mode(&z, ZN_CALC);
+    calc(&z, "2 + 3 =");
+    CHECK(z.has_ans && z.ans == 5);
+    calc(&z, "1 / 1 0 ^ 1 1 =");
+    CHECK(z.err == 1 && strcmp(z.errmsg, "muito pequeno") == 0);
+    CHECK(z.has_ans == 1 && z.ans == 5);
+
+    /* R31: continua com precisao total: 1/3 * 3 = 1 */
+    znum_init(&z, ZF_ISO); znum_set_mode(&z, ZN_CALC);
+    calc(&z, "1 / 3 =");
+    CHECK(z.err == 0 && z.evald);
+    calc(&z, "* 3 =");
+    CHECK(z.err == 0 && fabs(z.res - 1) < 1e-12);
+    CHECK(znum_send_text(&z, o, sizeof o) == 0 && strcmp(o, "1") == 0);
+
+    /* R32: pi encostado em numero ou pi vira multiplicacao; nunca concatena */
+    znum_init(&z, ZF_ISO); znum_set_mode(&z, ZN_CALC);
+    calc(&z, "2 π");
+    CHECK(strcmp(z.raw, "2*π") == 0);
+    CHECK(znum_show(&z, 1, o, sizeof o) == 0 && strcmp(o, "2\xc3\x97\xcf\x80") == 0);
+    znum_init(&z, ZF_ISO); znum_set_mode(&z, ZN_CALC);
+    calc(&z, "π 2");
+    CHECK(strcmp(z.raw, "π*2") == 0);
+    znum_init(&z, ZF_ISO); znum_set_mode(&z, ZN_CALC);
+    calc(&z, "2 π =");
+    CHECK(z.err == 0 && znum_send_text(&z, o, sizeof o) == 0 && strcmp(o, "6.2831853072") == 0);
+
+    /* x2 de negativo: (-3)^2 = 9 */
+    znum_init(&z, ZF_ISO); znum_set_mode(&z, ZN_CALC);
+    calc(&z, "2 - 5 =");
+    znum_sq(&z);
+    CHECK(znum_eval(&z) == 0 && fabs(z.res - 9) < 1e-9);
+
+    /* R33: ajuste de texto com zfont (medido, nao chutado) */
+    {
+        const char *t = "1234567890";
+        int px = znum_fit_px(t, 200, 24, 14, zfont_text_w);
+        CHECK(px >= 14 && px <= 24 && zfont_text_w(px, t) <= 200);
+        if (px < 24) CHECK(zfont_text_w(px + 1, t) > 200);
+        CHECK(znum_fit_px(t, 5, 24, 14, zfont_text_w) == -1);
+    }
+    {
+        const char *t = "1234567890123456789012345678901234567890";
+        r = znum_clip(t, 14, 120, 0, zfont_text_w, c, sizeof c);
+        CHECK(r == 1 && zfont_text_w(14, c) <= 120 && strncmp(c, "1234", 4) == 0);
+        CHECK(strlen(c) > 3 && strcmp(c + strlen(c) - 3, "\xe2\x80\xa6") == 0);
+        r = znum_clip(t, 14, 120, 1, zfont_text_w, c, sizeof c);
+        CHECK(r == 1 && zfont_text_w(14, c) <= 120 && strncmp(c, "\xe2\x80\xa6", 3) == 0);
+        CHECK(strcmp(c + strlen(c) - 4, "7890") == 0);
+        r = znum_clip("12", 14, 120, 0, zfont_text_w, c, sizeof c);
+        CHECK(r == 0 && strcmp(c, "12") == 0);
+    }
+
+    /* conf: linha de 511 bytes (com \n) vale; 512 nao, na leitura e na gravacao */
+    {
+        int k;
+        char line[600];
+        memcpy(line, "numfmt=ptbr", 11);
+        for (k = 11; k < 510; k++) line[k] = ' ';
+        line[510] = '\n'; line[511] = '\0';
+        CHECK(write_file(conf, line));
+        CHECK(znum_conf_fmt(conf) == ZF_PTBR);
+        {
+            char l2[600];
+            memcpy(l2, "numfmt=ptbr", 11);
+            for (k = 11; k < 511; k++) l2[k] = ' ';
+            l2[511] = '\n'; l2[512] = '\0';
+            CHECK(write_file(conf, l2));
+            CHECK(znum_conf_fmt(conf) == ZF_ISO);
+            CHECK(znum_conf_save(conf, ZF_PTBR) == -1);
+            CHECK(read_all(conf, o, sizeof o) && strlen(o) == 512);
+        }
+    }
+
+    /* I6: arquivo que nao se pode ler (chmod 000) nao e tratado como ausente; fica intacto */
+    if (geteuid() != 0) {
+        char p2[600];
+        snprintf(p2, sizeof p2, "%s.perm", conf);
+        CHECK(write_file(p2, "vibrar=0\n// comentario\n"));
+        chmod(p2, 0);
+        CHECK(znum_conf_save(p2, ZF_PTBR) == -1);
+        chmod(p2, 0600);
+        CHECK(read_all(p2, o, sizeof o) && strcmp(o, "vibrar=0\n// comentario\n") == 0);
+        remove(p2);
+    }
+
+    /* R31/R33: 15 digitos perto de potencia de 10 nao arredondam (log10 errava aqui) */
+    znum_init(&z, ZF_ISO); znum_set_mode(&z, ZN_CALC);
+    calc(&z, "9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 / 1 0 =");
+    CHECK(z.err == 0 && znum_send_text(&z, o, sizeof o) == 0 && strcmp(o, "99999999999999.9") == 0);
+    CHECK(znum_fmt(99999999999999.9, ZF_PTBR, o, sizeof o) == 0 && strcmp(o, "99.999.999.999.999,9") == 0);
+
+    /* 40+ digitos no NUM continuam enviando sem corte */
+    znum_init(&z, ZF_ISO);
+    for (i = 0; i < 200; i++) znum_ins(&z, "7");
+    CHECK(znum_send_text(&z, big, sizeof big) == 0 && strlen(big) == 200);
+    (void)v;
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 2) {
@@ -306,6 +453,7 @@ int main(int argc, char **argv)
     if (test_numfmt(argv[1]) != 0) return 1;
     path_conf_review = argv[1];
     if (test_review() != 0) return 1;
+    if (test_r2(argv[1]) != 0) return 1;
     printf("test_znum: %d checagens ok\n", n_ok);
     return 0;
 }

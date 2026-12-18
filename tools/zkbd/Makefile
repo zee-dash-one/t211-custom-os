@@ -69,9 +69,9 @@ build/test_zpin: test/test_zpin.c zpin.c zpin.h
 	@mkdir -p build
 	$(CC) $(CFLAGS) $(SANFLAGS) -o $@ test/test_zpin.c zpin.c
 
-build/test_znum: test/test_znum.c znumst.c znumst.h zcalc.c zcalc.h
+build/test_znum: test/test_znum.c znumst.c znumst.h zcalc.c zcalc.h $(ZFONT_SRC) zfont.h zui.h vendor/stb_truetype.h
 	@mkdir -p build
-	$(CC) $(CFLAGS) $(SANFLAGS) -o $@ test/test_znum.c znumst.c zcalc.c -lm
+	$(CC) $(CFLAGS) $(SANFLAGS) -o $@ test/test_znum.c znumst.c zcalc.c $(ZFONT_SRC) -lm
 
 build/test_zsel: test/test_zsel.c zsel.c zsel.h
 	@mkdir -p build

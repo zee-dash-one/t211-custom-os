@@ -10,10 +10,11 @@ enum { ZN_NUM = 0, ZN_CALC = 1 };
 /* opcoes do popup do Enviar (ordem da spec): resultado, expressao = resultado (so se a conta nao for um numero), numero puro */
 enum { ZN_OPT_RES, ZN_OPT_EXPR, ZN_OPT_RAW };
 #define ZN_EXPR_MAX 256      /* caracteres da expressao; acima disso = erro "expressão longa" (nada e cortado em silencio) */
-#define ZN_NUM_MAX 40        /* resultado em decimal sem expoente: mais que isso = erro "muito grande" (ruling 29) */
+#define ZN_BIG 1e15         /* |resultado| >= 1e15 = erro "muito grande" (ruling 31) */
+#define ZN_TINY 5e-11       /* resultado nao zero menor que isso = erro "muito pequeno" (ruling 31) */
 #define ZN_ERR_MAX 40
 #define ZN_OUT_MAX 512       /* buffer de envio/previa: cabe expressao + resultado */
-#define ZN_CONF_LINE 512     /* linha do zterm.conf: maior que isso = ignorada na leitura e recusada na gravacao */
+#define ZN_CONF_LINE 512     /* linha do zterm.conf (com \n): >= 512 bytes = ignorada na leitura e recusada na gravacao */
 
 typedef struct {
     char raw[ZN_EXPR_MAX + 1];
@@ -66,9 +67,16 @@ int znum_opt_kind(const znum *z, int i);
 int znum_send_text(znum *z, char *out, size_t n);
 /* texto da expressao (ou do visor) com milhar/virgula no PT-BR (so CALC). sym=1: × e ÷ na tela. 0 ok, -1 nao coube */
 int znum_show(const znum *z, int sym, char *out, size_t n);
-/* numero em decimal sem expoente no formato (ISO ou PT-BR). -1 se passa de ZN_NUM_MAX caracteres (ISO) ou nao coube */
+/* numero em decimal sem expoente no formato (ISO ou PT-BR), <= 10 casas. -1 se muito grande, muito pequeno ou nao coube */
 int znum_fmt(double v, int fmt, char *out, size_t n);
 void znum_fmt_toggle(znum *z);
+
+/* ajuste de texto (R33): tw mede o texto em px (zfont_text_w no programa; no teste tambem).
+   znum_fit_px: maior px entre maxpx e minpx em que s cabe em maxw; -1 se nem no minpx cabe.
+   znum_clip: s no px dado, cortado com reticencias (tail=0 mantem o inicio; tail=1 mantem o fim).
+   Devolve 0 se coube inteiro, 1 se cortou, -1 se nao coube nem a reticencia. */
+int znum_fit_px(const char *s, int maxw, int maxpx, int minpx, int (*tw)(int px, const char *s));
+int znum_clip(const char *s, int px, int maxw, int tail, int (*tw)(int px, const char *s), char *out, size_t n);
 
 /* numfmt de zterm.conf. Valor exato "ptbr" = PT-BR; qualquer outra coisa (ausente, desconhecido, com comentario) = ISO. */
 int znum_fmt_parse(const char *v);
