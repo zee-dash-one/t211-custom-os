@@ -236,7 +236,7 @@ int zsel_cut_ok(const zsel *s, zsel_cell_fn f, void *u, int rows, int cols, int 
         uint32_t p = cell(f, u, rows, cols, cur_r, c), q = cell(f, u, rows, cols, cur_r, c + 1);
         if ((p == '#' || p == '$' || p == '%' || p == '>') && q == ' ') pe = c + 2;
     }
-    if (pe < 0 || a.c < pe) return 0;
+    if (pe < 0) return 0;                /* sem marcador antes do inicio = inicio da entrada desconhecido */
     if (cur_r > 0) {                     /* linha de cima termina em '\' = comando de varias linhas */
         for (c = cols - 1; c >= 0 && cell(f, u, rows, cols, cur_r - 1, c) == 0; c--) ;
         if (c >= 0 && cell(f, u, rows, cols, cur_r - 1, c) == '\\') return 0;

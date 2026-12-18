@@ -24,11 +24,12 @@
 #include "zvib.h"
 #include "zcell.h"
 #include "zpin.h"
+#include "zsel.h"
 
 #define TPX 18                    /* px da fonte do terminal (DejaVu Sans Mono) */
 #define MAXROWS 64
 #define MAXCOLS 200
-#define OBUF 4096
+#define OBUF 16384                /* cabe um colar de 4 KB com os marcadores de bracketed paste */
 #define REDRAW_MS 33              /* no maximo ~30 redesenhos por segundo */
 #define FB_W 1024
 #define FB_H 600
@@ -112,6 +113,404 @@ static void mark_rect(zrect r)
     mark_rows(r.y / ch, (r.y + r.h + ch - 1) / ch);
 }
 
+/* ---- selecao (Tarefa 8): toque longo na grade, alcas, barra de acoes, historico (zsel) ---- */
+#define LP_MS 450L                /* toque longo em texto */
+#define LP_CANCEL2 100            /* 10 px ao quadrado: cancela o longo */
+#define BAR_PX 16
+#define BAR_H 34
+#define PAN_Y0 52
+#define PAN_IH 48
+#define PAN_GAP 8
+#define C_SEL 0x3c3458u           /* accent suave: fundo da selecao */
+#define C_HANDLE 0xb6a4ecu        /* accent: alcas */
+#define C_BAR 0x151620u           /* tecla principal: barra e painel */
+#define C_BAR_TXT 0xe8e6f0u
+#define C_BAR_OFF 0x858196u
+
+static const char *const BAR_LBL[4] = {"Selecionar tudo", "Copiar", "Colar", "Recortar"};
+static zsel sel, shown_sel;
+static int shown_bar_on;
+static zrect bar_r, shown_bar;
+static zrect bar_btn[4];
+static int bar_on, bar_w[4];
+static int alt_on;                /* tela cheia (alternate screen): sem selecao e sem atalhos */
+static int tch_owner;            /* 0 nenhum, 1 teclado, 2 grade/selecao */
+static int lp_st;                /* 0 nada; 1 espera o longo; 2 arrasta alca; 3 longo feito; 4 barra; 5 cancelado */
+static int lp_handle, lp_x0, lp_y0;
+static long lp_t0;
+static int pan_on, pan_eat;      /* painel do historico aberto / engole ate soltar */
+static long toast_until;
+
+static void sel_sync(void);
+static int clip_have(void) { return zclip_count() > 0; }
+
+static int in_sel(int r, int c)
+{
+    zspos a, b;
+    if (!sel.on) return 0;
+    zsel_range(&sel, &a, &b);
+    if (r < a.r || r > b.r) return 0;
+    if (r == a.r && c < a.c) return 0;
+    if (r == b.r && c > b.c) return 0;
+    return 1;
+}
+
+/* celula da grade visivel para zsel (ZSEL_CONT = segunda metade de largo) */
+static uint32_t grid_cp(void *u, int r, int c)
+{
+    VTermScreenCell cell;
+    (void)u;
+    if (r < 0 || c < 0 || r >= rows || c >= cols) return 0;
+    vterm_screen_get_cell(vts, (VTermPos){r, c}, &cell);
+    if (zcell_cont(&cell)) return ZSEL_CONT;
+    return cell.chars[0];
+}
+
+static void cell_at(int x, int y, int *r, int *c)
+{
+    *c = x < 0 ? 0 : x / cw;
+    *r = y < 0 ? 0 : y / ch;
+    if (*c >= cols) *c = cols - 1;
+    if (*r >= rows) *r = rows - 1;
+}
+
+/* alca sob (x,y): 0 inicio, 1 fim, -1 nenhuma */
+static int handle_at(int x, int y)
+{
+    zspos a, b;
+    int ax, ay, bx, by, da, db;
+    if (!sel.on) return -1;
+    zsel_range(&sel, &a, &b);
+    ax = a.c * cw; ay = (a.r + 1) * ch;
+    bx = (b.c + 1) * cw; by = (b.r + 1) * ch;
+    da = (x - ax) * (x - ax) + (y - ay) * (y - ay);
+    db = (x - bx) * (x - bx) + (y - by) * (y - by);
+    if (da <= 22 * 22 && y >= ay - 6 && y <= ay + 24 && da <= db) return 0;
+    if (db <= 22 * 22 && y >= by - 6 && y <= by + 24) return 1;
+    return -1;
+}
+
+static int bar_at(int x, int y)
+{
+    int i;
+    if (!bar_on) return -1;
+    for (i = 0; i < 4; i++)
+        if (x >= bar_btn[i].x && x < bar_btn[i].x + bar_btn[i].w && y >= bar_btn[i].y && y < bar_btn[i].y + bar_btn[i].h)
+            return i;
+    return -1;
+}
+
+/* copiar/recortar so na linha do cursor (zsel_cut_ok) */
+static int row_cont(int r)
+{
+    const VTermLineInfo *li;
+    if (r < 0 || r >= rows) return 0;
+    li = vterm_state_get_lineinfo(vterm_obtain_state(vt), r);
+    return li && li->continuation;
+}
+
+static int cut_allowed(void)
+{
+    return zsel_cut_ok(&sel, grid_cp, NULL, rows, cols, cur_pos.row, cur_pos.col, alt_on,
+                       row_cont(cur_pos.row) || row_cont(cur_pos.row + 1));
+}
+
+/* barra: 4 botoes centrados sobre a selecao (ou embaixo se nao cabe em cima) */
+static void sel_bar_layout(void)
+{
+    zspos a, b;
+    int i, w = 0, x, y, top, bot, ax;
+    bar_on = sel.on;
+    if (!bar_on) return;
+    zsel_range(&sel, &a, &b);
+    for (i = 0; i < 4; i++) { bar_w[i] = zfont_text_w(BAR_PX, BAR_LBL[i]) + 24; w += bar_w[i]; }
+    top = a.r * ch;
+    bot = (b.r + 1) * ch;
+    ax = (a.c * cw + (b.c + 1) * cw) / 2;
+    x = ax - w / 2;
+    if (x > FB_W - w - 4) x = FB_W - w - 4;
+    if (x < 4) x = 4;
+    y = top - BAR_H - 14;
+    if (y < 2) y = bot + 22;
+    if (y > rows * ch - BAR_H - 2) y = rows * ch - BAR_H - 2;
+    if (y < 2) y = 2;
+    bar_r = (zrect){x, y, w, BAR_H};
+    for (i = 0; i < 4; i++) {
+        bar_btn[i] = (zrect){x, y, bar_w[i], BAR_H};
+        x += bar_w[i];
+    }
+}
+
+/* marca as linhas de antes e de agora (selecao, alcas, barra); o redraw repinta e desenha por cima */
+static void sel_sync(void)
+{
+    zspos a, b;
+    sel_bar_layout();
+    if (shown_sel.on) {
+        zsel_range(&shown_sel, &a, &b);
+        mark_rows(a.r - 1, b.r + 2);
+    }
+    if (sel.on) {
+        zsel_range(&sel, &a, &b);
+        mark_rows(a.r - 1, b.r + 2);
+    }
+    if (shown_bar_on) mark_rect(shown_bar);
+    if (bar_on) mark_rect(bar_r);
+    shown_sel = sel;
+    shown_bar_on = bar_on;
+    shown_bar = bar_r;
+    pending = 1;
+}
+
+static void sel_draw_overlay(void)
+{
+    zspos a, b;
+    int i;
+    if (sel.on) {
+        zsel_range(&sel, &a, &b);
+        zui_disc(a.c * cw + 2, (a.r + 1) * ch + 8, 8, C_HANDLE, 1.0);
+        zui_disc((b.c + 1) * cw - 2, (b.r + 1) * ch + 8, 8, C_HANDLE, 1.0);
+        zui_flush((zrect){a.c * cw - 12, (a.r + 1) * ch - 4, 30, 30});
+        zui_flush((zrect){(b.c + 1) * cw - 18, (b.r + 1) * ch - 4, 30, 30});
+    }
+    if (bar_on) {
+        int en[4] = {1, sel.on, clip_have(), cut_allowed()};
+        zui_rrect(bar_r, 8, C_BAR, 1.0);
+        for (i = 0; i < 4; i++) {
+            int tx = bar_btn[i].x + 12;
+            zui_text(BAR_PX, tx, bar_btn[i].y + (BAR_H - zfont_line_h(BAR_PX)) / 2,
+                     en[i] ? C_BAR_TXT : C_BAR_OFF, BAR_LBL[i]);
+        }
+        zui_flush(bar_r);
+    }
+    if (toast_until && zinput_now_ms() < toast_until) {
+        zrect t = {FB_W / 2 - 60, 4, 120, 26};
+        zui_rrect(t, 6, C_BAR, 1.0);
+        zui_text(BAR_PX, t.x + (t.w - zfont_text_w(BAR_PX, "copiado")) / 2, t.y + 4, C_FG, "copiado");
+        zui_flush(t);
+    }
+}
+
+/* ---- acoes: copiar, recortar, colar (bracketed paste so se o app pediu) ---- */
+static void toast_show(void)
+{
+    toast_until = zinput_now_ms() + 1200;
+    mark_rows(0, 2);
+    pending = 1;
+}
+
+static void sel_copy(void)
+{
+    char buf[ZCLIP_MAX + 1];
+    size_t n;
+    if (!sel.on) return;
+    n = zsel_text(&sel, grid_cp, NULL, rows, cols, buf, sizeof buf);
+    if (n) { zclip_push(buf); toast_show(); }
+    zsel_clear(&sel);
+    sel_sync();
+}
+
+/* apaga a selecao no prompt: ← ou → ate o fim dela e ⌫ N vezes (so o que o shell digitou) */
+static void queue_cut_keys(void)
+{
+    zspos a, b;
+    int n = zsel_count(&sel, grid_cp, NULL, rows, cols), diff, i;
+    zsel_range(&sel, &a, &b);
+    diff = (b.c + 1) - cur_pos.col;
+    for (i = 0; i < diff; i++) queue_bytes("\x1b[D", 3);
+    for (i = 0; i < -diff; i++) queue_bytes("\x1b[C", 3);
+    for (i = 0; i < n; i++) queue_bytes("\x7f", 1);
+}
+
+static void sel_drop(void)
+{
+    if (sel.on && cut_allowed()) queue_cut_keys();
+    zsel_clear(&sel);
+    sel_sync();
+}
+
+static void sel_cut(void)
+{
+    char buf[ZCLIP_MAX + 1];
+    size_t n;
+    if (!sel.on || !cut_allowed()) return;
+    n = zsel_text(&sel, grid_cp, NULL, rows, cols, buf, sizeof buf);
+    if (n) { zclip_push(buf); toast_show(); }
+    queue_cut_keys();
+    zsel_clear(&sel);
+    sel_sync();
+}
+
+static void paste_text(const char *t)
+{
+    char p[ZCLIP_MAX + 1];
+    size_t n = zsel_paste_clean(t, strlen(t), p, sizeof p);
+    if (!n || olen + n + 16 > OBUF) return;     /* sem espaco no buffer: nao cola pela metade */
+    vterm_keyboard_start_paste(vt);            /* so emite ESC[200~ se o app pediu bracketed paste */
+    queue_bytes(p, n);
+    vterm_keyboard_end_paste(vt);
+}
+
+static void sel_paste(void)
+{
+    const char *t = zclip_get(0);
+    if (t) paste_text(t);
+    zsel_clear(&sel);
+    sel_sync();
+}
+
+static void sel_bar_act(int i)
+{
+    if (i == 0) zsel_all(&sel, rows, cols);
+    else if (i == 1) sel_copy();
+    else if (i == 2) sel_paste();
+    else if (i == 3) sel_cut();
+    sel_sync();
+}
+
+/* teclado com selecao: Shift+setas, Ctrl+A/C/X/V; digitar/⌫/Del apagam. 1 = tecla tratada.
+   Em tela cheia nada e interceptado (nano usa ^X, vim usa ^V/^A). Sem selecao, ^C e ^A passam. */
+static int sel_key(const zkey *k)
+{
+    int ctrl = (k->mods & ZM_CTRL) != 0, alt = (k->mods & ZM_ALT) != 0, shift = (k->mods & ZM_SHIFT) != 0;
+    int dir = -1;
+    uint32_t lc;
+    if (alt_on || k->str[0]) return 0;
+    if (k->special == ZS_LEFT) dir = 0;
+    else if (k->special == ZS_RIGHT) dir = 1;
+    else if (k->special == ZS_UP) dir = 2;
+    else if (k->special == ZS_DOWN) dir = 3;
+    if (dir >= 0 && shift && !alt) {
+        if (!sel.on) {
+            /* o cursor fica entre celulas: Shift+<- comeca na celula antes dele; Shift+-> na que esta sob ele */
+            int p = cur_pos.row * cols + cur_pos.col;
+            if (dir == 0 && p > 0) p--;
+            zsel_start(&sel, (zspos){p / cols, p % cols});
+            if (dir >= 2 || (dir <= 1 && ctrl)) zsel_extend(&sel, grid_cp, NULL, rows, cols, dir, ctrl);
+        } else {
+            zsel_extend(&sel, grid_cp, NULL, rows, cols, dir, ctrl);
+        }
+        sel_sync();
+        return 1;
+    }
+    if (!k->special && ctrl && !alt) {
+        lc = k->cp;
+        if (lc >= 'A' && lc <= 'Z') lc += 32;
+        if (lc == 'a' && sel.on) { zsel_all(&sel, rows, cols); sel_sync(); return 1; }
+        if (lc == 'c' && sel.on) { sel_copy(); return 1; }
+        if (lc == 'x' && sel.on && cut_allowed()) { sel_cut(); return 1; }
+        if (lc == 'v') { sel_paste(); return 1; }
+    }
+    if (sel.on) {
+        if (k->special == ZS_BKSP || k->special == ZS_DEL) { sel_drop(); return 1; }
+        if (!k->special && !ctrl && !alt && k->cp >= 0x20) { sel_drop(); return 0; }   /* digitar substitui */
+        zsel_clear(&sel);
+        sel_sync();
+    }
+    return 0;
+}
+
+/* toque longo na grade: palavra sob o dedo (celula vazia nao seleciona) */
+static void sel_grid_touch(const ztouch *ev)
+{
+    int r, c, h;
+    if (ev->down == 1 && lp_st == 0) {
+        h = handle_at(ev->x, ev->y);
+        if (h >= 0) { lp_st = 2; lp_handle = h; return; }
+        if (bar_at(ev->x, ev->y) >= 0) { lp_st = 4; sel_bar_act(bar_at(ev->x, ev->y)); return; }
+        if (sel.on) { zsel_clear(&sel); sel_sync(); }      /* toque curto fora limpa a selecao */
+        lp_st = 1; lp_x0 = ev->x; lp_y0 = ev->y; lp_t0 = ev->ms;
+        return;
+    }
+    if (ev->down == 0) { lp_st = 0; return; }
+    if (lp_st == 1) {
+        int dx = ev->x - lp_x0, dy = ev->y - lp_y0;
+        if (dx * dx + dy * dy > LP_CANCEL2) { lp_st = 5; return; }
+        if (ev->ms - lp_t0 >= LP_MS) {
+            cell_at(lp_x0, lp_y0, &r, &c);
+            if (grid_cp(NULL, r, c) != 0 && zsel_word_at(&sel, grid_cp, NULL, rows, cols, r, c)) {
+                zvib_pulse(15);
+                lp_st = 3;
+                sel_sync();
+            } else {
+                lp_st = 5;
+            }
+        }
+        return;
+    }
+    if (lp_st == 2 && ev->down == 1) {
+        cell_at(ev->x, ev->y - 12, &r, &c);     /* a alca fica acima do dedo (como no mockup) */
+        zsel_drag(&sel, lp_handle, (zspos){r, c});
+        sel_sync();
+    }
+}
+
+/* historico de copias: painel com os 5 itens; tocar um cola (filtrado) */
+static void pan_draw(void)
+{
+    zrect bg = {0, 0, FB_W, DRAWER_H};
+    zrect cl = {40, 340, 944, 44};
+    int i, n = zclip_count();
+    zui_fill(bg, C_BG);
+    zui_text(22, 40, 12, C_FG, "Copias (5 ultimas)");
+    if (!n) zui_text(18, 40, PAN_Y0, C_BAR_TXT, "Nenhuma copia ainda");
+    for (i = 0; i < n; i++) {
+        zrect r = {40, PAN_Y0 + i * (PAN_IH + PAN_GAP), 944, PAN_IH};
+        char lab[200];
+        const char *t = zclip_get(i);
+        size_t k = 0;
+        while (t[k] && t[k] != '\n' && k < sizeof lab - 1) { lab[k] = t[k]; k++; }
+        if (k == sizeof lab - 1) while (k > 0 && (((unsigned char)lab[k]) & 0xC0) == 0x80) k--;  /* sem cortar UTF-8 */
+        lab[k] = 0;
+        zui_rrect(r, 8, C_BAR, 1.0);
+        zui_clip(r);
+        zui_text(18, r.x + 14, r.y + 14, C_BAR_TXT, lab);
+        zui_clip_reset();
+    }
+    zui_rrect(cl, 8, C_BAR, 1.0);
+    zui_text(18, cl.x + cl.w / 2 - 30, cl.y + 12, C_BAR_TXT, "fechar");
+    zui_flush(bg);
+}
+
+static void pan_open(void)
+{
+    pan_on = 1;
+    zsel_clear(&sel);
+    sel_sync();
+    pan_draw();
+}
+
+static void pan_close(void)
+{
+    pan_on = 0;
+    pan_eat = 1;
+    all_dirty = 1;
+    pending = 1;
+}
+
+static void pan_touch(const ztouch *ev)
+{
+    int i, n = zclip_count();
+    if (ev->down != 1) return;
+    for (i = 0; i < n; i++) {
+        int y0 = PAN_Y0 + i * (PAN_IH + PAN_GAP);
+        if (ev->x >= 40 && ev->x < 984 && ev->y >= y0 && ev->y < y0 + PAN_IH) {
+            paste_text(zclip_get(i));
+            pan_close();
+            return;
+        }
+    }
+    pan_close();                         /* fora dos itens (ou no fechar): fecha */
+}
+
+/* 1 = o toque e da grade ou da barra (nao e da gaveta) */
+static int sel_claim(const ztouch *ev)
+{
+    if (sel.on && (handle_at(ev->x, ev->y) >= 0 || bar_at(ev->x, ev->y) >= 0)) return 1;
+    return drawer_on ? ev->y < DRAWER_H : 1;
+}
+
+
 static int cb_damage(VTermRect r, void *u) { (void)u; mark_rows(r.start_row, r.end_row); return 1; }
 
 static int cb_movecursor(VTermPos pos, VTermPos old, int vis, void *u)
@@ -124,9 +523,23 @@ static int cb_movecursor(VTermPos pos, VTermPos old, int vis, void *u)
     return 1;
 }
 
+static int cb_moverect(VTermRect dst, VTermRect src, void *u)
+{
+    (void)u; (void)src;
+    if (sel.on) zsel_clear(&sel);      /* rolagem: a selecao ja nao aponta para o mesmo texto */
+    mark_rows(dst.start_row, dst.end_row);
+    sel_sync();
+    return 1;
+}
+
 static int cb_settermprop(VTermProp prop, VTermValue *val, void *u)
 {
     (void)u;
+    if (prop == VTERM_PROP_ALTSCREEN) {
+        alt_on = val->boolean;
+        if (alt_on && sel.on) zsel_clear(&sel);
+        sel_sync();
+    }
     if (prop == VTERM_PROP_CURSORVISIBLE) {
         cur_vis = val->boolean;
         mark_rows(cur_pos.row, cur_pos.row + 1);
@@ -134,7 +547,8 @@ static int cb_settermprop(VTermProp prop, VTermValue *val, void *u)
     return 1;
 }
 
-static VTermScreenCallbacks scb = { .damage = cb_damage, .movecursor = cb_movecursor, .settermprop = cb_settermprop };
+static VTermScreenCallbacks scb = { .damage = cb_damage, .movecursor = cb_movecursor, .settermprop = cb_settermprop,
+                                    .moverect = cb_moverect };
 
 /* ---- cores: padrao do terminal; paleta xterm de 256 ---- */
 static const uint32_t BASE16[16] = {
@@ -193,6 +607,7 @@ static void draw_cell(int r, int c, const VTermScreenCell *cell)
     rc.x = c * cw; rc.y = r * ch; rc.w = cell->width * cw; rc.h = ch;
     fg = col_rgb(cell->fg, 1, cell->attrs.bold);
     bg = col_rgb(cell->bg, 0, 0);
+    if (in_sel(r, c)) bg = C_SEL;
     if (cell->attrs.reverse ^ is_cur) { t = fg; fg = bg; bg = t; }
     if (bg != C_BG) zui_fill(rc, bg);
     for (i = 0; i < VTERM_MAX_CHARS_PER_CELL && cell->chars[i]; i++)
@@ -266,6 +681,7 @@ static void redraw(void)
             dirty[r] = 0;
             draw_row(r);
         }
+    sel_draw_overlay();
     if (!drawer_on)
         draw_tab();
     else
@@ -369,10 +785,14 @@ static void toggle_drawer(void)
     kv_valid = 0;
     pop_had = 0;
     apply_size();
+    zsel_clear(&sel);
+    lp_st = 0;
+    tch_owner = 0;
+    sel_sync();
     if (drawer_on) kbd_refresh(1);
 }
 
-/* toque: alca/aba alterna a gaveta; com a gaveta escondida o toque nao chega ao teclado */
+/* toque: alca/aba alterna a gaveta; a grade e a selecao ficam com o toque (tch_owner 2); o painel engole */
 static void on_touch(const ztouch *ev)
 {
     zkey keys[8];
@@ -383,7 +803,11 @@ static void on_touch(const ztouch *ev)
         if (ev->down != 1) grip_eat = 0;
         return;
     }
-    if (ev->down == 1) {
+    if (pan_eat) {
+        if (ev->down == 0) pan_eat = 0;
+        return;
+    }
+    if (ev->down == 1 && tch_owner == 0) {
         int hit_h = drawer_on ? (ev->x >= HANDLE_HIT.x && ev->x < HANDLE_HIT.x + HANDLE_HIT.w
                                  && ev->y >= HANDLE_HIT.y && ev->y < HANDLE_HIT.y + HANDLE_HIT.h)
                               : (ev->x >= TAB_HIT.x && ev->x < TAB_HIT.x + TAB_HIT.w
@@ -394,10 +818,23 @@ static void on_touch(const ztouch *ev)
             return;
         }
     }
+    if (pan_on) {
+        pan_touch(ev);
+        return;
+    }
+    if (ev->down == 1 && tch_owner == 0) tch_owner = sel_claim(ev) ? 2 : 1;
+    if (tch_owner == 2) {
+        sel_grid_touch(ev);
+        if (ev->down == 0) tch_owner = 0;
+        return;
+    }
     if (!drawer_on) return;
     n = zkbd_touch(&kst, ev, keys, 8);
     for (i = 0; i < n; i++) {
-        size_t k = keymap_bytes(&keys[i], b, sizeof b), j;
+        size_t k, j;
+        if (keys[i].special == ZS_OPEN_CLIP) { pan_open(); break; }
+        if (sel_key(&keys[i])) continue;
+        k = keymap_bytes(&keys[i], b, sizeof b);
         if (k) queue_bytes(b, k);
         if (trace && k) {
             fprintf(stderr, "K");
@@ -406,7 +843,8 @@ static void on_touch(const ztouch *ev)
             fflush(stderr);
         }
     }
-    kbd_refresh(0);
+    if (ev->down == 0) tch_owner = 0;
+    if (!pan_on) kbd_refresh(0);
 }
 
 /* ---- PIN: tela antes de qualquer pty/shell. Nada de fork ate zpin_check/zpin_set dar certo ---- */
@@ -720,6 +1158,7 @@ int main(int argc, char **argv)
     sigaction(SIGHUP, &sa, NULL);
     signal(SIGPIPE, SIG_IGN);
 
+    zclip_init(NULL);                 /* /var/lib/zterm/clip (5 copias) */
     zvar_load("/etc/zterm/variants");
     zvib_conf_load("/etc/zterm/zterm.conf");
     zvib_set_sink(zvib_sysfs);
@@ -831,7 +1270,11 @@ int main(int argc, char **argv)
             on_touch(&ev);
         }
         now = zinput_now_ms();
-        if (pending && now - last_draw >= REDRAW_MS) {
+        if (toast_until && now >= toast_until) {
+            toast_until = 0;
+            mark_rows(0, 2);
+        }
+        if (pending && !pan_on && now - last_draw >= REDRAW_MS) {
             redraw();
             last_draw = zinput_now_ms();   /* depois de desenhar: o intervalo conta a partir do fim */
         }

@@ -122,6 +122,12 @@ static void test_cut_rules(void)
     /* seleção que pega o prompt ('#' no indice 16): desabilitado */
     s.anc = (zspos){0, 16};
     CHECK(zsel_cut_ok(&s, fcell, &g, R, C, 0, 20, 0, 0) == 0);
+    /* começa no espaco logo depois do '# ' (pe = 18): ainda e prompt, desabilitado */
+    s.anc = (zspos){0, 17};
+    CHECK(zsel_cut_ok(&s, fcell, &g, R, C, 0, 20, 0, 0) == 0);
+    /* comeca exatamente no primeiro caractere digitado (col 18): habilitado */
+    s.anc = (zspos){0, 18}; s.end = (zspos){0, 19};
+    CHECK(zsel_cut_ok(&s, fcell, &g, R, C, 0, 20, 0, 0) == 1);
     /* seleção na linha de saida (outra linha que nao a do cursor): desabilitado */
     s.anc = (zspos){1, 0}; s.end = (zspos){1, 2};
     CHECK(zsel_cut_ok(&s, fcell, &g, R, C, 0, 20, 0, 0) == 0);
