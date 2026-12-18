@@ -47,7 +47,7 @@ enum { A_INS, A_BACK, A_CLEAR, A_SIGN, A_INV, A_SQ, A_ANS, A_FN, A_EQ, A_SEND, A
 enum { PK_NONE, PK_PAD, PK_SEND };
 
 typedef struct { zrect r; char lab[12]; int act; int style; } nbtn;   /* style: 0 normal, 1 op, 2 fn, 3 bk, 4 send, 5 seg, 6 chip */
-typedef struct { zrect r; char txt[24]; char pv[48]; int val; } ncell;
+typedef struct { zrect r; char txt[24]; char pv[ZN_OUT_MAX]; int val; } ncell;
 
 static znum z;
 static int inited, open_;
@@ -57,6 +57,7 @@ static int nbtn_n;
 static zrect pan;                  /* painel (sem popup) */
 static int vlen;                   /* altura da caixa do visor */
 static int fn_armed;
+static char warn[48];              /* aviso na tela (ex.: nao gravou o formato) */
 static int pop_kind, pop_n, pop_hl = -1;
 static zrect pop_r;
 static ncell pop[MAXP];
@@ -214,7 +215,7 @@ static void open_send(const nbtn *b)
 {
     static const char *lab[3] = {"resultado", "expressão = resultado", "número puro"};
     int i, n, w = 260, h;
-    char pv[48];
+    char pv[ZN_OUT_MAX];
     n = znum_nopts(&z);
     if (n == 0)
         return;
@@ -291,10 +292,10 @@ static void draw_btn(const nbtn *b)
         draw_text_c(r, px, t, b->lab);
 }
 
-static void draw_value(void)
+/* visor: o que nao cabe na caixa sai pela esquerda (recorte), o envio nao muda */
+static void draw_value_in(zrect v)
 {
-    zrect v = {IN_X, pan.y + 47, IN_W, vlen};
-    char s[300];
+    char s[ZN_OUT_MAX + 16], shown[ZN_OUT_MAX];
     if (z.mode != ZN_CALC) {
         zui_rrect(v, 9, C_DEEP, 1);
         snprintf(s, sizeof s, "%.*s", z.nraw, z.raw);
@@ -305,9 +306,11 @@ static void draw_value(void)
     {
         int ew, rw;
         double pv = 0;
-        char res[64];
-        ew = text_w(15, z.raw);
-        zui_text(15, v.x + v.w - 10 - ew, v.y + 6, C_TXT2, z.raw);
+        char res[128];
+        if (znum_show(&z, 1, shown, sizeof shown) != 0)
+            snprintf(shown, sizeof shown, "...");
+        ew = text_w(15, shown);
+        zui_text(15, v.x + v.w - 10 - ew, v.y + 6, C_TXT2, shown);
         if (z.err) {
             snprintf(s, sizeof s, "erro  %s", z.errmsg);
             rw = text_w(12, s);
@@ -315,15 +318,23 @@ static void draw_value(void)
             return;
         }
         if (z.evald) {
-            zcalc_format(z.res, z.fmt, res, sizeof res);
+            if (znum_fmt(z.res, z.fmt, res, sizeof res) != 0) snprintf(res, sizeof res, "...");
         } else if (znum_partial(&z, &pv)) {
-            zcalc_format(pv, z.fmt, res, sizeof res);
+            if (znum_fmt(pv, z.fmt, res, sizeof res) != 0) snprintf(res, sizeof res, "...");
         } else {
             res[0] = '\0';
         }
         rw = text_w(24, res);
         zui_text(24, v.x + v.w - 10 - rw, v.y + 28, (z.evald ? C_TXT : C_TXT3), res);
     }
+}
+
+static void draw_value(void)
+{
+    zrect v = {IN_X, pan.y + 47, IN_W, vlen};
+    zui_clip(v);
+    draw_value_in(v);
+    zui_clip_reset();
 }
 
 static void draw_pop(void)
@@ -376,7 +387,10 @@ void znum_draw(void)
     }
     draw_value();
     /* destino: sempre o terminal (texto do mockup .ndest), a esquerda do ✕ */
-    zui_text(PX_SMALL, 969 - 8 - text_w(PX_SMALL, "→ Terminal"), pan.y + 19, C_TXT3, "→ Terminal");
+    if (warn[0])                     /* falha de gravacao: aviso em vermelho no lugar do destino */
+        zui_text(PX_SMALL, 969 - 8 - text_w(PX_SMALL, warn), pan.y + 19, C_FAIL, warn);
+    else
+        zui_text(PX_SMALL, 969 - 8 - text_w(PX_SMALL, "→ Terminal"), pan.y + 19, C_TXT3, "→ Terminal");
     draw_pop();
     zui_flush(b);
 }
@@ -420,10 +434,12 @@ static void press_btn(int idx)
 /* executa a acao de um botao no toque curto. ret: ZNUM_* */
 static int do_act(const nbtn *b, char *out, size_t outn)
 {
+    int armed = fn_armed;
+    if (b->act != A_FN)
+        fn_armed = 0;                /* fn desarma depois de qualquer outra tecla */
     switch (b->act) {
     case A_INS:
-        if (fn_armed && pad_has(b->lab)) {
-            fn_armed = 0;
+        if (armed && pad_has(b->lab)) {
             open_pad(b);
             return ZNUM_REDRAW;
         }
@@ -441,6 +457,15 @@ static int do_act(const nbtn *b, char *out, size_t outn)
         else znum_ins(&z, "=");
         return ZNUM_REDRAW;
     case A_SEND:
+        if (armed) {                 /* fn + Enviar: abre o popup das opcoes */
+            if (z.mode == ZN_CALC) {
+                if (!z.evald)
+                    znum_eval(&z);
+                if (z.evald && !z.err)
+                    open_send(b);
+            }
+            return ZNUM_REDRAW;
+        }
         if (znum_send_text(&z, out, outn) == 0) {
             znum_close();
             return ZNUM_SEND;
@@ -456,8 +481,12 @@ static int do_act(const nbtn *b, char *out, size_t outn)
         return ZNUM_REDRAW;
     case A_CHIP:
         znum_fmt_toggle(&z);
-        if (znum_conf_save(conf_path, z.fmt) != 0)
-            fprintf(stderr, "zterm: nao gravou numfmt em %s\n", conf_path);
+        if (znum_conf_save(conf_path, z.fmt) != 0) {
+            znum_fmt_toggle(&z);     /* nao gravou: o formato volta, o aviso aparece */
+            snprintf(warn, sizeof warn, "nao gravou o formato");
+        } else {
+            warn[0] = '\0';
+        }
         return ZNUM_REDRAW;
     default:
         return ZNUM_NONE;

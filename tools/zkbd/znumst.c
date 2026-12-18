@@ -1,5 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 #include <ctype.h>
+#include <errno.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -19,6 +20,29 @@ static void set_err(znum *z, const char *m)
     snprintf(z->errmsg, sizeof z->errmsg, "%s", m);
 }
 
+/* ---- estado por modo: NUM e CALC tem buffers separados (mockup: npVal e EXPR) ---- */
+static void save_mode(znum *z)
+{
+    znbuf *b = &z->by[z->mode];
+    memcpy(b->raw, z->raw, sizeof b->raw);
+    b->nraw = z->nraw;
+    b->evald = z->evald;
+    b->res = z->res;
+    b->err = z->err;
+    memcpy(b->errmsg, z->errmsg, sizeof b->errmsg);
+}
+
+static void load_mode(znum *z, int m)
+{
+    const znbuf *b = &z->by[m];
+    memcpy(z->raw, b->raw, sizeof z->raw);
+    z->nraw = b->nraw;
+    z->evald = b->evald;
+    z->res = b->res;
+    z->err = b->err;
+    memcpy(z->errmsg, b->errmsg, sizeof z->errmsg);
+}
+
 void znum_init(znum *z, int fmt)
 {
     memset(z, 0, sizeof *z);
@@ -28,7 +52,84 @@ void znum_init(znum *z, int fmt)
 
 void znum_set_mode(znum *z, int mode)
 {
-    z->mode = mode == ZN_CALC ? ZN_CALC : ZN_NUM;
+    int m = mode == ZN_CALC ? ZN_CALC : ZN_NUM;
+    if (m == z->mode)
+        return;
+    save_mode(z);
+    z->mode = m;
+    load_mode(z, m);
+}
+
+/* ---- formato ---- */
+
+int znum_fmt(double v, int fmt, char *out, size_t n)
+{
+    char iso[128];
+    if (!out || !n || isnan(v) || isinf(v))
+        return -1;
+    zcalc_format(v, ZF_ISO, iso, sizeof iso);
+    if (strlen(iso) > ZN_NUM_MAX)  /* MUTACAO*/
+        return -1;
+    zcalc_format(v, fmt == ZF_PTBR ? ZF_PTBR : ZF_ISO, out, n);
+    return strlen(out) + 1 < n ? 0 : -1;
+}
+
+int znum_show(const znum *z, int sym, char *out, size_t n)
+{
+    size_t k = 0;
+    int i = 0;
+    const int pt = z->mode == ZN_CALC && z->fmt == ZF_PTBR;
+
+    if (!out || !n)
+        return -1;
+    while (z->raw[i]) {
+        char c = z->raw[i];
+        if (isdigit((unsigned char)c)) {
+            int run = 0, p, after_dot = i > 0 && z->raw[i - 1] == '.';
+            while (isdigit((unsigned char)z->raw[i + run]))
+                run++;
+            for (p = 0; p < run; p++) {
+                if (k + 4 >= n)
+                    return -1;
+                out[k++] = z->raw[i + p];
+                if (pt && !after_dot && p < run - 1 && (run - 1 - p) % 3 == 0)
+                    out[k++] = '.';
+            }
+            i += run;
+            continue;
+        }
+        if (k + 4 >= n)
+            return -1;
+        if (c == '.') {
+            if (pt) out[k++] = ',';
+            else out[k++] = '.';
+        } else if (c == '*' && sym) {
+            out[k++] = '\xc3'; out[k++] = '\x97';          /* × */
+        } else if (c == '/' && sym) {
+            out[k++] = '\xc3'; out[k++] = '\xb7';          /* ÷ */
+        } else {
+            out[k++] = c;
+        }
+        i++;
+    }
+    out[k] = '\0';
+    return 0;
+}
+
+/* ---- digitacao ---- */
+
+/* conta ja avaliada: a proxima acao continua do resultado (raw = resultado, evald = 0) */
+static void continue_from_res(znum *z)
+{
+    char tmp[128];
+    if (!z->evald)
+        return;
+    zcalc_format(z->res, ZF_ISO, tmp, sizeof tmp);
+    z->nraw = 0;
+    z->raw[0] = '\0';
+    memcpy(z->raw, tmp, strlen(tmp) + 1);
+    z->nraw = (int)strlen(tmp);
+    z->evald = 0;
 }
 
 static void append(znum *z, const char *t)
@@ -39,19 +140,6 @@ static void append(znum *z, const char *t)
     z->raw[z->nraw] = '\0';
 }
 
-/* conta ja avaliada: a proxima acao continua do resultado (raw = resultado, evald = 0) */
-static void continue_from_res(znum *z)
-{
-    char tmp[64];
-    if (!z->evald)
-        return;
-    snprintf(tmp, sizeof tmp, "%.15g", z->res);
-    z->nraw = 0;
-    z->raw[0] = '\0';
-    append(z, tmp);
-    z->evald = 0;
-}
-
 /* texto que comeca conta nova (digito, ponto, parentese, pi, raiz) em vez de continuar o resultado */
 static int starts_fresh(const char *t)
 {
@@ -59,11 +147,22 @@ static int starts_fresh(const char *t)
     return (c >= '0' && c <= '9') || c == '.' || c == '(' || c == 0xCF || c == 0xE2;
 }
 
+void znum_clear(znum *z)
+{
+    z->nraw = 0;
+    z->raw[0] = '\0';
+    z->evald = 0;
+    z->err = 0;
+    z->errmsg[0] = '\0';
+}
+
 int znum_ins(znum *z, const char *t)
 {
     size_t l;
     if (!t || !*t)
         return 0;
+    if (strcmp(t, "\xcf\x80") == 0)      /* π: o zcalc nao le pi, entra o literal */
+        t = PI_TXT;
     if (z->mode == ZN_CALC) {
         if (z->evald) {
             if (starts_fresh(t))
@@ -100,28 +199,6 @@ void znum_back(znum *z)
     z->errmsg[0] = '\0';
 }
 
-void znum_clear(znum *z)
-{
-    z->nraw = 0;
-    z->raw[0] = '\0';
-    z->evald = 0;
-    z->err = 0;
-    z->errmsg[0] = '\0';
-}
-
-/* ultimo numero da expressao: inicio, deslocamento e tamanho (0 se nao houver) */
-static int last_number(const znum *z, int *start, int *len)
-{
-    int i = z->nraw, e = z->nraw;
-    while (i > 0 && ((z->raw[i - 1] >= '0' && z->raw[i - 1] <= '9') || z->raw[i - 1] == '.'))
-        i--;
-    if (i == e)
-        return 0;
-    *start = i;
-    *len = e - i;
-    return 1;
-}
-
 /* troca a expressao por out (se couber no limite; senao erro, sem cortar) */
 static void replace_raw(znum *z, const char *out)
 {
@@ -133,6 +210,19 @@ static void replace_raw(znum *z, const char *out)
     z->raw[0] = '\0';
     append(z, out);
     z->err = 0;
+}
+
+/* ultimo numero da expressao: inicio e tamanho (0 se nao houver) */
+static int last_number(const znum *z, int *start, int *len)
+{
+    int i = z->nraw, e = z->nraw;
+    while (i > 0 && ((z->raw[i - 1] >= '0' && z->raw[i - 1] <= '9') || z->raw[i - 1] == '.'))
+        i--;
+    if (i == e)
+        return 0;
+    *start = i;
+    *len = e - i;
+    return 1;
 }
 
 void znum_sign(znum *z)
@@ -183,22 +273,22 @@ void znum_inv(znum *z)
 void znum_sq(znum *z)
 {
     continue_from_res(z);
-    znum_ins(z, "^2");
-    z->err = 0;
+    znum_ins(z, "^2");      /* se nao coube, o erro fica (nao zera) e nada e enviado */
 }
 
 void znum_ans(znum *z)
 {
-    char t[64];
+    char t[160], n[128];
     if (!z->has_ans)
         return;
-    snprintf(t, sizeof t, "(%.15g)", z->ans);
+    zcalc_format(z->ans, ZF_ISO, n, sizeof n);
+    snprintf(t, sizeof t, "(%s)", n);
     znum_ins(z, t);
 }
 
 int znum_eval(znum *z)
 {
-    char msg[ZN_ERR_MAX];
+    char msg[ZN_ERR_MAX], tmp[128];
     double v = 0;
     if (z->err)                  /* erro pendente (ex.: expressao longa) nao vira conta */
         return -1;
@@ -208,6 +298,10 @@ int znum_eval(znum *z)
     }
     if (zcalc_eval(z->raw, z->has_ans ? z->ans : 0, &v, msg, sizeof msg) != 0 || isnan(v) || isinf(v)) {
         set_err(z, msg[0] ? msg : "erro");
+        return -1;
+    }
+    if (znum_fmt(v, ZF_ISO, tmp, sizeof tmp) != 0) {
+        set_err(z, "muito grande");
         return -1;
     }
     z->res = v;
@@ -222,7 +316,7 @@ int znum_eval(znum *z)
 int znum_partial(const znum *z, double *v)
 {
     char msg[ZN_ERR_MAX];
-    if (z->nraw == 0)
+    if (z->nraw == 0 || z->err)
         return 0;
     return zcalc_eval(z->raw, z->has_ans ? z->ans : 0, v, msg, sizeof msg) == 0 && !isnan(*v) && !isinf(*v);
 }
@@ -255,20 +349,34 @@ int znum_opt_kind(const znum *z, int i)
     return i;
 }
 
+static int put(char *out, size_t n, const char *s)
+{
+    size_t l = strlen(s);
+    if (l + 1 > n)
+        return -1;                 /* nao cabe: nunca truncar */
+    memcpy(out, s, l + 1);
+    return 0;
+}
+
 int znum_opt_text(const znum *z, int opt, char *out, size_t n)
 {
-    char res[64];
+    char res[128], tmp[2 * ZN_OUT_MAX], shown[ZN_OUT_MAX];
     if (z->mode != ZN_CALC || !z->evald || !out || !n)
         return -1;
     if (opt == ZN_OPT_RES) {
-        zcalc_format(z->res, z->fmt, out, n);
-    } else if (opt == ZN_OPT_RAW) {
-        zcalc_format(z->res, ZF_ISO, out, n);
-    } else {
-        zcalc_format(z->res, z->fmt, res, sizeof res);
-        snprintf(out, n, "%s = %s", z->raw, res);
+        if (znum_fmt(z->res, z->fmt, tmp, sizeof tmp) != 0) return -1;
+        return put(out, n, tmp);
     }
-    return 0;
+    if (opt == ZN_OPT_RAW) {
+        if (znum_fmt(z->res, ZF_ISO, tmp, sizeof tmp) != 0) return -1;
+        return put(out, n, tmp);
+    }
+    if (znum_fmt(z->res, z->fmt, res, sizeof res) != 0) return -1;
+    if (znum_show(z, 0, shown, sizeof shown) != 0) return -1;
+    if (strlen(shown) + strlen(res) + 4 > sizeof tmp)
+        return -1;
+    snprintf(tmp, sizeof tmp, "%s = %s", shown, res);
+    return put(out, n, tmp);
 }
 
 int znum_send_text(znum *z, char *out, size_t n)
@@ -278,12 +386,11 @@ int znum_send_text(znum *z, char *out, size_t n)
     if (z->mode == ZN_NUM) {
         if (z->nraw == 0 || z->err)
             return -1;
-        snprintf(out, n, "%s", z->raw);
-        return 0;
+        return put(out, n, z->raw);       /* NUM: cru, sempre ISO; se o buffer nao cabe, nada sai (-1) */
     }
     if (!z->evald && znum_eval(z) != 0)
         return -1;
-    return znum_opt_text(z, ZN_OPT_RES, out, n);
+    return znum_opt_text(z, ZN_OPT_RES, out, n);   /* se nao coube: -1, nada enviado */
 }
 
 void znum_fmt_toggle(znum *z)
@@ -323,12 +430,17 @@ static int conf_line(char *line, char **key, char **val)
 int znum_conf_fmt(const char *path)
 {
     FILE *f = fopen(path, "r");
-    char buf[256];
+    char buf[ZN_CONF_LINE];
     int fmt = ZF_ISO;
     if (!f)
         return ZF_ISO;
     while (fgets(buf, sizeof buf, f)) {
         char *k, *v;
+        if (!strchr(buf, '\n') && !feof(f)) {     /* linha maior que o limite: ignorada inteira */
+            int c;
+            do c = fgetc(f); while (c != EOF && c != '\n');
+            continue;
+        }
         if (conf_line(buf, &k, &v) && strcmp(k, "numfmt") == 0)
             fmt = znum_fmt_parse(v);   /* a ultima linha vence */
     }
@@ -339,9 +451,9 @@ int znum_conf_fmt(const char *path)
 int znum_conf_save(const char *path, int fmt)
 {
     static char old[CONF_MAX + 1], neu[CONF_MAX + 64];
-    char tmp[512], line[512];
+    char tmp[512], line[ZN_CONF_LINE + 16];
     const char *val = fmt == ZF_PTBR ? "ptbr" : "iso";
-    size_t len = 0, o = 0;
+    size_t len = 0, o = 0, cur;
     int found = 0, c;
     FILE *f;
     struct stat st;
@@ -354,46 +466,50 @@ int znum_conf_save(const char *path, int fmt)
         if (fstat(fileno(f), &st) == 0)
             mode = st.st_mode & 0777;
         len = fread(old, 1, CONF_MAX, f);
+        if (ferror(f)) {                       /* falha de leitura: nao grava (nao perde vibrar= nem comentarios) */
+            fclose(f);
+            return -1;
+        }
         c = fgetc(f);
         fclose(f);
         if (c != EOF)
-            return -1;               /* maior que o buffer: nao mexe */
+            return -1;                         /* maior que o buffer: nao mexe */
         old[len] = '\0';
+    } else if (errno != ENOENT) {
+        return -1;                             /* so arquivo ausente conta como novo */
     }
     neu[0] = '\0';
-    /* reconstroi linha a linha: so a(s) linha(s) numfmt efetiva(s) mudam */
+    cur = 0;
     while (o < len) {
-        size_t e = o;
+        size_t e = o, ll, l2;
         while (e < len && old[e] != '\n')
             e++;
-        size_t ll = e - o + (e < len ? 1 : 0);
+        ll = e - o + (e < len ? 1 : 0);
         if (ll >= sizeof line)
-            return -1;               /* linha grande demais: nao corta em silencio */
+            return -1;                         /* mesmo limite da leitura: linha grande nao vira chave fantasma */
         memcpy(line, old + o, ll);
         line[ll] = '\0';
         {
-            char work[512], *k, *v;
+            char work[ZN_CONF_LINE + 16], *k, *v;
             snprintf(work, sizeof work, "%s", line);
             if (conf_line(work, &k, &v) && strcmp(k, "numfmt") == 0) {
                 snprintf(line, sizeof line, "numfmt=%s\n", val);
                 found = 1;
             }
         }
-        {
-            size_t cur = strlen(neu);
-            size_t l2 = strlen(line);
-            if (cur + l2 >= sizeof neu)
-                return -1;
-            memcpy(neu + cur, line, l2 + 1);
-        }
+        l2 = strlen(line);
+        if (cur + l2 >= sizeof neu)
+            return -1;
+        memcpy(neu + cur, line, l2 + 1);
+        cur += l2;
         o = e < len ? e + 1 : e;
     }
     if (!found) {
-        size_t cur = strlen(neu);
         if (cur && neu[cur - 1] != '\n' && cur + 1 < sizeof neu)
             neu[cur++] = '\n';
         if (snprintf(neu + cur, sizeof neu - cur, "numfmt=%s\n", val) >= (int)(sizeof neu - cur))
             return -1;
+        cur = strlen(neu);
     }
     f = fopen(tmp, "w");
     if (!f)

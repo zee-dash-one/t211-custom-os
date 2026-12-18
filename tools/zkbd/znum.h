@@ -2,11 +2,13 @@
 #define ZNUM_H
 #include <stddef.h>
 #include "zkbd.h"
+#include "znumst.h"
 
 /* Painel numerico flutuante (fn + #, Tarefa 9): NUM e CALC sobre o terminal, destino = o terminal.
    Estado puro em znumst.[ch]; aqui so desenho, toque e popups. Toque fora do painel e ignorado. */
 
 enum { ZNUM_NONE, ZNUM_REDRAW, ZNUM_SEND, ZNUM_CLOSE };
+#define ZNUM_OUT ZN_OUT_MAX   /* buffer do texto enviado (zterm.c): nunca truncado */
 
 /* conf = arquivo de configuracao (numfmt=); lido ao abrir pela primeira vez, regravado pelo chip ISO/PT-BR */
 void znum_open(const char *conf);

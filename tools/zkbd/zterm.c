@@ -943,7 +943,9 @@ static void toggle_drawer(void)
 /* painel numerico (fn + #): abre/fecha e zera o teclado (o dedo que o abriu nao deixa tecla presa) */
 static void numpad_reset(void)
 {
+    int caps = kst.caps;          /* fechar o painel nao desliga o Caps Lock */
     zkbd_init(&kst);
+    kst.caps = caps;
     kv_valid = 0;
     pop_had = 0;
     tch_owner = 0;
@@ -966,16 +968,19 @@ static void on_touch(const ztouch *ev)
 
     if (znum_is_open()) {
         /* painel aberto: so ele recebe toque; fora do painel nao vaza para a grade nem para o teclado */
-        char txt[128];
+        char txt[ZNUM_OUT];
         zrect before = znum_bounds(), after;
         int r = znum_touch(ev, txt, sizeof txt);
         after = znum_bounds();
         if (r == ZNUM_SEND) {
             mark_rect(before);
-            queue_bytes(txt, strlen(txt));
+            if (!queue_bytes(txt, strlen(txt)))
+                toast_msg("nao coube no envio");   /* buffer do pty cheio: aviso, nada e cortado */
             numpad_reset();
         } else if (r == ZNUM_CLOSE) {
             mark_rect(before);
+            zsel_clear(&sel);          /* fechar o painel limpa a selecao ativa */
+            sel_sync();
             numpad_reset();
         } else if (r == ZNUM_REDRAW) {
             /* so o painel mudou: desenha por cima (sem repintar as linhas, que piscaria) */
