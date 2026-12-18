@@ -499,6 +499,13 @@ static void hold(zkbd_state *s, zout *o, int idx)
     }
 }
 
+/* 0 = sem toque longo nem swipe-up (tela do PIN: o digito sai na soltura, sem popup escondido) */
+void zkbd_set_popups(zkbd_state *s, int on)
+{
+    s->zg.long_ms = on ? ZG_LONG_MS : (1 << 30);
+    s->zg.swipe_px = on ? ZG_SWIPE_PX : (1 << 30);
+}
+
 void zkbd_init(zkbd_state *s)
 {
     memset(s, 0, sizeof *s);

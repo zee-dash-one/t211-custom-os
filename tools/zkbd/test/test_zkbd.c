@@ -390,6 +390,34 @@ static int test_zkbd_cases(void)
     return 0;
 }
 
+/* tela do PIN (camada 123, zkbd_set_popups 0): segurar ou deslizar ↑ nao abre popup e o digito sai na soltura */
+static int test_pin_sem_popup(void)
+{
+    zkbd_state s;
+    long t = 0;
+    int x, y, i;
+
+    zkbd_init(&s); ng = 0; total = 0;
+    zkbd_set_layer(&s, 1);
+    zkbd_set_popups(&s, 0);
+    hold(&s, "c_31", 1, &t, 700);             /* segura 1: sem popup, sai ao soltar */
+    CHECK(!s.pop.open);
+    CHECK(total == 1 && got[0].cp == '1');
+    tap(&s, "c_32", 1, &t);                   /* toque seguinte nao e engolido */
+    CHECK(total == 2 && got[1].cp == '2');
+    i = find("c_33", 1);
+    cen(i, &x, &y);
+    feed(&s, 1, x, y, t);                     /* desliza para cima: sem popup */
+    feed(&s, 1, x, y - 40, t + 60);
+    feed(&s, 0, x, y - 40, t + 100);
+    CHECK(!s.pop.open);
+    CHECK(total == 2);
+    t += 300;
+    tap(&s, "c_34", 1, &t);
+    CHECK(total == 3 && got[2].cp == '4');
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 2 || zvar_load(argv[1]) != 0) {     /* variantes: popup de fn + toque (test_zkbd_cases) */
@@ -400,6 +428,7 @@ int main(int argc, char **argv)
     if (test_zinput()) return 1;
     if (test_zkbd_real_path()) return 1;
     if (test_zkbd_cases()) return 1;
+    if (test_pin_sem_popup()) return 1;
     printf("test_zkbd: %d checagens ok\n", n_ok);
     return 0;
 }
