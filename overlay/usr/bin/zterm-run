@@ -54,7 +54,7 @@ derruba() {
 }
 
 cleanup() {
-  trap '' EXIT
+  trap '' EXIT INT TERM HUP
   [ -n "$WD" ] && ours "$WD" zterm-run && kill -9 "$WD" 2>/dev/null
   [ -n "$ZP" ] && kill -0 "$ZP" 2>/dev/null && derruba
   restore
