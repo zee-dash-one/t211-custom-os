@@ -57,7 +57,8 @@ HASH = keys[("c_23", 0)]
 
 
 CAL = {"^": (LXC[1], ROWC[1]), "±": (LXC[2], ROWC[1]), "√": (LXC[0], ROWC[1]), "π": (LXC[0], ROWC[2]),
-       "ANS": (LXC[1], ROWC[2]), "C": (LXC[2], ROWC[2])}
+       "ANS": (LXC[1], ROWC[2]), "C": (LXC[2], ROWC[2]),
+       "1/x": (LXC[2], ROWC[3]), "x2": (LXC[1], ROWC[3])}
 
 
 def num(texto):
@@ -194,6 +195,35 @@ out.append("cap erro_200")
 tap(*X_CALC); out.append("sleep 0.6")
 digita(" >/tmp/zcalc/g"); key("enter"); out.append("sleep 1.5")
 out.append("echo R10_BYTES=$(wc -c < /tmp/zcalc/g 2>/dev/null)")
+
+# 3g) pi (R32), 1/x (R31) e numero longo (R31/R33): popup com previa longa
+digita("echo "); out.append("sleep 0.4")
+abre_painel()
+num("2π=")
+out.append("sleep 0.4")
+tap(*ENVIAR); out.append("sleep 0.8")
+digita(" >/tmp/zcalc/k"); key("enter"); out.append("sleep 1.5")
+out.append("echo R11=$(cat /tmp/zcalc/k 2>/dev/null | tr -d '\\n')")
+
+digita("echo "); out.append("sleep 0.4")
+abre_painel()
+num("4")
+tap(*CAL["1/x"]); out.append("sleep 0.3")
+num("=")
+out.append("sleep 0.4")
+tap(*ENVIAR); out.append("sleep 0.8")
+digita(" >/tmp/zcalc/l"); key("enter"); out.append("sleep 1.5")
+out.append("echo R12=$(cat /tmp/zcalc/l 2>/dev/null | tr -d '\\n')")
+
+digita("echo "); out.append("sleep 0.4")
+abre_painel()
+num("999999999999999/10=")
+out.append("sleep 0.4")
+out.append("H 967 338 700"); out.append("sleep 0.8")
+out.append("cap numero_longo")
+tap(886, 164); out.append("sleep 0.8")
+digita(" >/tmp/zcalc/m"); key("enter"); out.append("sleep 1.5")
+out.append("echo R13=$(cat /tmp/zcalc/m 2>/dev/null | tr -d '\\n')")
 
 # 4) chip ISO -> PT-BR regrava zterm.conf; 1234567.891 em PT-BR; popup do Enviar; numero puro
 digita("echo "); out.append("sleep 0.4")
