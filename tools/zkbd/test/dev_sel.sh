@@ -32,7 +32,7 @@ printf '%s\n' "$PIN" | $SSH 'sh /tmp/zsel_steps.sh' > "$OUT" 2>&1 || true
 if printf '%s\n' "$PIN" | grep -qFf - "$OUT"; then fail "PIN apareceu na saida do teste"; fi
 cat "$OUT"
 
-for n in t0 meio_antes meio_recortou t1 pt_bar sel_palavra sel_arrasto copiou colou sel_abc recortou painel painel_colou; do
+for n in t0 meio_antes meio_recortou t1 pt_bar sel_palavra sel_arrasto copiou colou sel_abc recortou painel painel_colou copiou_rapido; do
   $SSH "cat /tmp/zsel/$n.raw" > "$D/build/shots/sel_$n.raw" 2>/dev/null || true
   [ -s "$D/build/shots/sel_$n.raw" ] && python3 -I "$D/test/fb2png.py" "$D/build/shots/sel_$n.raw" "$D/build/shots/sel_$n.png"
   rm -f "$D/build/shots/sel_$n.raw"

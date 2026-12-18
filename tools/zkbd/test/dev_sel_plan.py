@@ -85,6 +85,8 @@ key("ctrl"); key("c_63"); out.append("sleep 0.8")          # Ctrl+C: copia so 't
 out.append("echo CLIP=$(sed -n 2p /var/lib/zterm/clip 2>/dev/null)")
 out.append("echo CLIP_MODO=$(ls -l /var/lib/zterm/clip 2>/dev/null | cut -c1-10)")
 out.append("cap copiou")
+out.append("sleep 0.1")
+out.append("cap copiou_rapido")
 key("ctrl"); key("c_76"); out.append("sleep 0.8")          # Ctrl+V: cola o topo no prompt
 out.append("cap colou")
 key("ctrl"); key("c_63"); out.append("sleep 0.8")          # Ctrl+C sem selecao: ^C no shell

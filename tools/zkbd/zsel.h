@@ -73,6 +73,8 @@ int zsel_utf8_dec(const unsigned char *s, size_t n, uint32_t *cp);
 size_t zsel_paste_clean(const char *in, size_t n, char *out, size_t cap, int bracketed);
 /* 1 se o colar cabe: n > 0 (texto limpo nao vazio), n < cap (coube no buffer de colar), e cut_n + n + (br ? 12 : 0)
    <= room (espaco livre na fila). Tudo ou nada: se 0, nada e enfileirado. */
+/* largura do aviso: texto medido + 32 px de margem, entre 60 px e a tela (fbw) menos 8 */
+int zsel_toast_w(int text_w, int fbw);
 int zsel_paste_fits(size_t cut_n, size_t n, size_t cap, int br, size_t room);
 
 /* historico de copias (arquivo, so as funcoes abaixo mexem nele) */

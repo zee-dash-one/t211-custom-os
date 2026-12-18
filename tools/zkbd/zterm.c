@@ -285,9 +285,11 @@ static void sel_bar_layout(void)
     }
 }
 
+/* retangulo do aviso: acompanha a largura medida do texto atual (zfont), centrado, dentro da tela */
 static zrect toast_rect(void)
 {
-    zrect t = {FB_W / 2 - 60, rows * ch - 34, 120, 26};
+    int w = zsel_toast_w(zfont_text_w(BAR_PX, toast_txt), FB_W);
+    zrect t = {(FB_W - w) / 2, rows * ch - 34, w, 26};
     if (t.y < 2) t.y = 2;
     return t;
 }
@@ -346,6 +348,7 @@ static void sel_draw_overlay(void)
 /* ---- acoes: copiar, recortar, colar (bracketed paste so se o app pediu) ---- */
 static void toast_msg(const char *m)
 {
+    mark_rect(toast_rect());                     /* linhas do aviso antigo (largura antiga) */
     snprintf(toast_txt, sizeof toast_txt, "%s", m);
     toast_until = zinput_now_ms() + 1200;
     mark_rect(toast_rect());
@@ -354,6 +357,7 @@ static void toast_msg(const char *m)
 
 static void toast_show(void)
 {
+    mark_rect(toast_rect());
     snprintf(toast_txt, sizeof toast_txt, "%s", "copiado");
     toast_until = zinput_now_ms() + 1200;
     mark_rect(toast_rect());

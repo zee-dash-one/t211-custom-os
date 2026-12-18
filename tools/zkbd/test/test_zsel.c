@@ -185,6 +185,10 @@ static void test_paste_clean(void)
     /* UTF-8 invalido e truncado saem */
     n = zsel_paste_clean("a\xFF" "b\xE2\x82", 5, out, sizeof out, 0);
     CHECK(n == 2 && memcmp(out, "ab", 2) == 0);
+    /* aviso: largura = texto + 32, nunca abaixo de 60 nem acima da tela - 8 */
+    CHECK(zsel_toast_w(170, 1024) == 202);
+    CHECK(zsel_toast_w(10, 1024) == 60);
+    CHECK(zsel_toast_w(2000, 1024) == 1016);
     /* colar: cabe ou nao (recorte + texto + marcadores 12 bytes) */
     CHECK(zsel_paste_fits(0, 5, 4097, 0, 5) == 1);
     CHECK(zsel_paste_fits(0, 5, 4097, 0, 4) == 0);            /* nao cabe: nada enfileirado */

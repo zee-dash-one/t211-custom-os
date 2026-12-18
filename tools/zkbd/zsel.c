@@ -55,6 +55,14 @@ static size_t enc(uint32_t cp, char *o)
     return 4;
 }
 
+int zsel_toast_w(int text_w, int fbw)
+{
+    int w = text_w + 32;
+    if (w > fbw - 8) w = fbw - 8;
+    if (w < 60) w = 60;
+    return w;
+}
+
 int zsel_paste_fits(size_t cut_n, size_t n, size_t cap, int br, size_t room)
 {
     size_t need;
