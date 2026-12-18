@@ -234,6 +234,11 @@ static void test_clip(void)
     big[ZCLIP_MAX + 2] = 0;
     CHECK(zclip_push(big) == 1);
     CHECK(strlen(zclip_get(0)) == ZCLIP_MAX - 1);
+    /* limpar: zera a lista e o arquivo */
+    zclip_clear();
+    CHECK(zclip_count() == 0);
+    zclip_init(dirp);
+    CHECK(zclip_count() == 0);
     /* arquivo corrompido: le o que der e nunca crasha */
     {
         FILE *f = fopen(dirp, "w");

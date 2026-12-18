@@ -74,5 +74,6 @@ int zclip_init(const char *file);          /* NULL = ZCLIP_DEFAULT; cria o diret
 int zclip_push(const char *s);             /* 1 = item novo no topo; 0 = vazio ou igual ao topo */
 const char *zclip_get(int i);              /* 0 = topo; NULL se nao existe */
 int zclip_count(void);
+void zclip_clear(void);                    /* limpar: esvazia o historico (e o arquivo) */
 
 #endif

@@ -151,6 +151,7 @@ static int pan_on, pan_eat;      /* painel do historico aberto / engole ate solt
 static long toast_until;
 
 static void sel_sync(void);
+static void redraw(void);
 
 static int in_sel(int r, int c)
 {
@@ -527,39 +528,57 @@ static void sel_grid_touch(const ztouch *ev)
     }
 }
 
-/* historico de copias: painel com os 5 itens; tocar um cola (filtrado) */
+/* historico de copias (mockup: cartao sobre o terminal, "ÚLTIMAS CÓPIAS · 5", limpar): tocar um item cola */
+#define CARD_X 12
+#define CARD_Y 40
+#define CARD_W 420
+#define CARD_H 314
+#define CARD_ROW0 84
+#define CARD_RH 44
+static const zrect CARD_LIMPAR = {CARD_X + CARD_W - 104, CARD_Y + 12, 90, 26};
+
+static zrect card_rect(void) { return (zrect){CARD_X, CARD_Y, CARD_W, CARD_H}; }
+
 static void pan_draw(void)
 {
-    zrect bg = {0, 0, FB_W, DRAWER_H};
-    zrect cl = {40, 340, 944, 44};
+    zrect card = card_rect();
     int i, n = zclip_count();
-    zui_fill(bg, C_BG);
-    zui_text(22, 40, 12, C_FG, "Cópias (5 últimas)");
-    if (!n) zui_text(18, 40, PAN_Y0, C_BAR_TXT, "Nenhuma cópia ainda");
+    char t[16];
+    zui_rrect(card, 12, C_BAR, 1.0);
+    zui_text(12, CARD_X + 16, CARD_Y + 18, 0x858196u, "ÚLTIMAS CÓPIAS · ");
+    snprintf(t, sizeof t, "%d", n);
+    zui_text(12, CARD_X + 16 + zfont_text_w(12, "ÚLTIMAS CÓPIAS · "), CARD_Y + 18, 0x858196u, t);
+    zui_rrect(CARD_LIMPAR, 6, 0x0d0e15u, 1.0);
+    zui_text(14, CARD_LIMPAR.x + (CARD_LIMPAR.w - zfont_text_w(14, "limpar")) / 2, CARD_LIMPAR.y + 6, 0xb0adbfu, "limpar");
+    if (!n) zui_text(16, CARD_X + 16, CARD_ROW0 + 8, C_BAR_TXT, "Nenhuma cópia ainda");
     for (i = 0; i < n; i++) {
-        zrect r = {40, PAN_Y0 + i * (PAN_IH + PAN_GAP), 944, PAN_IH};
+        zrect r = {CARD_X + 8, CARD_ROW0 + i * CARD_RH, CARD_W - 16, CARD_RH};
         char lab[200];
-        const char *t = zclip_get(i);
+        const char *tx = zclip_get(i);
         size_t k = 0;
-        while (t[k] && t[k] != '\n' && k < sizeof lab - 1) { lab[k] = t[k]; k++; }
-        if (k == sizeof lab - 1) while (k > 0 && (((unsigned char)t[k]) & 0xC0) == 0x80) k--;   /* sem cortar UTF-8 */
+        char num[12];
+        while (tx[k] && tx[k] != '\n' && k < sizeof lab - 1) { lab[k] = tx[k]; k++; }
+        if (k == sizeof lab - 1) while (k > 0 && (((unsigned char)tx[k]) & 0xC0) == 0x80) k--;   /* sem cortar UTF-8 */
         lab[k] = 0;
-        zui_rrect(r, 8, C_BAR, 1.0);
-        zui_clip(r);
-        zui_text(18, r.x + 14, r.y + 14, C_BAR_TXT, lab);
+        snprintf(num, sizeof num, "%d", i + 1);
+        zui_text(16, r.x + 12, r.y + 12, C_HANDLE, num);
+        zui_clip((zrect){r.x + 34, r.y, r.w - 40, r.h});
+        zui_text(16, r.x + 34, r.y + 12, C_BAR_TXT, lab);
         zui_clip_reset();
+        if (i < n - 1) zui_fill((zrect){r.x + 4, r.y + r.h - 1, r.w - 8, 1}, 0x2a2b3a);
     }
-    zui_rrect(cl, 8, C_BAR, 1.0);
-    zui_text(18, cl.x + cl.w / 2 - 30, cl.y + 12, C_BAR_TXT, "fechar");
-    zui_flush(bg);
+    zui_flush(card);
 }
 
+/* abre o historico: o terminal fica visivel por baixo (redesenho completo antes do cartao) */
 static void pan_open(void)
 {
     pan_on = 1;
     zsel_clear(&sel);
     pt_on = 0;
     sel_sync();
+    all_dirty = 1;
+    redraw();
     pan_draw();
 }
 
@@ -574,16 +593,23 @@ static void pan_close(void)
 static void pan_touch(const ztouch *ev)
 {
     int i, n = zclip_count();
+    zrect card = card_rect();
     if (ev->down != 1) return;
+    if (ev->x >= CARD_LIMPAR.x && ev->x < CARD_LIMPAR.x + CARD_LIMPAR.w
+        && ev->y >= CARD_LIMPAR.y && ev->y < CARD_LIMPAR.y + CARD_LIMPAR.h) {
+        zclip_clear();
+        pan_draw();
+        return;
+    }
     for (i = 0; i < n; i++) {
-        int y0 = PAN_Y0 + i * (PAN_IH + PAN_GAP);
-        if (ev->x >= 40 && ev->x < 984 && ev->y >= y0 && ev->y < y0 + PAN_IH) {
+        int y0 = CARD_ROW0 + i * CARD_RH;
+        if (ev->x >= card.x && ev->x < card.x + card.w && ev->y >= y0 && ev->y < y0 + CARD_RH) {
             paste_text(zclip_get(i));
             pan_close();
             return;
         }
     }
-    pan_close();                         /* fora dos itens (ou no fechar): fecha */
+    pan_close();                         /* fora do cartao: fecha */
 }
 
 /* 1 = o toque e da grade ou da barra (nao e da gaveta) */

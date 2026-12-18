@@ -491,3 +491,9 @@ const char *zclip_get(int i)
 }
 
 int zclip_count(void) { return nitems; }
+
+void zclip_clear(void)
+{
+    nitems = 0;
+    clip_save();
+}
