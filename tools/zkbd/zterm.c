@@ -945,6 +945,7 @@ static void draw_row(int r)
 }
 
 static void kbd_draw_popup_if(void);
+static int redraw_sem_popup;      /* kbd_refresh: o popup e pintado depois da gaveta, nao no redraw */
 
 /* faixa abaixo da ultima linha do terminal (400 nao e multiplo da altura): fica com o fundo do terminal */
 static void gap_clear(void)
@@ -963,6 +964,7 @@ static void redraw(void)
     int r;
     zrect area = {0, 0, FB_W, drawer_on ? DRAWER_H : FB_H};
 
+    zui_lote_inicio();                /* um quadro so: linhas, selecao, aba/popup e painel juntos */
     vterm_screen_flush_damage(vts);
     if (all_dirty) {
         zui_fill(area, C_BG);
@@ -978,10 +980,11 @@ static void redraw(void)
     sel_draw_overlay();
     if (!drawer_on)
         draw_tab();
-    else
+    else if (!redraw_sem_popup)
         kbd_draw_popup_if();
     if (znum_is_open()) znum_draw();
     pending = 0;
+    zui_lote_fim();
 }
 
 /* tamanho do terminal = area acima da gaveta (ou tela toda), e avisa o shell (TIOCSWINSZ + libvterm) */
@@ -1034,11 +1037,22 @@ static zrect kbd_uniao(int a, int b)
 
 /* repinta o teclado quando algo visivel mudou. Tecla pressionada: so a uniao das duas teclas.
    Camada, modificador, caps ou popup: gaveta inteira + linhas do terminal sob o popup antigo e o novo */
+static zrect une(zrect a, zrect b)
+{
+    int x1 = a.x + a.w > b.x + b.w ? a.x + a.w : b.x + b.w, y1 = a.y + a.h > b.y + b.h ? a.y + a.h : b.y + b.h;
+    zrect r;
+    r.x = a.x < b.x ? a.x : b.x;
+    r.y = a.y < b.y ? a.y : b.y;
+    r.w = x1 - r.x;
+    r.h = y1 - r.y;
+    return r;
+}
+
 static void kbd_refresh(int force)
 {
     zkbd_view nv, ov;
     zrect rn, old_r;
-    int has, full, old_had;
+    int has, full, old_had, muda_pop = 0, so_hl = 0;
 
     if (!drawer_on || mac_on) return;
     zkbd_view_of(&kst, &nv);
@@ -1049,29 +1063,53 @@ static void kbd_refresh(int force)
     if (!kv_valid || force) {
         full = 1;
     } else {
-        full = has != pop_had || (has && (rn.x != pop_r.x || rn.y != pop_r.y || rn.w != pop_r.w || rn.h != pop_r.h))
-            || ov.layer != nv.layer || ov.mods_armed != nv.mods_armed || ov.mods_locked != nv.mods_locked
-            || ov.fn != nv.fn || ov.caps != nv.caps || ov.popup_open != nv.popup_open || ov.popup_hl != nv.popup_hl;
-        if (!full && ov.pressed_key == nv.pressed_key)
+        /* teclas mudam de cara (camada, modificador, fn, Caps): gaveta inteira */
+        full = ov.layer != nv.layer || ov.mods_armed != nv.mods_armed || ov.mods_locked != nv.mods_locked
+            || ov.fn != nv.fn || ov.caps != nv.caps;
+        /* popup abriu, fechou ou mudou de lugar: so a area dele (antigo e novo) por baixo, e ele por cima */
+        muda_pop = has != pop_had || (has && (rn.x != pop_r.x || rn.y != pop_r.y || rn.w != pop_r.w || rn.h != pop_r.h))
+            || ov.popup_open != nv.popup_open;
+        /* popup igual, so o destaque mudou: as duas celulas */
+        so_hl = !full && !muda_pop && has && ov.popup_hl != nv.popup_hl;
+        if (!full && !muda_pop && !so_hl && ov.pressed_key == nv.pressed_key)
             return;
     }
     pop_had = has;
     pop_r = rn;
     kv = nv;
     kv_valid = 1;
-    if (full) {
+    /* um quadro so: linhas, gaveta e popup vao juntos para a tela (sem gaveta por cima do popup no meio) */
+    zui_lote_inicio();
+    if (full || muda_pop) {
+        zrect area = ZK_DRAWER;
         if (force) all_dirty = 1;
         /* linhas do terminal sob o popup antigo e sob o novo */
         if (old_had) mark_rect(old_r);
         if (has) mark_rect(rn);
         if (old_had || has) gap_clear();
+        redraw_sem_popup = 1;              /* o popup vem depois da gaveta: nao pinta duas vezes */
         redraw();
-        zkbd_draw(ZK_DRAWER, &nv);
+        redraw_sem_popup = 0;
+        if (!full) {                       /* so popup: gaveta sob o antigo e o novo, e a tecla sob o dedo */
+            int n = 0;
+            if (old_had) { area = old_r; n = 1; }
+            if (has) { area = n ? une(area, rn) : rn; n = 1; }
+            if (ov.pressed_key != nv.pressed_key) {
+                zrect u = kbd_uniao(ov.pressed_key, nv.pressed_key);
+                area = n ? une(area, u) : u;
+            }
+        }
+        zkbd_draw(area, &nv);              /* recorta na gaveta */
         if (has) zkbd_popup_draw(&kst);
     } else {
-        zkbd_draw(kbd_uniao(ov.pressed_key, nv.pressed_key), &nv);
-        if (has) zkbd_popup_draw(&kst);       /* popup sempre por cima da gaveta: o desenho parcial nao pode cobri-lo */
+        if (ov.pressed_key != nv.pressed_key) {
+            zrect u = kbd_uniao(ov.pressed_key, nv.pressed_key);
+            zkbd_draw(u, &nv);
+            if (has) zkbd_popup_draw_in(&kst, u);    /* popup por cima so onde a gaveta foi repintada */
+        }
+        if (so_hl) zkbd_popup_draw_hl(&kst, ov.popup_hl);
     }
+    zui_lote_fim();
 }
 
 static void toggle_drawer(void)

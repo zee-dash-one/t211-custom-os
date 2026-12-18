@@ -231,25 +231,62 @@ void zkbd_icon(const char *name, int cx, int cy, int s, uint32_t rgb, double alp
 
 static zrect expande(zrect r, int m) { return (zrect){r.x - m, r.y - m, r.w + 2 * m, r.h + 2 * m}; }
 
-void zkbd_popup_draw(const zkbd_state *s) {
-    const zkbd_popup *p = &s->pop;
-    zrect sh;
-    int i;
-
-    if (!s->pop.open || !zkbd_popup_rect(s, &sh))
-        return;
-    zui_clip(sh);
-    for (i = 1; i <= 6; i++)                      /* sombra: anéis finos que somam ~.3 perto do painel */
-        zui_rrect(expande(p->r, i * 3), 12 + i * 3, C_SHADOW, 0.05);
-    zui_rrect(p->r, 12, C_LINE, 0.30);            /* borda de 1 px */
-    zui_rrect((zrect){p->r.x + 1, p->r.y + 1, p->r.w - 2, p->r.h - 2}, 11, C_SURF, 1);
-    for (i = 0; i < p->n; i++) {
+static void celulas(const zkbd_popup *p) {        /* na ordem: destaque da celula e texto, celula a celula */
+    for (int i = 0; i < p->n; i++) {
         const zkpcell *c = &p->c[i];
         int w = zfont_text_w(POP_TXT, c->txt);
         if (i == p->hl)
             zui_rrect(c->r, 9, C_MUT, 1);
         zui_text(POP_TXT, c->r.x + (c->r.w - w) / 2, c->r.y + c->r.h / 2 - POP_TXT / 2, C_TXT, c->txt);
     }
+}
+
+static int inter(zrect a, zrect b, zrect *o) {
+    int x0 = a.x > b.x ? a.x : b.x, y0 = a.y > b.y ? a.y : b.y;
+    int x1 = a.x + a.w < b.x + b.w ? a.x + a.w : b.x + b.w, y1 = a.y + a.h < b.y + b.h ? a.y + a.h : b.y + b.h;
+    if (x1 <= x0 || y1 <= y0) return 0;
+    *o = (zrect){x0, y0, x1 - x0, y1 - y0};
+    return 1;
+}
+
+/* Popup so dentro de area (que o chamador acabou de repintar por baixo). Sombra e borda nao passam pelos
+   furos: ali o fundo opaco do painel (raio 11, 1 px para dentro) cobre tudo com cobertura cheia, entao o
+   resultado e o mesmo de pintar tudo, sem 7 passadas de mistura na area inteira do painel. */
+void zkbd_popup_draw_in(const zkbd_state *s, zrect area) {
+    const zkbd_popup *p = &s->pop;
+    zrect sh, d;
+    int i;
+
+    if (!s->pop.open || !zkbd_popup_rect(s, &sh) || !inter(sh, area, &d))
+        return;
+    zrect furos[2] = {{p->r.x + 2, p->r.y + 12, p->r.w - 4, p->r.h - 24}, {p->r.x + 12, p->r.y + 2, p->r.w - 24, p->r.h - 4}};
+    zui_clip(d);
+    for (i = 1; i <= 6; i++)                      /* sombra: anéis finos que somam ~.3 perto do painel */
+        zui_rrect_fura(expande(p->r, i * 3), 12 + i * 3, C_SHADOW, 0.05, furos, 2);
+    zui_rrect_fura(p->r, 12, C_LINE, 0.30, furos, 2);   /* borda de 1 px */
+    zui_rrect((zrect){p->r.x + 1, p->r.y + 1, p->r.w - 2, p->r.h - 2}, 11, C_SURF, 1);
+    celulas(p);
     zui_clip_reset();
-    zui_flush(sh);
+    zui_flush(d);
+}
+
+void zkbd_popup_draw(const zkbd_state *s) {
+    zrect sh;
+    if (zkbd_popup_rect(s, &sh)) zkbd_popup_draw_in(s, sh);
+}
+
+/* So o destaque mudou (de old para s->pop.hl): repinta as duas celulas (dentro do fundo opaco do painel). */
+void zkbd_popup_draw_hl(const zkbd_state *s, int old) {
+    const zkbd_popup *p = &s->pop;
+    int idx[2] = {old, p->hl}, k;
+    if (!p->open) return;
+    for (k = 0; k < 2; k++) {
+        if (idx[k] < 0 || idx[k] >= p->n || (k == 1 && idx[1] == idx[0])) continue;
+        zrect r = p->c[idx[k]].r;
+        zui_clip(r);
+        zui_fill(r, C_SURF);
+        celulas(p);
+        zui_clip_reset();
+        zui_flush(r);
+    }
 }

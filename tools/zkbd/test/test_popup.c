@@ -7,6 +7,7 @@
 #include "../zvar.h"
 #include "../zvib.h"
 #include "../zui.h"
+#include "../zfont.h"
 
 static int n_ok;
 #define CHECK(e) do { if (!(e)) { fprintf(stderr, "FALHOU %s:%d: %s\n", __FILE__, __LINE__, #e); return 1; } n_ok++; } while (0)
@@ -584,6 +585,98 @@ static int test_pad_123(void)
     return 0;
 }
 
+/* I2: repintura parcial do popup = desenho completo, bit a bit.
+   (a) so o destaque mudou: zkbd_popup_draw_hl repinta as duas celulas; (b) tecla repintada sob o popup:
+   zkbd_draw(area) + zkbd_popup_draw_in(area). Comparado com fundo novo + gaveta + popup inteiro. */
+static uint32_t snapA[1024 * 600], snapB[1024 * 600];
+static void snap(uint32_t *b)
+{
+    int x, y;
+    for (y = 0; y < 600; y++)
+        for (x = 0; x < 1024; x++) b[y * 1024 + x] = zui_get(x, y);
+}
+static void base(const zkbd_state *s)
+{
+    zkbd_view v;
+    int y;
+    for (y = 0; y < 600; y++) zui_fill((zrect){0, y, 1024, 1}, 0x070a08u + (uint32_t)((y * 37) & 0x1f) * 0x010101u);
+    zkbd_view_of(s, &v);
+    zkbd_draw(ZK_DRAWER, &v);
+}
+static int popup_cheio(zkbd_state *s, int hl)
+{
+    s->pop.hl = hl;
+    base(s);
+    zkbd_popup_draw(s);
+    snap(snapB);
+    return 0;
+}
+static int test_popup_parcial(void)
+{
+    static const char *F[] = {"/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+                              "/usr/share/fonts/truetype/freefont/FreeSans.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuMathTeXGyre.ttf"};
+    zkbd_state s;
+    zkbd_view v;
+    int L, i, k, abertos = 0, trans = 0;
+    zfont_init(F, 4);
+    zui_open_mem(1024, 600);
+    for (L = 0; L < 3; L++)
+        for (k = 0; k < ZK_NKEYS; k++) {
+            int n, par[40][2], np = 0;
+            if (ZK_KEYS[k].layer != L) continue;
+            zkbd_init(&s); nout = 0; T = 1000;
+            zkbd_set_layer(&s, L);
+            hold_xy(&s, cxk(k), cyk(k));
+            if (!s.pop.open) continue;
+            abertos++;
+            n = s.pop.n;
+            par[np][0] = -1; par[np][1] = 0; np++;
+            par[np][0] = n - 1; par[np][1] = -1; np++;
+            par[np][0] = 0; par[np][1] = n - 1; np++;
+            for (i = 0; i + 1 < n && np < 40; i++) { par[np][0] = i; par[np][1] = i + 1; np++; }
+            for (i = 0; i < np; i++) {
+                s.pop.hl = par[i][0];
+                base(&s);
+                zkbd_popup_draw(&s);
+                s.pop.hl = par[i][1];
+                zkbd_popup_draw_hl(&s, par[i][0]);
+                snap(snapA);
+                popup_cheio(&s, par[i][1]);
+                CHECK(memcmp(snapA, snapB, sizeof snapA) == 0);
+                trans++;
+            }
+            /* (b) a tecla de origem (sob o popup) repintada: so a area dela, popup por cima recortado */
+            {
+                zrect areas[3];
+                areas[0] = ZK_KEYS[k].r;
+                areas[1] = (zrect){s.pop.r.x - 30, s.pop.r.y + s.pop.r.h - 10, 80, 60};
+                areas[2] = (zrect){s.pop.r.x + s.pop.r.w - 20, s.pop.r.y - 20, 60, 40};
+                for (i = 0; i < 3; i++) {
+                    /* o contrato: a area foi repintada por baixo (zkbd_draw so repinta dentro da gaveta) */
+                    int x0 = areas[i].x < ZK_DRAWER.x ? ZK_DRAWER.x : areas[i].x, y0 = areas[i].y < ZK_DRAWER.y ? ZK_DRAWER.y : areas[i].y;
+                    int x1 = areas[i].x + areas[i].w, y1 = areas[i].y + areas[i].h;
+                    if (x1 > ZK_DRAWER.x + ZK_DRAWER.w) x1 = ZK_DRAWER.x + ZK_DRAWER.w;
+                    if (y1 > ZK_DRAWER.y + ZK_DRAWER.h) y1 = ZK_DRAWER.y + ZK_DRAWER.h;
+                    if (x1 <= x0 || y1 <= y0) continue;
+                    areas[i] = (zrect){x0, y0, x1 - x0, y1 - y0};
+                    s.pop.hl = 0;
+                    base(&s);
+                    zkbd_popup_draw(&s);
+                    zkbd_view_of(&s, &v);
+                    zkbd_draw(areas[i], &v);
+                    zkbd_popup_draw_in(&s, areas[i]);
+                    snap(snapA);
+                    popup_cheio(&s, 0);
+                    CHECK(memcmp(snapA, snapB, sizeof snapA) == 0);
+                }
+            }
+        }
+    CHECK(abertos >= 20 && trans >= 200);
+    zui_close();
+    zfont_close();
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     int rc = 0;
@@ -607,6 +700,7 @@ int main(int argc, char **argv)
     rc |= test_fn_tap();
     rc |= test_fn_hash();
     rc |= test_draw();
+    rc |= test_popup_parcial();
     rc |= test_two_char();
     rc |= test_later_tap();
     rc |= test_rep_tap_and_hold();

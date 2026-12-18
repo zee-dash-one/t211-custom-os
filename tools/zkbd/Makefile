@@ -2,9 +2,12 @@ MAKEFLAGS += --no-print-directory
 CC = gcc
 CFLAGS = -std=c99 -Wall -Wextra -O1 -I.
 ARM = /data/t211-build/buildroot/output/host/bin/arm-buildroot-linux-musleabi-gcc
-ARMFLAGS = -O2 -static -Wall -I.
+# o toolchain e soft-float (musleabi): sem -mfpu toda conta em double vira chamada de biblioteca. O Cortex-A9 tem
+# VFPv3 (Features: vfp vfpv3 neon); softfp usa o FPU com a mesma ABI da libc soft. Resultado IEEE igual (vfpv3 nao
+# tem FMA fundido): as 513 capturas do teclado/popup deram iguais no aparelho, soft x vfp (I2).
+ARMFLAGS = -O2 -static -mfloat-abi=softfp -mfpu=vfpv3 -Wall -I.
 ARMSTRIP = /data/t211-build/buildroot/output/host/bin/arm-buildroot-linux-musleabi-strip
-TESTS = test_zcalc test_zvar test_zgest test_zfont test_layout test_zkbd test_popup test_keymap test_cell test_zpin test_zsel test_znum test_macros test_zconf
+TESTS = test_zcalc test_zvar test_zgest test_zfont test_layout test_zkbd test_popup test_keymap test_cell test_zpin test_zsel test_znum test_macros test_zconf test_zui
 ZFONT_SRC = zfont.c zui.c
 # sanitizers so nos testes de host (nunca no arm)
 SANFLAGS = -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer -g
@@ -12,7 +15,7 @@ SANFLAGS = -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omi
 .PHONY: test arm clean
 
 test: $(addprefix build/,$(TESTS)) build/glyph_has
-	./build/test_zcalc && ./build/test_zvar $(CURDIR)/data/variants.conf $(CURDIR)/build/zvar_tmp.conf && ./build/test_zgest && ./build/test_zkbd $(CURDIR)/data/variants.conf && ./build/test_popup $(CURDIR)/data/variants.conf $(CURDIR)/build/popup_vib0.conf && ./build/test_zfont && ./build/test_layout && ./build/test_keymap && ./build/test_cell && ./build/test_zpin && ./build/test_zsel && ./build/test_znum $(CURDIR)/build/znum_conf_tmp.conf && ./build/test_zconf && ./build/test_macros $(CURDIR)/build/macros_tmp.conf $(CURDIR)/build && python3 -I test/test_dev_guard.py && echo "todos os testes passaram"
+	./build/test_zcalc && ./build/test_zvar $(CURDIR)/data/variants.conf $(CURDIR)/build/zvar_tmp.conf && ./build/test_zgest && ./build/test_zkbd $(CURDIR)/data/variants.conf && ./build/test_popup $(CURDIR)/data/variants.conf $(CURDIR)/build/popup_vib0.conf && ./build/test_zfont && ./build/test_layout && ./build/test_keymap && ./build/test_cell && ./build/test_zpin && ./build/test_zsel && ./build/test_znum $(CURDIR)/build/znum_conf_tmp.conf && ./build/test_zconf && ./build/test_zui && ./build/test_macros $(CURDIR)/build/macros_tmp.conf $(CURDIR)/build && python3 -I test/test_dev_guard.py && echo "todos os testes passaram"
 
 arm: build/arm/dev_glyphs build/arm/zkbd_demo build/arm/zkbd-type build/arm/zterm build/arm/zcfg
 
@@ -79,6 +82,10 @@ build/test_zpin: test/test_zpin.c zpin.c zpin.h
 build/test_znum: test/test_znum.c znumst.c znumst.h zconf.c zconf.h zcalc.c zcalc.h $(ZFONT_SRC) zfont.h zui.h vendor/stb_truetype.h
 	@mkdir -p build
 	$(CC) $(CFLAGS) $(SANFLAGS) -o $@ test/test_znum.c znumst.c zconf.c zcalc.c $(ZFONT_SRC) -lm
+
+build/test_zui: test/test_zui.c $(ZFONT_SRC) zfont.h zui.h vendor/stb_truetype.h
+	@mkdir -p build
+	$(CC) $(CFLAGS) $(SANFLAGS) -o $@ test/test_zui.c $(ZFONT_SRC) -lm
 
 build/test_zconf: test/test_zconf.c zconf.c zconf.h
 	@mkdir -p build

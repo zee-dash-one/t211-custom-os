@@ -15,6 +15,7 @@ static int CW, CH;
 static zrect clipr;            /* recorte de desenho (zui_clip); fora dele put() nao escreve */
 static unsigned char *fbmem;
 static int fbstride;
+static int lote_n, lote_tem, lx0, ly0, lx1, ly1;   /* lote de flush (zui_lote_*) */
 
 static void fb_init(int w, int h) {
     CW = w; CH = h;
@@ -34,6 +35,8 @@ void zui_open_fake(int w, int h, unsigned char *fakefb, int stride) {
 }
 
 void zui_close(void) {
+    lote_n = 0;
+    lote_tem = 0;
     free(canvas);
     canvas = NULL;
     CW = CH = 0;
@@ -107,27 +110,56 @@ void zui_fill(zrect r, uint32_t rgb) {
         for (int x = x0; x < x1; x++) canvas[y * CW + x] = rgb;
 }
 
-void zui_rrect(zrect r, int radius, uint32_t rgb, double alpha) {
+/* caixa arredondada (SDF com antialias). Mesmo resultado, bit a bit, da formula d = hypot(max(qx,0),max(qy,0))
+   + min(max(qx,qy),0) - r em todo pixel: hypot so nos cantos (qx>0 e qy>0); fora deles hypot(q,0) = q exato.
+   Laco so dentro do recorte; cobertura cheia grava a cor direto (o put daria o mesmo valor). Pixels dentro de
+   algum furo nao sao tocados (o chamador garante que algo opaco vai cobri-los depois). */
+static void rrect_core(zrect r, int radius, uint32_t rgb, double alpha, const zrect *furo, int nf) {
     double hx = r.w / 2.0, hy = r.h / 2.0, cx = r.x + hx, cy = r.y + hy;
     double rr = radius;
     if (r.w <= 0 || r.h <= 0 || alpha <= 0) return;
     if (rr < 0) rr = 0;
     if (rr > hx) rr = hx;
     if (rr > hy) rr = hy;
-    /* so o que cai no quadro: retangulo parcialmente fora nao gera laco fora da tela */
-    int x0 = r.x - 1 < 0 ? 0 : r.x - 1, y0 = r.y - 1 < 0 ? 0 : r.y - 1;
-    int x1 = r.x + r.w + 1 > CW ? CW : r.x + r.w + 1, y1 = r.y + r.h + 1 > CH ? CH : r.y + r.h + 1;
-    for (int y = y0; y < y1; y++)
+    int x0 = r.x - 1, y0 = r.y - 1, x1 = r.x + r.w + 1, y1 = r.y + r.h + 1;
+    if (x0 < clipr.x) x0 = clipr.x;
+    if (y0 < clipr.y) y0 = clipr.y;
+    if (x1 > clipr.x + clipr.w) x1 = clipr.x + clipr.w;
+    if (y1 > clipr.y + clipr.h) y1 = clipr.y + clipr.h;
+    for (int y = y0; y < y1; y++) {
+        double qy = fabs(y + 0.5 - cy) - (hy - rr);
+        int fx0[4], fx1[4], nfr = 0;
+        for (int k = 0; k < nf && nfr < 4; k++)
+            if (y >= furo[k].y && y < furo[k].y + furo[k].h && furo[k].w > 0) {
+                fx0[nfr] = furo[k].x; fx1[nfr] = furo[k].x + furo[k].w; nfr++;
+            }
+        uint32_t *row = canvas + y * CW;
         for (int x = x0; x < x1; x++) {
-            double qx = fabs(x + 0.5 - cx) - (hx - rr);
-            double qy = fabs(y + 0.5 - cy) - (hy - rr);
-            double mx = qx > 0 ? qx : 0, my = qy > 0 ? qy : 0;
-            double mn = qx > qy ? qx : qy;
-            double d = hypot(mx, my) + (mn < 0 ? mn : 0) - rr;   /* SDF de caixa arredondada */
+            int k;
+            for (k = 0; k < nfr; k++)
+                if (x >= fx0[k] && x < fx1[k]) break;
+            if (k < nfr) { x = fx1[k] - 1; continue; }     /* pula o resto do furo nesta linha */
+            double qx = fabs(x + 0.5 - cx) - (hx - rr), d;
+            if (qx > 0 && qy > 0) d = hypot(qx, qy) - rr;
+            else if (qx > 0) d = qx - rr;
+            else if (qy > 0) d = qy - rr;
+            else d = (qx > qy ? qx : qy) - rr;
             double cov = 0.5 - d;
+            if (cov <= 0) continue;
             if (cov > 1) cov = 1;
-            if (cov > 0) put(x, y, rgb, cov * alpha);
+            double a = cov * alpha;
+            if (a > 1) a = 1;
+            if ((int)(a * 255 + 0.5) >= 255) row[x] = rgb;
+            else put(x, y, rgb, a);
         }
+    }
+}
+
+void zui_rrect(zrect r, int radius, uint32_t rgb, double alpha) { rrect_core(r, radius, rgb, alpha, NULL, 0); }
+
+void zui_rrect_fura(zrect r, int radius, uint32_t rgb, double alpha, const zrect *furos, int n) {
+    if (n > 4) n = 4;
+    rrect_core(r, radius, rgb, alpha, furos, n < 0 ? 0 : n);
 }
 
 /* distancia do ponto ao segmento */
@@ -231,9 +263,39 @@ void zui_text(int px, int x, int y, uint32_t rgb, const char *s) {
     }
 }
 
-void zui_flush(zrect r) {
-    if (!fbmem) return;
-    clip(&r);
+/* lote: zui_flush so acumula a uniao; o fim do lote de fora copia tudo de uma vez (um quadro so na tela) */
+
+void zui_lote_inicio(void) {
+    if (lote_n++ == 0) lote_tem = 0;
+}
+
+static void copia(zrect r) {
+    if (!fbmem || r.w <= 0 || r.h <= 0) return;
     for (int y = r.y; y < r.y + r.h; y++)
         memcpy(fbmem + (size_t)y * fbstride + r.x * 4, canvas + y * CW + r.x, (size_t)r.w * 4);
 }
+
+void zui_lote_fim(void) {
+    if (lote_n <= 0) { lote_n = 0; return; }
+    if (--lote_n == 0 && lote_tem) {
+        lote_tem = 0;
+        copia((zrect){lx0, ly0, lx1 - lx0, ly1 - ly0});
+    }
+}
+
+void zui_flush(zrect r) {
+    clip(&r);
+    if (r.w <= 0 || r.h <= 0) return;
+    if (lote_n > 0) {
+        if (!lote_tem) { lx0 = r.x; ly0 = r.y; lx1 = r.x + r.w; ly1 = r.y + r.h; lote_tem = 1; }
+        else {
+            if (r.x < lx0) lx0 = r.x;
+            if (r.y < ly0) ly0 = r.y;
+            if (r.x + r.w > lx1) lx1 = r.x + r.w;
+            if (r.y + r.h > ly1) ly1 = r.y + r.h;
+        }
+        return;
+    }
+    copia(r);
+}
+

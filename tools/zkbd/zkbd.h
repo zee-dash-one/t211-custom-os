@@ -114,5 +114,9 @@ void zkbd_popup_place(zrect anchor, int w, int h, zrect *out);
 int zkbd_popup_rect(const zkbd_state *s, zrect *r);
 /* Desenha o popup se estiver aberto (zkbd_draw.c). */
 void zkbd_popup_draw(const zkbd_state *s);
+/* So a parte do popup dentro de area; area tem de ter sido repintada por baixo (sombra e borda misturam). */
+void zkbd_popup_draw_in(const zkbd_state *s, zrect area);
+/* So o destaque mudou (de old para s->pop.hl): repinta as duas celulas, sem tocar sombra nem borda. */
+void zkbd_popup_draw_hl(const zkbd_state *s, int old);
 
 #endif

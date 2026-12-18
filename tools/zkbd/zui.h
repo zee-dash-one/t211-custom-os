@@ -16,8 +16,14 @@ void zui_fill(zrect r, uint32_t rgb);
 void zui_clip(zrect r);                   /* so desenha dentro de r (recortado ao quadro) */
 void zui_clip_reset(void);                /* volta ao quadro inteiro */
 void zui_rrect(zrect r, int radius, uint32_t rgb, double alpha); /* borda suave (antialias) */
+/* igual a zui_rrect, mas nao toca os pixels dentro dos furos (ate 4): para camadas que algo opaco cobre depois */
+void zui_rrect_fura(zrect r, int radius, uint32_t rgb, double alpha, const zrect *furos, int n);
 void zui_text(int px, int x, int y, uint32_t rgb, const char *utf8);
-void zui_flush(zrect r);                  /* copia so o retangulo para o fb (no-op sem fb) */
+void zui_flush(zrect r);                  /* copia so o retangulo para o fb (no-op sem fb); no lote, so acumula */
+/* lote (aninhavel): entre inicio e fim, zui_flush nao copia; o fim de fora copia a uniao de uma vez (sem quadro
+   intermediario na tela: o que foi desenhado por baixo e por cima aparece junto) */
+void zui_lote_inicio(void);
+void zui_lote_fim(void);
 void zui_line(double x0, double y0, double x1, double y1, double th, uint32_t rgb, double alpha);  /* segmento de espessura th, borda suave */
 void zui_disc(double cx, double cy, double r, uint32_t rgb, double alpha);                       /* disco antialias */
 void zui_poly(const double *xy, int n, uint32_t rgb, double alpha);                              /* poligono (xy = x0,y0,x1,y1..), antialias */
