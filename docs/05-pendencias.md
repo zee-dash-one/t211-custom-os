@@ -170,3 +170,9 @@ popup cortado e lento (I2: um quadro só, build com o FPU); trava por inatividad
 - Bluetooth: kernel #4 sem o BT da Samsung + backports 4.4.2 (patch em `patches/backports/`), bluez 5.79 com plugins
   de áudio e HID, `bluealsa` como fonte A2DP. Fone pareado e tocando.
 - Tela de Configurações › Diagnóstico (`tools/ztest/`), aberta pelo CONFIG do painel ou pela tecla Home.
+
+### Achados da última revisão (não corrigidos)
+
+- Toque no exato momento em que a trava por inatividade dispara pode cair na tela do PIN; se cair no ESC, o terminal e o shell são encerrados. Janela curta, achado por leitura, não reproduzido. Contorno: `travar_min=0`. Correção prevista: não travar com toque pendente e ignorar o dedo que já estava na tela.
+- Na trava, falha de toque ou `/etc/zterm` sem escrita encerra o terminal só com linha no log, sem aviso na tela.
+- A ligação da trava dentro do `zterm.c` não tem teste no servidor (só as funções de `ztrava.c`).
