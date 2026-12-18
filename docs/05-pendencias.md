@@ -41,6 +41,7 @@ ao fim: sem PIN, sem zterm, 1 painel, `zterm.conf`, `macros` e clip iguais ao in
 - `ztap drag` não foi exercitado no aparelho (a T5 usou).
 
 *Teclado (layout e popups)*
+- Popup de `a` (3 linhas, 156 px, y 300 a 456): a captura 0,6 s depois de abrir mostra o popup cortado em y=400 (o teclado aparece por baixo); 2 s depois está inteiro. Causa não achada: parece quadro ainda em desenho no momento da captura (o desenho no ARM é lento). A correção da linha de baixo ainda precisa de teste no aparelho (toque em `æ`).
 - Popups da camada 123 ainda não usam as entradas `pad:` de `variants` (era pedido na spec: popups iguais ao painel numérico).
 - Texto do popup com 17 px; o mockup tem 19 px.
 - Tecla morta para o `´` (acento agudo solto): a spec não define; em aberto com o Hil.
