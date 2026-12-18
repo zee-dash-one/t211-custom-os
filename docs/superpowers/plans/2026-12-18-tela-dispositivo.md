@@ -30,7 +30,7 @@ testada no servidor; tela, toque e botões no aparelho. `zterm` e `zcfg` viram f
 
 ## Tarefas
 
-### 1. Coleta e limiares — `zsys.[ch]`, `test/test_zsys.c`
+### Task 1: Coleta e limiares — `zsys.[ch]`, `test/test_zsys.c`
 Produz: `typedef struct zsys {...}`; `int zsys_le(zsys *, const char *raiz)` (raiz "" no aparelho, pasta falsa no teste);
 `zsys_nivel zsys_avalia(const zsys *, const zlimiar *, int item)` → OK, ATENCAO, PERIGO ou SEM_DADO;
 `void zlimiar_carrega(zlimiar *, const char *conf)`.
@@ -38,37 +38,37 @@ Produz: `typedef struct zsys {...}`; `int zsys_le(zsys *, const char *raiz)` (ra
   `statvfs`; bateria carregando nunca é perigo; contador de rede que volta não dá negativo; arquivo ausente/lixo → SEM_DADO;
   conf inválido → padrão daquela chave.
 
-### 2. Estados — `zestado.[ch]`, `test/test_zestado.c`
+### Task 2: Estados — `zestado.[ch]`, `test/test_zestado.c`
 Produz: `ze_evento(zestado *, ze_tipo, long ms)` → ações (desenhar início/bloqueio, mostrar/ocultar terminal, abrir/matar
 Config, apagar/acender, desligar). Estados: BLOQUEADO, INICIO, TERMINAL, CONFIG, APAGADO.
 - [ ] Testes: boot → BLOQUEADO; PIN certo → INICIO; Power curto apaga e o próximo acende em BLOQUEADO; 2000 ms desliga sem
   apagar antes; ocioso em cada tela; Voltar em cada tela (no bloqueio, nada); alerta grave apagado acende em BLOQUEADO com
   título, não reacende o mesmo até resolver; toque em curso ao mudar de estado é ignorado até soltar.
 
-### 3. Tela Dispositivo — `zhome.[ch]`, `test/test_zhome.c`
+### Task 3: Tela Dispositivo — `zhome.[ch]`, `test/test_zhome.c`
 Consome: `zsys`, `zsys_avalia`, `zui_*`. Produz: `void zhome_desenha(const zsys *, const zlimiar *, int tudo)`,
 `zhome_alvo zhome_toque(int x, int y)` (TERMINAL, CONFIG, nada).
 - [ ] Testes: redesenho parcial não muda pixel fora do cartão alterado; SEM_DADO mostra "--"; abas apagadas não respondem.
 - [ ] Render no servidor comparado lado a lado com o mockup (imagem lida antes de aceitar).
 
-### 4. PIN fora do terminal — `zpingate.[ch]` (extraído de `zterm.c`)
+### Task 4: PIN fora do terminal — `zpingate.[ch]` (extraído de `zterm.c`)
 Produz: `int zpingate_run(const zpingate_cfg *)` (desbloquear, criar, trocar; mesmo `zpin`, mesmo bloqueio de 30 s), com
 título de alerta opcional e saída por evento externo (Power, ocioso).
 - [ ] Mantém o que a revisão anterior exigiu: sem popup nem arrasto, ✓ OK = Enter, falha na tela e no log, fecha em erro.
 
-### 5. Terminal como filho — `zterm.c`
+### Task 5: Terminal como filho — `zterm.c`
 `zterm --filho <fd_cmd> <fd_evt>`: comandos `M` mostrar, `O` ocultar (responde `o` depois de parar de desenhar e soltar o
 toque); eventos `v` (Voltar: já ocultou), `a` (atividade, ≤1/s). Sem gate e sem trava nesse modo; EOF no `fd_cmd` encerra o
 shell. `ztrava` e `travar_min` saem.
 - [ ] Testes: protocolo (função pura); oculto não faz flush e continua lendo o pty; ao mostrar, tela inteira.
 
-### 6. `zwatcher.c` + Config
+### Task 6: `zwatcher.c` + Config
 Laço principal: `event0`, `event1`, filhos, timers, brilho (`/sys/class/backlight/panel/brightness`, guarda o anterior).
 `zcfg` passa a sair com Voltar e devolve 3 para trocar PIN (o `zwatcher` chama `zpingate`).
 - [ ] `dev_zwatcher.sh` (binário de teste, PIN em `/tmp`): boot→PIN→início; Terminal→comando rodando→Voltar→voltar ao
   terminal com a saída; Power (ztap key 116) apaga e pede PIN; ocioso; Config e Voltar; capturas lidas.
 
-### 7. Boot, limpeza e aceite
+### Task 7: Boot, limpeza e aceite
 `overlay/etc/init.d/S90zwatcher` (religa se cair). Saem `S80powerkey`, `S90panel`, `S91zgate`, `zterm-run`, `zcfg-run`,
 `fbtext`, `zgate` (os antigos ficam em `~/t211-backup/` para voltar atrás).
 - [ ] Atualizar README, `04-testes` (roteiro do Hil), `05-pendencias`; md5 aparelho × overlay; consumo com a tela apagada
