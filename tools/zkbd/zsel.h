@@ -5,6 +5,7 @@
 #define ZSEL_H
 #include <stddef.h>
 #include <stdint.h>
+#include "zkbd.h"          /* zkey (teclado) */
 
 #define ZSEL_CONT 0xFFFFFFFEu     /* celula de continuacao de caractere largo (nao gera texto) */
 #define ZCLIP_N 5                 /* itens no historico de copias */
@@ -35,6 +36,28 @@ size_t zsel_text(const zsel *s, zsel_cell_fn f, void *u, int rows, int cols, cha
    (ultimo '# ', '$ ', '% ' ou '> ' antes do inicio), sem tela cheia (alt), sem linha continuada (cont=1
    quando a linha do cursor ou a de baixo e continuacao), e a linha de cima nao termina em '\'. */
 int zsel_cut_ok(const zsel *s, zsel_cell_fn f, void *u, int rows, int cols, int cur_r, int cur_c, int alt, int cont);
+/* ultimo marcador de prompt ('# ', '$ ', '% ', '> ') inteiramente antes de 'before' na linha: devolve a coluna
+   logo depois do espaco (inicio da entrada) ou -1 se nao ha marcador */
+int zsel_prompt_end(zsel_cell_fn f, void *u, int rows, int cols, int row, int before);
+/* ultima coluna com caractere na linha (-1 se a linha esta vazia) */
+int zsel_last_col(zsel_cell_fn f, void *u, int rows, int cols, int row);
+/* Selecionar tudo no prompt: se a selecao comeca na entrada do prompt da linha cur_r, seleciona da entrada ate o
+   fim da linha; devolve 0 se nao se aplica (quem chama faz a selecao da grade inteira) */
+int zsel_prompt_all(zsel *s, zsel_cell_fn f, void *u, int rows, int cols, int cur_r);
+/* bytes para Recortar na linha do cursor: ← ou → ate o fim do ultimo caractere da selecao, depois \x7f por
+   caractere (so celulas com texto; continuacao nao conta). Devolve o tamanho ou 0 (sem o que apagar / sem
+   espaco em cap). */
+size_t zsel_cut_bytes(const zsel *s, zsel_cell_fn f, void *u, int rows, int cols, int cur_c, char *out, size_t cap);
+
+/* decisao do teclado com selecao (puro). Acoes: */
+enum { ZA_PASS, ZA_EAT, ZA_ALL, ZA_COPY, ZA_CUT, ZA_PASTE, ZA_EXTEND, ZA_DROP_PASS, ZA_DROP_EAT, ZA_CLEAR_PASS };
+typedef struct { int sel_on, alt_screen, cut_ok, paste_ok; } zkctx;
+/* k = tecla do zkbd. Devolve a ZA_*; em ZA_EXTEND, *dir (0 esq 1 dir 2 cima 3 baixo) e *word (Ctrl).
+   Tela cheia: sempre ZA_PASS. Sem selecao: so Ctrl+V (ZA_PASTE/ZA_EAT) e Shift+setas (ZA_EXTEND) sao tratados;
+   ^C, ^A e ^X passam ao shell. Com selecao: Ctrl+A/C seleciona/copia; Ctrl+X recorta se cut_ok, senao passa ^X;
+   digitar e ⌫/Del apagam (⌫/Del engolidos; digitar passa depois de apagar); o resto limpa a selecao e passa. */
+int zsel_key_action(const zkey *k, const zkctx *c, int *dir, int *word);
+
 /* decodifica um caractere UTF-8 em s[0..n): devolve o tamanho (1..4) ou 0 se invalido */
 int zsel_utf8_dec(const unsigned char *s, size_t n, uint32_t *cp);
 /* colar: tira ESC, controles C0 (exceto \t), DEL, C1 e UTF-8 invalido; \n e \r viram \r. Devolve bytes */

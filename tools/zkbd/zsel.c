@@ -223,25 +223,118 @@ fim:
     return w;
 }
 
+int zsel_prompt_end(zsel_cell_fn f, void *u, int rows, int cols, int row, int before)
+{
+    int c, pe = -1;
+    for (c = 0; c + 1 < before; c++) {
+        uint32_t p = cell(f, u, rows, cols, row, c), q = cell(f, u, rows, cols, row, c + 1);
+        if ((p == '#' || p == '$' || p == '%' || p == '>') && q == ' ') pe = c + 2;
+    }
+    return pe;
+}
+
+int zsel_last_col(zsel_cell_fn f, void *u, int rows, int cols, int row)
+{
+    int c;
+    for (c = cols - 1; c >= 0; c--)
+        if (cell(f, u, rows, cols, row, c) != 0) return c;
+    return -1;
+}
+
 int zsel_cut_ok(const zsel *s, zsel_cell_fn f, void *u, int rows, int cols, int cur_r, int cur_c, int alt, int cont)
 {
     zspos a, b;
-    int c, pe = -1;
+    int c;
     (void)cur_c;                         /* o fim da selecao pode estar antes ou depois do cursor */
     if (alt || cont || !s->on) return 0;
     zsel_range(s, &a, &b);
     if (a.r != b.r || a.r != cur_r || !pos_ok(a, rows, cols) || !pos_ok(b, rows, cols)) return 0;
-    /* ultimo marcador de prompt antes do inicio da selecao */
-    for (c = 0; c + 1 < a.c; c++) {
-        uint32_t p = cell(f, u, rows, cols, cur_r, c), q = cell(f, u, rows, cols, cur_r, c + 1);
-        if ((p == '#' || p == '$' || p == '%' || p == '>') && q == ' ') pe = c + 2;
-    }
-    if (pe < 0) return 0;                /* sem marcador antes do inicio = inicio da entrada desconhecido */
-    if (cur_r > 0) {                     /* linha de cima termina em '\' = comando de varias linhas */
+    if (zsel_prompt_end(f, u, rows, cols, cur_r, a.c) < 0) return 0;   /* sem inicio de entrada conhecido */
+    if (zsel_last_col(f, u, rows, cols, cur_r) < 0) return 0;
+    if (cur_r > 0) {                     /* linha de cima termina em '\\' = comando de varias linhas */
         for (c = cols - 1; c >= 0 && cell(f, u, rows, cols, cur_r - 1, c) == 0; c--) ;
         if (c >= 0 && cell(f, u, rows, cols, cur_r - 1, c) == '\\') return 0;
     }
     return 1;
+}
+
+int zsel_prompt_all(zsel *s, zsel_cell_fn f, void *u, int rows, int cols, int cur_r)
+{
+    zspos a, b;
+    int pe, last;
+    if (!s->on) return 0;
+    zsel_range(s, &a, &b);
+    if (a.r != cur_r) return 0;
+    pe = zsel_prompt_end(f, u, rows, cols, cur_r, a.c);
+    if (pe < 0) return 0;
+    last = zsel_last_col(f, u, rows, cols, cur_r);
+    if (last < pe) last = pe;
+    s->anc.r = cur_r; s->anc.c = pe;
+    s->end.r = cur_r; s->end.c = last;
+    return 1;
+}
+
+size_t zsel_cut_bytes(const zsel *s, zsel_cell_fn f, void *u, int rows, int cols, int cur_c, char *out, size_t cap)
+{
+    zspos a, b;
+    int c, eff = -1, n = 0, target, k, moves = 0, row, total;
+    size_t w = 0;
+    if (!s->on) return 0;
+    zsel_range(s, &a, &b);
+    row = a.r;
+    for (c = a.c; c <= b.c && c < cols; c++)
+        if (cell(f, u, rows, cols, row, c) != 0) eff = c;      /* ultimo com texto da selecao */
+    if (eff < 0) return 0;
+    for (c = a.c; c <= eff; c++) {
+        uint32_t cp = cell(f, u, rows, cols, row, c);
+        if (cp != 0 && cp != ZSEL_CONT) n++;
+    }
+    target = eff + 1;
+    if (target > cur_c) {
+        for (c = cur_c; c < target; c++) { uint32_t cp = cell(f, u, rows, cols, row, c); if (cp != 0 && cp != ZSEL_CONT) moves++; }
+        k = 0;
+        total = moves * 3 + n;
+        if ((size_t)total + 1 > cap) return 0;
+        for (k = 0; k < moves; k++) { memcpy(out + w, "\x1b[C", 3); w += 3; }
+    } else {
+        for (c = target; c < cur_c; c++) { uint32_t cp = cell(f, u, rows, cols, row, c); if (cp != 0 && cp != ZSEL_CONT) moves++; }
+        total = moves * 3 + n;
+        if ((size_t)total + 1 > cap) return 0;
+        for (k = 0; k < moves; k++) { memcpy(out + w, "\x1b[D", 3); w += 3; }
+    }
+    for (k = 0; k < n; k++) out[w++] = '\x7f';
+    return w;
+}
+
+int zsel_key_action(const zkey *k, const zkctx *c, int *dir, int *word)
+{
+    int ctrl = (k->mods & ZM_CTRL) != 0, alt = (k->mods & ZM_ALT) != 0, shift = (k->mods & ZM_SHIFT) != 0;
+    int d = -1;
+    uint32_t lc;
+    if (c->alt_screen || k->str[0]) return ZA_PASS;
+    if (k->special == ZS_LEFT) d = 0;
+    else if (k->special == ZS_RIGHT) d = 1;
+    else if (k->special == ZS_UP) d = 2;
+    else if (k->special == ZS_DOWN) d = 3;
+    if (d >= 0 && shift && !alt) {
+        *dir = d;
+        *word = ctrl;
+        return ZA_EXTEND;
+    }
+    if (!k->special && ctrl && !alt) {
+        lc = k->cp;
+        if (lc >= 'A' && lc <= 'Z') lc += 32;
+        if (lc == 'a' && c->sel_on) return ZA_ALL;
+        if (lc == 'c' && c->sel_on) return ZA_COPY;
+        if (lc == 'x' && c->sel_on) return c->cut_ok ? ZA_CUT : ZA_PASS;
+        if (lc == 'v') return c->paste_ok ? ZA_PASTE : ZA_EAT;
+    }
+    if (c->sel_on) {
+        if (k->special == ZS_BKSP || k->special == ZS_DEL) return ZA_DROP_EAT;
+        if (!k->special && !ctrl && !alt && k->cp >= 0x20) return ZA_DROP_PASS;
+        return ZA_CLEAR_PASS;
+    }
+    return ZA_PASS;
 }
 
 /* ---- historico de copias ---- */

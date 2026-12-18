@@ -31,6 +31,8 @@ def digita(texto):
             key("space")
         elif "a" <= c <= "z":
             key("c_%02x" % ord(c))
+        elif c in ">/.,;":
+            key("c_%02x" % ord(c))
         else:
             raise SystemExit("caractere sem tecla: %r" % c)
 
@@ -54,9 +56,22 @@ for rep in range(2):                         # criar PIN: digitar e repetir
 out.append("sleep 2")
 out.append("echo ABRIU=$(ps | grep -c ' /usr/bin/zterm$')")
 out.append("cap t0")
+# meio da linha: 'xyz' (colunas 7..9 do prompt '# ') recortada com a selecao; o cursor vai ao fim e apaga 3
+digita("clear"); key("enter"); out.append("sleep 1")
+digita("echo xyz abc > /tmp/zsel/cut"); out.append("sleep 0.5")
+out.append("cap meio_antes")
+out.append("H 76 9 600")                                    # toque longo em 'xyz' (linha 0)
+key("ctrl"); key("c_78"); out.append("sleep 0.8")          # Ctrl+X no meio da linha
+out.append("cap meio_recortou")
+key("enter"); out.append("sleep 1.5")                      # roda: 'echo  abc > ...' grava 'abc'
+out.append("echo MEIO=$(cat /tmp/zsel/cut 2>/dev/null)")
 digita("clear"); key("enter"); out.append("sleep 1")
 digita("echo tailscale"); key("enter"); out.append("sleep 1.5")
 out.append("cap t1")
+out.append("H 500 47 600")                                  # toque longo depois do fim do prompt (linha 2): so Colar e Selecionar tudo
+out.append("cap pt_bar")
+out.append("T 500 300")                                    # toque curto fora: some a barra
+out.append("sleep 0.5")
 H_X, H_Y = 36, 33                            # palavra 'tailscale' (linha 1, colunas 0..8)
 out.append("H %d %d 600" % (H_X, H_Y))
 out.append("cap sel_palavra")
@@ -79,7 +94,7 @@ tap(500, 52 + 10)                                          # item 0 (o topo): co
 out.append("sleep 0.8")
 out.append("cap painel_colou")
 key("ctrl"); key("c_63"); out.append("sleep 0.8")          # ^C: cancela a linha
-digita("exit"); key("enter"); out.append("sleep 2")
-out.append("echo PAINEL_FECHOU=$(ps | grep -c ' /usr/bin/zterm$')")
+digita("exit"); key("enter"); out.append("sleep 5")
+out.append("P=$(cat /var/run/panel.pid 2>/dev/null); kill -0 \"$P\" 2>/dev/null && echo PAINEL_APOS_EXIT=1 || echo PAINEL_APOS_EXIT=0")
 out.append("echo FIM_ZTERM=$(ps | grep -c '[z]term$' || true) WRAP=$(ps | grep -c '[z]term-run' || true)")
 print("\n".join(out))

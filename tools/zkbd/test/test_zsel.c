@@ -250,6 +250,131 @@ static void test_clip(void)
     CHECK(zclip_count() == 0);
 }
 
+static zkey mkkey(uint32_t cp, int special, unsigned mods)
+{
+    zkey k;
+    memset(&k, 0, sizeof k);
+    k.cp = cp; k.special = special; k.mods = mods;
+    return k;
+}
+
+static int act(zkey k, int sel_on, int alt, int cut_ok, int paste_ok, int *dir, int *word)
+{
+    zkctx c;
+    c.sel_on = sel_on; c.alt_screen = alt; c.cut_ok = cut_ok; c.paste_ok = paste_ok;
+    return zsel_key_action(&k, &c, dir, word);
+}
+
+static void test_cut_bytes(void)
+{
+    grid g; zsel s;
+    char out[64];
+    size_t n;
+    grid_clear(&g);
+    put_row(&g, 0, "# echo abc");
+    /* 'echo' (colunas 2..5), cursor na coluna 10 (fim): ←×4 e DEL×4 */
+    s.on = 1; s.anc = (zspos){0, 2}; s.end = (zspos){0, 5};
+    n = zsel_cut_bytes(&s, fcell, &g, R, C, 10, out, sizeof out);
+    CHECK(n == 16 && memcmp(out, "\x1b[D\x1b[D\x1b[D\x1b[D\x7f\x7f\x7f\x7f", 16) == 0);
+    /* cursor antes da selecao (coluna 0): →×6 (cells '#',' ','e','c','h','o') e DEL×4 */
+    n = zsel_cut_bytes(&s, fcell, &g, R, C, 0, out, sizeof out);
+    CHECK(n == 22 && memcmp(out, "\x1b[C\x1b[C\x1b[C\x1b[C\x1b[C\x1b[C\x7f\x7f\x7f\x7f", 22) == 0);
+    /* selecao que passa do texto (celulas vazias nao contam): so 'abc' conta, cursor ja no fim: DEL×3 */
+    s.anc = (zspos){0, 7}; s.end = (zspos){0, 15};
+    n = zsel_cut_bytes(&s, fcell, &g, R, C, 10, out, sizeof out);
+    CHECK(n == 3 && memcmp(out, "\x7f\x7f\x7f", 3) == 0);
+    /* sem espaco no buffer: 0 (nada parcial) */
+    s.anc = (zspos){0, 2}; s.end = (zspos){0, 5};
+    CHECK(zsel_cut_bytes(&s, fcell, &g, R, C, 10, out, 10) == 0);
+    /* selecao vazia: 0 */
+    zsel_clear(&s);
+    CHECK(zsel_cut_bytes(&s, fcell, &g, R, C, 10, out, sizeof out) == 0);
+}
+
+static void test_cut_wide(void)
+{
+    grid g; zsel s;
+    char out[32];
+    size_t n;
+    grid_clear(&g);
+    g.g[0][0] = '#'; g.g[0][1] = ' ';
+    g.g[0][2] = 'a'; g.g[0][3] = 0x4E2D; g.g[0][4] = ZSEL_CONT; g.g[0][5] = 'b';
+    /* 'b' sozinho, cursor depois dele: uma DEL (sem movimento) */
+    s.on = 1; s.anc = (zspos){0, 5}; s.end = (zspos){0, 5};
+    n = zsel_cut_bytes(&s, fcell, &g, R, C, 6, out, sizeof out);
+    CHECK(n == 1 && out[0] == 0x7f);
+    /* 'a' + CJK (cols 2..3), cursor no fim (6): ←×1 (passa o 'b', a continuacao nao conta) e DEL×2 */
+    s.anc = (zspos){0, 2}; s.end = (zspos){0, 3};
+    n = zsel_cut_bytes(&s, fcell, &g, R, C, 6, out, sizeof out);
+    CHECK(n == 5 && memcmp(out, "\x1b[D\x7f\x7f", 5) == 0);
+}
+
+static void test_prompt_all(void)
+{
+    grid g; zsel s;
+    char out[64];
+    grid_clear(&g);
+    put_row(&g, 0, "# echo abc");
+    put_row(&g, 1, "saida");
+    /* selecao comeca na entrada (coluna 2): Selecionar tudo pega 'echo abc' e nao a saida */
+    s.on = 1; s.anc = (zspos){0, 2}; s.end = (zspos){0, 3};
+    CHECK(zsel_prompt_all(&s, fcell, &g, R, C, 0) == 1);
+    CHECK(zsel_text(&s, fcell, &g, R, C, out, sizeof out) == 8 && strcmp(out, "echo abc") == 0);
+    /* selecao na saida (linha 1): nao se aplica (quem chama seleciona a grade inteira) */
+    s.anc = (zspos){1, 0}; s.end = (zspos){1, 2};
+    CHECK(zsel_prompt_all(&s, fcell, &g, R, C, 0) == 0);
+    /* selecao na saida, depois de um marcador de prompt na linha do cursor: ainda nao se aplica */
+    s.anc = (zspos){1, 3}; s.end = (zspos){1, 4};
+    CHECK(zsel_prompt_all(&s, fcell, &g, R, C, 0) == 0);
+    /* sem selecao: nao se aplica */
+    zsel_clear(&s);
+    CHECK(zsel_prompt_all(&s, fcell, &g, R, C, 0) == 0);
+    /* inicio do prompt: '#' e a coluna 0 -> nao ha marcador antes dela */
+    CHECK(zsel_prompt_end(fcell, &g, R, C, 0, 0) == -1);
+    CHECK(zsel_prompt_end(fcell, &g, R, C, 0, 2) == 2);
+    CHECK(zsel_last_col(fcell, &g, R, C, 0) == 9);
+    CHECK(zsel_last_col(fcell, &g, R, C, 2) == -1);
+}
+
+static void test_key_action(void)
+{
+    int dir = -1, word = -1;
+    zkey k;
+    /* sem selecao: ^C e ^A passam ao shell */
+    CHECK(act(mkkey('c', 0, ZM_CTRL), 0, 0, 0, 0, &dir, &word) == ZA_PASS);
+    CHECK(act(mkkey('a', 0, ZM_CTRL), 0, 0, 0, 0, &dir, &word) == ZA_PASS);
+    CHECK(act(mkkey('x', 0, ZM_CTRL), 0, 0, 0, 0, &dir, &word) == ZA_PASS);
+    /* com selecao: ^A tudo, ^C copia, ^X recorta so se permitido (senao passa ^X) */
+    CHECK(act(mkkey('a', 0, ZM_CTRL), 1, 0, 0, 0, &dir, &word) == ZA_ALL);
+    CHECK(act(mkkey('c', 0, ZM_CTRL), 1, 0, 0, 0, &dir, &word) == ZA_COPY);
+    CHECK(act(mkkey('x', 0, ZM_CTRL), 1, 0, 1, 0, &dir, &word) == ZA_CUT);
+    CHECK(act(mkkey('x', 0, ZM_CTRL), 1, 0, 0, 0, &dir, &word) == ZA_PASS);
+    /* tela cheia: nada e interceptado */
+    CHECK(act(mkkey('c', 0, ZM_CTRL), 1, 1, 1, 1, &dir, &word) == ZA_PASS);
+    CHECK(act(mkkey('v', 0, ZM_CTRL), 0, 1, 1, 1, &dir, &word) == ZA_PASS);
+    /* ^V: cola se permitido; desabilitado = nao faz nada (engole) */
+    CHECK(act(mkkey('v', 0, ZM_CTRL), 0, 0, 0, 1, &dir, &word) == ZA_PASTE);
+    CHECK(act(mkkey('v', 0, ZM_CTRL), 1, 0, 0, 0, &dir, &word) == ZA_EAT);
+    /* Shift+setas estendem; Ctrl+Shift = palavra */
+    CHECK(act(mkkey(0, ZS_LEFT, ZM_SHIFT), 0, 0, 0, 0, &dir, &word) == ZA_EXTEND && dir == 0 && word == 0);
+    CHECK(act(mkkey(0, ZS_RIGHT, ZM_SHIFT | ZM_CTRL), 1, 0, 0, 0, &dir, &word) == ZA_EXTEND && dir == 1 && word == 1);
+    CHECK(act(mkkey(0, ZS_UP, ZM_SHIFT), 0, 0, 0, 0, &dir, &word) == ZA_EXTEND && dir == 2);
+    /* seta sem shift com selecao: limpa e passa; sem selecao: passa */
+    CHECK(act(mkkey(0, ZS_LEFT, 0), 1, 0, 0, 0, &dir, &word) == ZA_CLEAR_PASS);
+    CHECK(act(mkkey(0, ZS_LEFT, 0), 0, 0, 0, 0, &dir, &word) == ZA_PASS);
+    /* digitar com selecao: apaga e passa; ⌫/Del: apaga e engole */
+    CHECK(act(mkkey('x', 0, 0), 1, 0, 0, 0, &dir, &word) == ZA_DROP_PASS);
+    CHECK(act(mkkey(0, ZS_BKSP, 0), 1, 0, 0, 0, &dir, &word) == ZA_DROP_EAT);
+    CHECK(act(mkkey(0, ZS_DEL, 0), 1, 0, 0, 0, &dir, &word) == ZA_DROP_EAT);
+    CHECK(act(mkkey('x', 0, 0), 0, 0, 0, 0, &dir, &word) == ZA_PASS);
+    /* Enter com selecao: limpa e passa (nao apaga) */
+    CHECK(act(mkkey(0, ZS_ENTER, 0), 1, 0, 0, 0, &dir, &word) == ZA_CLEAR_PASS);
+    /* popup (texto inteiro em str): passa */
+    memset(&k, 0, sizeof k);
+    k.str[0] = 0xC3; k.str[1] = 0xA7; k.str[2] = 0;
+    CHECK(act(k, 1, 0, 0, 0, &dir, &word) == ZA_PASS);
+}
+
 int main(void)
 {
     test_word();
@@ -260,6 +385,10 @@ int main(void)
     test_text_trim_and_join();
     test_paste_clean();
     test_cut_bounds();
+    test_cut_bytes();
+    test_cut_wide();
+    test_prompt_all();
+    test_key_action();
     test_clip();
     if (fails_n) { fprintf(stderr, "%d falha(s)\n", fails_n); return 1; }
     printf("test_zsel: ok\n");
