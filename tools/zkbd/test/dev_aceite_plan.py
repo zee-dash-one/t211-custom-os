@@ -34,6 +34,7 @@ out.append("set -u")
 out.append("mkdir -p /tmp/zaceite; rm -f /tmp/zaceite/*.raw")
 out.append("T() { ztap \"$1\" \"$2\" >/dev/null; sleep 0.35; }")
 out.append("H() { ztap hold \"$1\" \"$2\" \"$3\" >/dev/null; sleep 0.8; }")
+out.append("HD() { ztap hold \"$1\" \"$2\" 600 >/dev/null; sleep 0.8; }")
 out.append("cap() { dd if=/dev/fb0 bs=4096 count=600 2>/dev/null > /tmp/zaceite/$1.raw; }")
 out.append("read -r PIN")
 out.append("sleep 2")
@@ -41,10 +42,15 @@ out.append("T 784 42")                       # TERMINAL no painel
 out.append("sleep 2")
 dig = {"0": (652, 579), "1": (652, 532), "2": (733, 532), "3": (813, 532), "4": (652, 485),
        "5": (733, 485), "6": (813, 485), "7": (652, 438), "8": (733, 438), "9": (813, 438)}
-for _ in range(2):                           # criar PIN: digitar e repetir (coordenadas da camada 123)
+# criar PIN: digitar e repetir (coordenadas da camada 123). 1a vez: o 1o digito SEGURADO 600 ms (sem popup no PIN:
+# tem de entrar 1 vez so, senao o PIN teria 11 digitos e a repeticao nao conferiria) e confirma com ✓ OK; 2a vez: ENTER
+CASE = "0) %s 652 579;; 1) %s 652 532;; 2) %s 733 532;; 3) %s 813 532;; 4) %s 652 485;; 5) %s 733 485;; 6) %s 813 485;; 7) %s 652 438;; 8) %s 733 438;; 9) %s 813 438;;"
+for vez in range(2):
     out.append("s=$PIN")
-    out.append("while [ -n \"$s\" ]; do c=${s%\"${s#?}\"}; case $c in 0) T 652 579;; 1) T 652 532;; 2) T 733 532;; 3) T 813 532;; 4) T 652 485;; 5) T 733 485;; 6) T 813 485;; 7) T 652 438;; 8) T 733 438;; 9) T 813 438;; esac; s=${s#?}; done")
-    out.append("T 974 485")
+    if vez == 0:
+        out.append("c=${s%\"${s#?}\"}; case $c in " + CASE.replace("%s", "HD") + " esac; s=${s#?}")
+    out.append("while [ -n \"$s\" ]; do c=${s%\"${s#?}\"}; case $c in " + CASE.replace("%s", "T") + " esac; s=${s#?}; done")
+    out.append("T 974 532" if vez == 0 else "T 974 485")   # ✓ OK na 1a, ENTER na 2a
     out.append("sleep 1")
 out.append("sleep 2")
 out.append("echo ABRIU=$(ps | grep -c ' /usr/bin/zterm$')")

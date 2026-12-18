@@ -55,6 +55,7 @@ Desligar | poweroff | 1
 // comentário: linha com // ou # no começo
 vibrar=1
 numfmt=iso
+travar_min=5
 ```
 
 - `vibrar=1` (padrão): pulso de 15 ms a cada tecla. `vibrar=0` desliga. Qualquer outro valor mantém o padrão (ligado).
@@ -62,6 +63,15 @@ numfmt=iso
   Comentário só em linha própria.
 - `numfmt=iso` (padrão, ponto decimal, sem milhar) ou `numfmt=ptbr` (milhar com `.`, decimal com `,`).
   O painel numérico regrava essa linha; a Config também.
+- `travar_min=5` (padrão): depois de 5 minutos sem toque, o terminal **trava** e volta para a tela do PIN.
+  `travar_min=0` desliga. Só vale inteiro de 0 a 120; qualquer outro valor (ou comentário na mesma linha) = 5.
+  Vale na próxima abertura do terminal.
+  - Travado, o shell **continua aberto**: o que ele imprime é lido, mas não aparece; nenhuma tecla chega a ele.
+  - Ao travar, fecham: histórico, macros (e a confirmação), painel numérico, seleção, aviso, popup e tecla em repetição.
+  - PIN certo devolve a tela como estava (com o que o shell imprimiu). Mesmo contador e bloqueio de 30 s do PIN.
+  - **ESC** na tela travada sai do terminal (o shell é encerrado) e o painel volta.
+  - Se o PIN sumir ou corromper com a tela travada, o terminal **fecha** (não oferece criar PIN novo com o shell aberto).
+  - Conta só o toque na tela. Os botões físicos não chegam ao terminal (o Home é do `zgate`).
 
 ### PIN — `/etc/zterm/pin`
 

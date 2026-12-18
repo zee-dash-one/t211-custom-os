@@ -124,7 +124,8 @@ Falta o teste com o dedo do Hil.
   Inclui a guarda dos roteiros (`test/test_dev_guard.py`): todo roteiro que mexe no aparelho para sem achar `SEM_PIN`.
 - **Binários:** `make -C tools/zkbd arm` (sem warnings).
 - **Aceite no aparelho:** `sh tools/zkbd/test/dev_aceite.sh`. Ele faz, nesta ordem:
-  1. Cria um PIN de teste aleatório (12 dígitos, nunca impresso, entra pela entrada padrão) e abre o terminal.
+  1. Cria um PIN de teste aleatório (12 dígitos, nunca impresso, entra pela entrada padrão) e abre o terminal. Na criação, o
+     1º dígito é **segurado** 600 ms (tem de entrar uma vez só, sem popup) e a 1ª digitação é confirmada com **✓ OK**.
   2. Digita `clear` e `echo ação` pelo teclado virtual. O `ã` vem do popup de segurar o `a`.
   3. Copia a palavra da saída (toque longo + Ctrl+C) e cola no prompt (Ctrl+V). Confere `/var/lib/zterm/clip`.
   4. Chama `dev_calc.sh`: `(12+3)*4` → `60` no prompt, e `1/0` não insere nada.
@@ -133,6 +134,10 @@ Falta o teste com o dedo do Hil.
   7. No fim confere: sem `/etc/zterm/pin*`, sem zterm vivo, 1 laço de `S90panel`, `zterm.conf`, `macros` e `clip` iguais ao início.
   Se a guarda achar `/etc/zterm/pin`, o roteiro para sem tocar em nada.
 - **Capturas:** ficam em `tools/zkbd/build/shots/` (fora do git). Algumas estão em `docs/img/`.
+- **Trava por inatividade no aparelho:** `sh tools/zkbd/test/dev_trava.sh` (~5 min; põe `travar_min=1` só durante o teste).
+  Confere: trava após 1 min sem toque; a saída do shell é lida e nada aparece na tela travada; dígitos, ENTER e OK
+  na trava não chegam ao shell; o PIN certo destrava (mesmo shell); ESC na trava sai; PIN apagado na trava fecha
+  o terminal sem criar PIN. O PIN de teste é criado com o 1º dígito segurado e confirmado com ✓ OK.
 - **Roteiros antigos:** `dev_term.sh` está desativado de propósito (desde a Tarefa 7, o zterm pede o PIN). Use `dev_aceite.sh`.
 
 Resultado do último aceite (18/12/2026): passou. Ver o que foi visto e o que não foi em `docs/05-pendencias.md`.
@@ -165,7 +170,11 @@ Faça com o tablet já ligado e o painel na tela. Cada passo diz o que esperar.
     Espera: o dígito entra no campo na soltura; nenhum popup aparece. Toque em seguida outro dígito: ele entra normalmente.
 11. **ESC no PIN:** na tela do PIN, toque em **ESC**.
     Espera: o terminal fecha sem abrir shell e o painel volta. Nada é escrito no log.
-12. **Falha visível:** se o terminal não abrir por erro de arquivo (ex.: `/etc/zterm` sem escrita), a tela mostra o motivo por 3 s
+12. **Trava por inatividade:** abra o terminal e não toque na tela por 5 minutos (padrão `travar_min=5`).
+    Espera: a tela volta para "Digite o PIN". Digite o PIN e confirme: o terminal volta como estava, com o mesmo shell.
+    Trave de novo e toque em **ESC**: o terminal fecha e o painel volta. (Para testar mais rápido, ponha `travar_min=1`
+    em `/etc/zterm/zterm.conf` e depois volte para 5.)
+13. **Falha visível:** se o terminal não abrir por erro de arquivo (ex.: `/etc/zterm` sem escrita), a tela mostra o motivo por 3 s
     e o motivo fica em `/var/log/zterm.log` (sem PIN e sem o que foi digitado).
 
 ### Se precisar apagar o PIN de teste (por SSH)

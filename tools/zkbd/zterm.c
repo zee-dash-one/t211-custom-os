@@ -28,6 +28,7 @@
 #include "zsel.h"
 #include "znum.h"
 #include "zmacros.h"
+#include "ztrava.h"
 
 #define TPX 18                    /* px da fonte do terminal (DejaVu Sans Mono) */
 #define MAXROWS 64
@@ -81,6 +82,11 @@ static int idle_fd = -1;          /* temporizador de ociosidade do gate no modo 
 #define TROCA_IDLE_S 120          /* telas de PIN no modo troca: sem toque por 120 s = sai mantendo o PIN antigo */
 #define TROCA_AVISO_S 3           /* resultado da troca fica na tela ate tocar ou 3 s */
 static int pin_fail = ZG_CANCEL;  /* motivo do fim do gate (ZG_*), devolvido por gate_run */
+/* trava por inatividade (Ruling 38): fins do gate que so existem com o shell vivo */
+#define ZG_TRAVA_FECHA 100        /* PIN apagado/corrompido (ou estado ruim) na trava: fecha, nunca cria PIN */
+#define ZG_TRAVA_SHELL 101        /* o shell saiu enquanto travado */
+static int travar_min = ZTRAVA_PADRAO;
+static long long ult_ativ;        /* ultimo toque real (relogio monotonico de 64 bits) */
 
 static void on_signal(int sig) { (void)sig; stop_flag = 1; }
 
@@ -1443,14 +1449,22 @@ static void trocar_aviso(int r)
 }
 
 /* motivo do fim: ZG_OK = PIN verificado ou criado; os demais saem sem shell (ver zpin_fim_gate) */
-static int gate_run(int secs, long t0)
+static int read_master(void);
+static int child_gone(void);
+
+/* retrava = 1: o shell esta vivo. A saida do pty continua sendo lida (nada e desenhado) e as respostas
+   automaticas do libvterm seguem (flush_out); toque nenhum vira byte para o shell. PIN sem arquivo ou
+   corrompido nunca vira "crie um PIN": fecha (ZG_TRAVA_FECHA). */
+static int gate_run(int secs, long t0, int retrava)
 {
     ztouch ev;
     zkey keys[8];
     zkbd_view vb, va;
     int n, i, r, zr;
     pin_fail = ZG_CANCEL;
-    pin_enter_state(zpin_state());
+    r = zpin_state();
+    if (retrava && ztrava_estado(r) == ZT_FECHA) return ZG_TRAVA_FECHA;
+    pin_enter_state(r);
     zkbd_init(&kst);
     zkbd_set_layer(&kst, 1);          /* 123: digitos (o layout final do PIN vem na Tarefa 9) */
     zkbd_set_popups(&kst, 0);         /* PIN: sem popup (segurar/deslizar nao abre nada escondido) */
@@ -1460,17 +1474,24 @@ static int gate_run(int secs, long t0)
     for (;;) {
         if (stop_flag) return ZG_CANCEL;
         if (secs && zinput_now_ms() - t0 >= secs * 1000L) return ZG_CANCEL;
+        if (retrava && child_gone()) return ZG_TRAVA_SHELL;
         if (pin_mode == PM_LOCK) {
             int left = zpin_lock_left();
             if (left == 0) {           /* acabou o bloqueio: volta a pedir */
                 pin_enter_state(zpin_state());
+                if (retrava && pin_mode == PM_CREATE) return ZG_TRAVA_FECHA;
                 gate_draw();
                 continue;
             }
             if (left != pin_last_left) { pin_last_left = left; gate_draw(); }
         }
-        zr = zinput_wait(&ev, idle_fd);
+        zr = zinput_wait(&ev, retrava ? master : idle_fd);
         if (zr < 0) { gate_io_fail = 1; return ZG_CANCEL; }
+        if (zr == 1 && retrava) {            /* saida do shell: le (o libvterm guarda), nao desenha */
+            if (read_master() < 0) return ZG_TRAVA_SHELL;
+            flush_out();                     /* so respostas automaticas do libvterm */
+            continue;
+        }
         if (zr == 1) return ZG_OCIOSO;       /* so o temporizador: nenhum toque no prazo (modo troca) */
         zkbd_view_of(&kst, &vb);
         n = zkbd_touch(&kst, &ev, keys, 8);
@@ -1479,7 +1500,9 @@ static int gate_run(int secs, long t0)
         for (i = 0; i < n; i++) {
             r = gate_key(&keys[i]);
             if (r != 2) return r == 0 ? ZG_OK : pin_fail;
+            if (retrava && pin_mode == PM_CREATE) return ZG_TRAVA_FECHA;   /* PIN sumiu/corrompeu na trava */
         }
+        if (retrava) flush_out();
         if (n > 0 || view_mudou(&vb, &va)) gate_draw();   /* tecla ou estado visivel; nunca a cada evento de dedo */
     }
 }
@@ -1533,6 +1556,59 @@ static void end_child(void)
     kill(child, SIGKILL);
     waitpid(child, &st, 0);
     child = -1;
+}
+
+/* Trava por inatividade (Ruling 38): fecha o que estiver aberto (historico, macros e confirmacao, painel
+   numerico, selecao, aviso, popup, tecla em repeticao) e volta ao gate do PIN com o shell vivo.
+   0 = PIN certo (tela restaurada); 1 = sair do terminal (ESC, shell saiu); 2 = falha: fechado. */
+static int travar(int secs, long t0)
+{
+    int gr;
+    flush_out();                      /* o que foi digitado antes da trava segue; depois, nada do usuario */
+    if (znum_is_open()) znum_close();
+    pan_on = 0;
+    pan_eat = 0;
+    mac_on = 0;
+    zmac_reset(&mpan);
+    zsel_clear(&sel);
+    pt_on = 0;
+    lp_st = 0;
+    tch_owner = 0;
+    grip_eat = 0;
+    toast_until = 0;
+    sel_sync();
+    zkbd_init(&kst);                  /* popup, modificadores e repeticao zerados */
+    kv_valid = 0;
+    pop_had = 0;
+    gr = gate_run(secs, t0, 1);
+    if (gr != ZG_OK) {
+        if (gr == ZG_TRAVA_FECHA) {
+            zlog_falha("trava: PIN apagado ou corrompido com o shell aberto: terminal fechado");
+            end_child();
+            falha_aviso("PIN apagado ou corrompido: terminal fechado");
+            return 2;
+        }
+        if (gate_io_fail) {
+            zlog_falha("falha de toque na trava: terminal fechado");
+            return 2;
+        }
+        if (gr == ZG_SEMESCRITA) {
+            zlog_falha("sem escrita em /etc/zterm na trava: terminal fechado");
+            return 2;
+        }
+        return 1;
+    }
+    /* PIN certo: o teclado volta com popups e a tela inteira e repintada com o que o shell mandou */
+    zkbd_init(&kst);
+    kv_valid = 0;
+    pop_had = 0;
+    all_dirty = 1;
+    pending = 1;
+    zui_fill((zrect){0, 0, FB_W, FB_H}, C_BG);
+    if (drawer_on) kbd_refresh(1);
+    else redraw();
+    ult_ativ = ztrava_agora_ms();
+    return 0;
 }
 
 static int open_pty(char *slave_name, size_t cap)
@@ -1634,6 +1710,7 @@ int main(int argc, char **argv)
     zclip_init(NULL);                 /* /var/lib/zterm/clip (5 copias) */
     zvar_load("/etc/zterm/variants");
     zvib_conf_load("/etc/zterm/zterm.conf");
+    travar_min = ztrava_conf_load(ZTERM_CONF);
     zvib_set_sink(zvib_sysfs);
     if (zfont_init(FONTES, 4) == 0)
         fprintf(stderr, "%s: nenhuma fonte abriu (so tofu)\n", LOG_NAME);
@@ -1663,7 +1740,7 @@ int main(int argc, char **argv)
             return ZG_CANCEL;
         }
     }
-    gr = gate_run(secs, t0);
+    gr = gate_run(secs, t0, 0);
     act = zpin_fim_gate(trocar, gr);
     if (gate_io_fail) zlog_falha("falha de toque durante o PIN: nada aberto");
     else if (gr == ZG_SEMESCRITA) zlog_falha("sem escrita em /etc/zterm: nada aberto");
@@ -1750,18 +1827,24 @@ int main(int argc, char **argv)
     redraw();
 
     last_draw = zinput_now_ms();
+    ult_ativ = ztrava_agora_ms();
     for (;;) {
         long now;
         if (stop_flag) break;
         now = zinput_now_ms();
         if (secs && now - t0 >= secs * 1000L) break;
         if (child_gone()) break;
+        if (ztrava_vence(ztrava_agora_ms(), ult_ativ, travar_min)) {
+            int tr = travar(secs, t0);
+            if (tr) { if (tr == 2) rc = 1; break; }
+        }
         zr = zinput_wait(&ev, master);
         if (zr < 0) {
             fprintf(stderr, "%s: erro de leitura do toque\n", LOG_NAME);
             rc = 1;
             break;
         }
+        if (zr == 0 && ztrava_atividade(zr, ev.down)) ult_ativ = ztrava_agora_ms();
         if (zr == 1) {
             if (read_master() < 0) break;
         } else {

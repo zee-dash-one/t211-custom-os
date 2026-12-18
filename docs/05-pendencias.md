@@ -14,10 +14,12 @@ ao fim: sem PIN, sem zterm, 1 painel, `zterm.conf`, `macros` e clip iguais ao in
 - **Histórico de cópias em texto claro:** o histórico da área de transferência fica em `/var/lib/zterm/clip` sem criptografia.
 - **Arquivo de PIN corrompido permite criar outro:** se `/etc/zterm/pin*` estiver ruim, o terminal oferece criar um PIN novo (o contador e o bloqueio continuam valendo).
 - **Não rodar `dev_*.sh` enquanto o Hil usa o aparelho:** os roteiros tomam o toque e mexem no painel.
-- **Trava por inatividade (`travar_min`, Ruling 38): não implementada ainda.** Quando existir, esta lista será atualizada.
+- **Trava por inatividade só conta o toque:** os botões físicos não chegam ao zterm (o Home é do `zgate`). `travar_min`
+  vale na próxima abertura do terminal.
 
 **Já resolvido (baixa):** popup do PIN invisível e segurar dígito (C1); OK como Enter no PIN (I1); histórico fantasma ao fechar a gaveta (I3);
-falhas do PIN sem aviso (I4, agora no log e na tela 3 s); zona do TERMINAL no zgate (M1); macro Logs com `tail -18`.
+falhas do PIN sem aviso (I4, agora no log e na tela 3 s); zona do TERMINAL no zgate (M1); macro Logs com `tail -18`;
+popup cortado e lento (I2: um quadro só, build com o FPU); trava por inatividade (I5, `travar_min`, Ruling 38, provada com `dev_trava.sh`).
 
 **Ainda não visto no aparelho** (feito só no servidor, com teste de unidade ou contagem):
 - Vibração física (o pulso foi contado no código, não sentido no dedo).
