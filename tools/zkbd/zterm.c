@@ -1171,7 +1171,8 @@ static void on_touch(const ztouch *ev)
         if (ev->down == 0) tch_owner = 0;
         return;
     }
-    if (ev->down == 1 && tch_owner == 0) tch_owner = sel_claim(ev) ? 2 : 1;
+    /* popup de variantes aberto: ele sobe ate y=300, por cima do terminal; o toque e do teclado, nao da selecao */
+    if (ev->down == 1 && tch_owner == 0) tch_owner = (drawer_on && kst.pop.open) ? 1 : (sel_claim(ev) ? 2 : 1);
     if (tch_owner == 2) {
         sel_grid_touch(ev);
         if (ev->down == 0) tch_owner = 0;
@@ -1351,14 +1352,16 @@ static void trocar_aviso(int r)
 {
     ztouch ev;
     char m[120];
-    if (r == ZG_OK) snprintf(m, sizeof m, "PIN trocado");
+    if (r == ZG_OK) snprintf(m, sizeof m, "O novo PIN vale a partir de agora");
     else if (r == ZG_OCIOSO) snprintf(m, sizeof m, "PIN nao foi trocado: tempo esgotado (PIN antigo mantido)");
     else if (r == ZG_GRAVAR) snprintf(m, sizeof m, "PIN nao foi trocado: nao gravei o novo PIN");
     else if (r == ZG_SEMESCRITA) snprintf(m, sizeof m, "PIN nao foi trocado: sem escrita em /etc/zterm");
     else return;
-    pin_enter_state(0);               /* zera o campo e o modo; a mensagem vem depois */
-    snprintf(pin_msg, sizeof pin_msg, "%s", m);
-    gate_draw();
+    /* so o resultado: sem campo de PIN, sem teclado e com titulo proprio (T11 pendente) */
+    zui_fill((zrect){0, 0, FB_W, FB_H}, C_BG);      /* tela inteira: nada do teclado de PIN fica por baixo */
+    zui_text(40, 60, 40, C_FG, r == ZG_OK ? "PIN trocado" : "PIN nao trocado");
+    zui_text(24, 60, 200, C_PIN_TXT, m);
+    zui_flush((zrect){0, 0, FB_W, FB_H});
     idle_arm(TROCA_AVISO_S);
     for (;;) {                        /* o toque que fechou o PIN (soltar) nao conta: so um toque novo */
         int zr = zinput_wait(&ev, idle_fd);
