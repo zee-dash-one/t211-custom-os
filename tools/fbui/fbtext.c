@@ -83,7 +83,7 @@ int main(int argc, char **argv) {
         while (n && (p[n-1] == '\n' || p[n-1] == '\r')) p[--n] = 0;
         int s = base;
         unsigned int c = fg;
-        int rule = 0, corner = 0;
+        int rule = 0, corner = 0;   /* corner 1 = canto direito; 2 = a esquerda do CONFIG */
         /* tokens [..] no inicio */
         while (*p == '[') {
             char *e = strchr(p, ']');
@@ -100,13 +100,15 @@ int main(int argc, char **argv) {
             else if (!strcmp(tok, "blue"))  c = pack(95, 150, 235);
             else if (!strcmp(tok, "rule"))  rule = 1;
             else if (!strcmp(tok, "corner")) corner = 1;
+            else if (!strcmp(tok, "cornerl")) corner = 2;
             p = e + 1;
         }
         if (corner) {
-            /* botao fixo no canto superior direito (nao ocupa linha). O zgate
-             * le toques nesse canto: x >= xres-200, y < 100. */
+            /* botoes fixos no canto superior direito (nao ocupam linha). O zgate le os toques:
+             * CONFIG x >= xres-160, TERMINAL (esquerda do CONFIG, 16 px de folga) x em [xres-320, xres-160). */
             int tw = (int)strlen(p) * GW * base, bw = tw + 32, bh = GH * base + 20;
             int bx = vi.xres - bw - 16, by = 16;
+            if (corner == 2) bx = vi.xres - (6 * GW * base + 32) - 16 - 16 - bw;   /* 6 = largura de CONFIG */
             unsigned int lav = pack(182, 164, 236);
             fillrect(bx, by, bw, bh, pack(40, 36, 62));
             fillrect(bx, by, bw, 2, lav); fillrect(bx, by + bh - 2, bw, 2, lav);

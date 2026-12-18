@@ -30,7 +30,7 @@ Mockup de referência: `docs/design/dashboard-mock/index.html` (tela Terminal). 
 - Gravar **só RECOVERY**; nunca KERNEL/MISC. Não reiniciar o aparelho sem o Hil. Painel (`S90panel`) para quando o terminal abre e **volta sempre** ao sair (inclusive em falha).
 - Configuração é do Hil: variantes em `/etc/zterm/variants`, macros em `/etc/zterm/macros`, preferências em `/etc/zterm/zterm.conf`. Nada disso fixo no código.
 - Som das teclas **fica de fora** até o áudio do aparelho funcionar (perfil `off` fixo); o retorno é a **vibração** (`/sys` do vibrador, como `vib()` de `zfb.h`).
-- Commits em `/data/git/z-one/t211-custom-os` (branch `main`), terminando com `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`. Antes de cada commit rodar a varredura de segredos **local** (`~/t211-backup/scan-segredos.sh <arquivos novos>`); o script fica **fora do git** porque contém os padrões sensíveis. Nunca escrever esses padrões em arquivo versionado.
+- Trabalho no branch `feature/teclado-terminal-real` (gitflow enxuto, ver `docs/06-fluxo-git.md`); commits `tipo(escopo): resumo`, **sem linha de assinatura** (pedido do Hil). Antes de cada commit rodar a varredura de segredos **local** (`~/t211-backup/scan-segredos.sh <arquivos novos>`); o script fica **fora do git** porque contém os padrões sensíveis. Nunca escrever esses padrões em arquivo versionado.
 
 ## Review Focus
 1. **O terminal sai (usuário digita `exit`, o app cai, ou o toque trava)** → o painel tem de voltar sozinho e sem processo zumbi. Teste na Task 7.

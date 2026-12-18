@@ -1,0 +1,105 @@
+#!/bin/sh
+# zterm-run: para o painel, abre o terminal (zterm: PIN antes de qualquer shell) e SEMPRE religa o painel.
+# Sem argumentos: abre o terminal. (Troca: sai com o codigo do zterm; 0 = trocado, senao o motivo.) Argumento unico "trocar-pin" (literal; outro qualquer = recusado):
+# o zterm so confere o PIN atual, grava o novo e sai, sem shell. Nesse modo o painel so volta se estava
+# de pe ao chamar (quem chama, o zcfg-run, ja parou a Config e a religa depois).
+# Sem entradas do ambiente: caminhos fixos. Uma instancia por vez (lock em /var/run).
+# Saida normal, erro, INT/TERM/HUP, ou o zterm morrendo (kill -9): o painel volta (trap + vigia).
+# kill -9 deste script nao tem trap: o vigia (subshell) ve o script sumir, derruba o zterm e religa o painel.
+case $# in
+  0) ZARGS="" ;;
+  1) [ "$1" = trocar-pin ] || exit 2; ZARGS="--trocar-pin" ;;
+  *) exit 2 ;;
+esac
+LOCK=/var/run/zterm-run.lock
+ZTERM=/usr/bin/zterm
+PANEL=/etc/init.d/S90panel
+PANEL_PID=/var/run/panel.pid
+
+# um por vez. Lock sem pid: outra instancia pode estar entre o mkdir e o echo; espera 1 s e relê.
+# Pid vivo que nao e zterm-run (reciclado) nao conta como instancia.
+if ! mkdir "$LOCK" 2>/dev/null; then
+  old=$(cat "$LOCK/pid" 2>/dev/null)
+  if [ -z "$old" ]; then sleep 1 >/dev/null 2>&1 || true; old=$(cat "$LOCK/pid" 2>/dev/null); fi
+  if [ -n "$old" ] && kill -0 "$old" 2>/dev/null && tr '\0' ' ' < "/proc/$old/cmdline" 2>/dev/null | grep -q zterm-run; then
+    echo "$(date +%s) zterm-run: ja existe uma instancia; nada aberto" >> /var/log/zterm.log 2>/dev/null
+    exit 1
+  fi
+  rm -rf "$LOCK"
+  mkdir "$LOCK" 2>/dev/null || exit 1
+fi
+echo $$ > "$LOCK/pid"
+
+ZP=""
+WD=""
+RESTORE=1
+
+# so mata pid que ainda e o programa certo (pid reciclado nao leva kill): $1 = pid, $2 = trecho do cmdline
+ours() { tr '\0' ' ' < "/proc/$1/cmdline" 2>/dev/null | grep -q "$2"; }
+
+# laços do painel vivos (todos, nao so o do pid file: um laço antigo sem pid file tambem desenha)
+panel_loops() { ps 2>/dev/null | grep '[S]90panel start' | awk '{print $1}'; }
+
+# para o painel e mata QUALQUER laço (o stop so mira o pid file; laço sem pid file sobrevive a TERM)
+panel_stop() {
+  $PANEL stop >/dev/null 2>&1
+  for p in $(panel_loops); do kill -9 "$p" 2>/dev/null; done
+}
+
+# religa o painel uma vez so (marca mkdir: wrapper e vigia nao disputam) e so se nao ha laço vivo.
+# Os sinais sao repostos ao padrao no subshell: o cleanup os ignora, e laço herdaria SIG_IGN (o CONFIG
+# nao conseguiria derrubar o painel com TERM).
+restore() {
+  [ "$RESTORE" = 1 ] || return 0
+  mkdir "$LOCK/restored" 2>/dev/null || return 0
+  [ -n "$(panel_loops)" ] && return 0
+  ( trap - INT TERM HUP; exec $PANEL start ) >/dev/null 2>&1
+}
+
+# TERM, ate 1.5 s esperando sair, depois KILL (so se ainda for o zterm): sem orfao, dentro da meta de 3 s
+derruba() {
+  ours "$ZP" /usr/bin/zterm || return 0
+  kill "$ZP" 2>/dev/null
+  i=0
+  while kill -0 "$ZP" 2>/dev/null && [ $i -lt 15 ]; do sleep 0.1 >/dev/null 2>&1 || true; i=$((i+1)); done
+  if kill -0 "$ZP" 2>/dev/null && ours "$ZP" /usr/bin/zterm; then kill -9 "$ZP" 2>/dev/null; fi
+  return 0
+}
+
+cleanup() {
+  trap '' EXIT INT TERM HUP
+  [ -n "$WD" ] && ours "$WD" zterm-run && kill -9 "$WD" 2>/dev/null
+  [ -n "$ZP" ] && kill -0 "$ZP" 2>/dev/null && derruba
+  restore
+  rm -rf "$LOCK"
+}
+trap cleanup EXIT
+trap 'exit 1' INT TERM HUP
+
+[ -x "$ZTERM" ] || exit 1
+[ -n "$ZARGS" ] && [ -z "$(panel_loops)" ] && RESTORE=0   # troca de PIN sem painel de pe: nao religa
+panel_stop
+
+# stderr do zterm (motivo de falha do PIN/toque) vai para o log; sem /var/log, para /dev/null
+ZLOG=/var/log/zterm.log
+[ -d /var/log ] && [ -w /var/log ] || ZLOG=/dev/null
+"$ZTERM" $ZARGS </dev/null >/dev/null 2>>"$ZLOG" &
+ZP=$!
+echo "$ZP" > "$LOCK/zpid"
+
+# vigia: se este script for morto sem trap (kill -9), derruba o zterm e religa o painel
+vivo() {                          # existe e nao e zumbi (zumbi ja morreu para o vigia)
+  kill -0 "$1" 2>/dev/null && ! grep -q ') Z ' "/proc/$1/stat" 2>/dev/null
+}
+(
+  while vivo $$; do sleep 1 >/dev/null 2>&1 || break; done
+  [ -n "$ZP" ] && kill -0 "$ZP" 2>/dev/null && derruba
+  restore
+  rm -rf "$LOCK"
+) </dev/null >/dev/null 2>&1 &
+WD=$!
+
+wait "$ZP"
+RC=$?
+[ -n "$ZARGS" ] && exit $RC       # troca de PIN: o codigo do zterm (motivo da falha) segue para o zcfg-run
+exit 0

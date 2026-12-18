@@ -65,6 +65,7 @@ collect() {
   up=$(cat /proc/uptime | awk '{h=int($1/3600);m=int(($1%3600)/60);printf "%dh%02dm",h,m}')
   now=$(date '+%d/%m  %H:%M')
   {
+    echo "[cornerl]TERMINAL"
     echo "[corner]CONFIG"
     echo "[big][cyan]T211  -  z-one"
     echo "[rule]"
@@ -102,7 +103,9 @@ run() {
 }
 
 case "$1" in
-  start) run & echo $! > $PIDF ;;
+  start) P=$(cat $PIDF 2>/dev/null)   # ja tem laco (pid conferido: nao e um pid reciclado): nao desenha dois
+         [ -n "$P" ] && kill -0 "$P" 2>/dev/null && grep -q S90panel "/proc/$P/cmdline" 2>/dev/null && exit 0
+         run & echo $! > $PIDF ;;
   stop)  [ -f $PIDF ] && kill $(cat $PIDF) 2>/dev/null; rm -f $PIDF ;;
   once)  collect; $PANEL $TXT $SCALE ;;
   *) echo "uso: $0 {start|stop|once}" ;;

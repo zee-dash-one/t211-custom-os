@@ -1,0 +1,17 @@
+# Macros do painel (tecla ⚡ do teclado): nome | comando | perigoso (0 ou 1).
+# Comando perigoso (1, ou da lista poweroff/halt/reboot/S90panel restart/rm -r/docker stop/dd/mkfs) pede confirmacao.
+# Linha malformada ou longa demais e ignorada com aviso no painel. Ate 45 macros (3 paginas de 15).
+# O comando pode ter | dentro: o nome vai ate o primeiro | e a flag depois do ultimo |.
+Status | uptime; free -m | 0
+Disco | df -h / | 0
+Tailscale | tailscale status | 0
+Wi-Fi | wpa_cli status | 0
+Bateria | cat /sys/class/power_supply/battery/capacity | 0
+Logs | dmesg | tail -18 | 0
+Processos | top -bn1 | head -15 | 0
+IP | ip -4 a | 0
+Limpar | clear | 0
+Hora | date | 0
+Desligar | poweroff | 1
+BT | bluetoothctl show | 0
+Kernel | uname -a | 0

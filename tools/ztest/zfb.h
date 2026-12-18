@@ -121,9 +121,16 @@ static int fb_open(void){ int ffd=open("/dev/fb0",O_RDWR); if(ffd<0){perror("fb0
   if(v.yoffset){ v.yoffset=0; ioctl(ffd,FBIOPAN_DISPLAY,&v); }
   fb=mmap(0,fx.smem_len,PROT_READ|PROT_WRITE,MAP_SHARED,ffd,0); if(fb==MAP_FAILED){perror("mmap");return -1;}
   bg=malloc(SW*SH*4); return 0; }
+/* posicao atual do slot 0 (EVIOCGMTSLOTS): o kernel so reenvia X/Y que mudaram; sem isto um zgate
+ * recem-aberto usa (0,0) e o primeiro toque repetido cai fora da zona. */
+static void seed_touch(int fd){ int k,v[11];
+  for(k=0;k<2;k++){ memset(v,0,sizeof v); v[0]=k?ABS_MT_POSITION_Y:ABS_MT_POSITION_X;
+    if(ioctl(fd,EVIOCGMTSLOTS(sizeof v),v)<0) return;
+    if(k) try_=v[1]; else trx=v[1]; } }
 /* mask: quais de dev[] abrir (bit i). grab=1 -> EVIOCGRAB */
 static void input_open(int mask,int grab){ tdown=0;
   for(int i=0;i<NFD;i++){ fds[i]=-1; if(!(mask&(1<<i))) continue;
-    fds[i]=open(dev[i],O_RDONLY|O_NONBLOCK); if(fds[i]>=0 && grab) ioctl(fds[i],EVIOCGRAB,1); } }
+    fds[i]=open(dev[i],O_RDONLY|O_NONBLOCK); if(fds[i]>=0 && grab) ioctl(fds[i],EVIOCGRAB,1); }
+  if(fds[0]>=0) seed_touch(fds[0]); }
 static void input_close(void){ for(int i=0;i<NFD;i++) if(fds[i]>=0){ ioctl(fds[i],EVIOCGRAB,0); close(fds[i]); fds[i]=-1; } }
 #endif

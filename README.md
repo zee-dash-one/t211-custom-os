@@ -98,6 +98,7 @@ e o cartão SD com os dados antigos ficou intocado.
 | 🎧 | Bluetooth: kernel #4 + backports 4.4, bluez 5.79, fone tocando por A2DP | ✅ | `docs/bluetooth.md`, `patches/backports/` |
 | ⚙️ | Configurações › Diagnóstico (botão CONFIG ou tecla Home) | ✅ testado por toque simulado; falta o teste com o dedo | `tools/ztest/README.md` |
 | 🔊 | Som e microfone do próprio tablet | ⏳ precisa copiar a config de áudio do Android | `docs/05-pendencias.md` |
+| ⌨️ | Teclado virtual e terminal na tela: PIN na primeira abertura, digitar com acento (segurar a letra), copiar e colar, calculadora (ISO/PT-BR), macros, Config › TECLADO | ✅ aceite no aparelho (18/12); falta o teste com o dedo e o reinício | `tools/zkbd/README.md`, `docs/04-testes.md`, `docs/05-pendencias.md` |
 
 > [!NOTE]
 > **Limite do hardware:** o chip Bluetooth é **3.0, sem BLE**. Sensores BLE e teclados ou mouses só-BLE
@@ -174,7 +175,7 @@ O painel de hoje é provisório. O desenho final, no estilo **zui** do z-cockpit
 | **Testes** | Touch calibrado, tela, botões, vibração e sensores, cada um validado no aparelho. | ✅ |
 | **Bluetooth** | O bluez 5 não falava com o Bluetooth antigo da Samsung. Kernel #4 com o Bluetooth do projeto backports; o 1º boot travou, o 2º passou e um fone tocou. | ✅ |
 | **Configurações** | Diagnóstico no próprio tablet, aberto pelo botão CONFIG ou pela tecla Home. | ✅ |
-| **Próximo** | Som e microfone, Ajustes, terminal na tela, dashboard com dados reais, ligar o servidor por WOL. | ⏳ |
+| **Próximo** | Som e microfone, Ajustes, dashboard com dados reais, ligar o servidor por WOL. | ⏳ |
 
 Detalhes de cada etapa em `docs/04-testes.md`. O que falta, em ordem, em `docs/05-pendencias.md`.
 

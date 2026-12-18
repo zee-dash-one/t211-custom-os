@@ -69,6 +69,10 @@ Abre pelo botão **CONFIG** no canto do painel ou pela tecla **Home**.
     **TOCAR BIP** (`zbt-bip`: conecta o 1º fone/caixa pareado e toca um tom) e depois pergunta.
   - Som e Microfone ficam travados até copiarmos a configuração de áudio do Android.
   - Volta ao painel em SAIR, Home ou 2 min sem toque. Power não é capturado (continua desligando).
+- Bloco **TECLADO** (rodape da tela): **Vibrar** (liga/desliga, grava `vibrar=` em `/etc/zterm/zterm.conf`),
+  **Formato** (ISO/PT-BR, grava `numfmt=`), **PIN** (troca: `zterm-run trocar-pin` confere o atual, pede o novo duas
+  vezes e grava; o resultado aparece na Config por 3 s ou ate o proximo toque) e **Som** travado ("requer áudio").
+  Escrita so no zterm.conf (preserva comentarios e linhas desconhecidas); falha de gravacao aparece na tela.
 - `zfb.h`: base comum (fb, desenho, toque calibrado, dígitos e fonte mono com acentos) usada por zhw, zcfg, zgate, ztap.
 - `ztap X Y` / `ztap key 172`: injeta toque ou tecla — serve pra testar as telas remotamente.
 - Fundos e selos saem de `cfg.html` (render no chromium → `png2raw.py`); a fonte mono (`mono22.a8`) também.
