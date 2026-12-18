@@ -79,22 +79,53 @@ static int rm_recursive_at(const char *c, size_t i)
     return 0;
 }
 
+/* normaliza para casar: tira aspas e \ (sh -c 'reboot', \rm, rm '-rf'), colapsa espacos e tabs */
+static int norm_cmd(const char *in, char *out, size_t max)
+{
+    size_t i, o = 0;
+    int sp = 0;
+    for (i = 0; in[i]; i++) {
+        char c = in[i];
+        if (c == '\'' || c == '"' || c == '\\') continue;
+        if (c == ' ' || c == '\t') {
+            if (o && !sp) {
+                if (o >= max - 1) return 0;
+                out[o++] = ' ';
+                sp = 1;
+            }
+            continue;
+        }
+        if (o >= max - 1) return 0;
+        out[o++] = c;
+        sp = 0;
+    }
+    if (o && out[o - 1] == ' ') o--;
+    out[o] = 0;
+    return 1;
+}
+
 int zmac_danger(const char *cmd)
 {
     /* palavra inteira; mkfs casa como prefixo (mkfs.ext4) */
     static const struct { const char *w; int prefix; } words[] = {
-        {"poweroff", 0}, {"halt", 0}, {"reboot", 0}, {"S90panel restart", 0},
-        {"docker stop", 0}, {"dd", 0}, {"mkfs", 1}
+        {"poweroff", 0}, {"halt", 0}, {"reboot", 0}, {"shutdown", 0}, {"init 0", 0}, {"init 6", 0},
+        {"S90panel restart", 0}, {"S90panel stop", 0}, {"docker stop", 0}, {"docker kill", 0},
+        {"docker container stop", 0}, {"docker container kill", 0}, {"dd", 0}, {"mkfs", 1}
     };
+    char nb[256];
+    const char *c;
     size_t i, w;
     if (!cmd) return 0;
-    for (i = 0; cmd[i]; i++) {
-        if (rm_recursive_at(cmd, i)) return 1;
-        if (!word_left_ok(cmd, i)) continue;
+    if (!norm_cmd(cmd, nb, sizeof nb)) return 1;          /* longo demais para casar: fecha */
+    c = nb;
+    if (strstr(c, "/dev/mmcblk")) return 1;               /* qualquer referencia ao cartao/eMMC */
+    for (i = 0; c[i]; i++) {
+        if (rm_recursive_at(c, i)) return 1;
+        if (!word_left_ok(c, i)) continue;
         for (w = 0; w < sizeof words / sizeof words[0]; w++) {
             size_t l = strlen(words[w].w);
-            if (strncmp(cmd + i, words[w].w, l) != 0) continue;
-            if (words[w].prefix || word_right_ok(cmd, i + l)) return 1;
+            if (strncmp(c + i, words[w].w, l) != 0) continue;
+            if (words[w].prefix || word_right_ok(c, i + l)) return 1;
         }
     }
     return 0;
@@ -271,13 +302,22 @@ int zmac_hit(const zmac_panel *p, int x, int y)
     return ZMAC_HIT_NONE;
 }
 
+int zmac_can_send(int fg_pgrp, int shell_pid, int alt_screen)
+{
+    if (alt_screen) return 0;
+    if (shell_pid <= 0 || fg_pgrp <= 0) return 0;
+    return fg_pgrp == shell_pid;
+}
+
 size_t zmac_send_bytes(const char *cmd, char *out, size_t max)
 {
     size_t n = strlen(cmd);
-    if (n + 1 > max) return 0;
-    memcpy(out, cmd, n);
-    out[n] = '\r';
-    return n + 1;
+    if (n + 3 > max) return 0;
+    out[0] = 0x05;                 /* Ctrl-E: fim da linha */
+    out[1] = 0x15;                 /* Ctrl-U: apaga a linha inteira no ash */
+    memcpy(out + 2, cmd, n);
+    out[n + 2] = '\r';
+    return n + 3;
 }
 
 /* macro tocada (soltou no mesmo alvo): sem perigo executa; com perigo abre a confirmacao */

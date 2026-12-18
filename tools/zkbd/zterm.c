@@ -770,15 +770,20 @@ static void mac_close(void)
 static void mac_touch(const ztouch *ev)
 {
     zmac_act o;
-    char buf[ZMAC_CMD_MAX + 2];
+    char buf[ZMAC_CMD_MAX + 4];
     size_t n;
     zmac_touch(&mpan, ev, &o);
     if (o.act == ZMA_CLOSE) {
         mac_close();
     } else if (o.act == ZMA_RUN) {
-        /* comando + \r de uma vez: se nao coube no buffer do pty, nada e enviado */
-        n = zmac_send_bytes(o.cmd, buf, sizeof buf);
-        if (!n || !queue_bytes(buf, n)) toast_msg("sem espaco para o comando");
+        /* rechecado no momento do envio (tambem depois da confirmacao): so com o shell em primeiro plano */
+        if (!zmac_can_send(tcgetpgrp(master), child, alt_on)) {
+            toast_msg("feche o programa primeiro");
+        } else {
+            /* Ctrl-E Ctrl-U + comando + \r de uma vez: se nao coube no buffer do pty, nada e enviado */
+            n = zmac_send_bytes(o.cmd, buf, sizeof buf);
+            if (!n || !queue_bytes(buf, n)) toast_msg("sem espaco para o comando");
+        }
         mac_draw();
     } else if (o.act == ZMA_REDRAW) {
         mac_draw();

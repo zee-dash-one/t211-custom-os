@@ -93,7 +93,12 @@ static void test_danger(void)
         {"/etc/init.d/S90panel restart", 1}, {"S90panel status", 0}, {"docker stop web", 1}, {"docker ps", 0},
         {"dd if=/dev/zero of=x", 1}, {"add", 0}, {"odd", 0}, {"ddrescue x", 0}, {"mkfs.ext4 /dev/x", 1},
         {"mkfs", 1}, {"rm -rf /tmp/x", 1}, {"rm -fr x", 1}, {"rm -Rf x", 1}, {"rm -r x", 1}, {"rm -f -r x", 1},
-        {"rm --recursive x", 1}, {"rm --force x", 0}, {"/usr/bin/rm -rf x", 1}, {"rm x", 0}, {"rm -f x", 0}, {"rmdir x", 0},
+        {"rm --recursive x", 1}, {"rm --force x", 0},
+        {"docker container stop x", 1}, {"docker  stop x", 1}, {"docker kill x", 1}, {"docker container kill x", 1},
+        {"S90panel  restart", 1}, {"S90panel stop", 1}, {"shutdown -h now", 1}, {"init 0", 1}, {"init 6", 1},
+        {"init 3", 0}, {"sh -c 'reboot'", 1}, {"sh -c \"rm -rf /x\"", 1}, {"\\rm -rf /x", 1}, {"rm '-rf' /x", 1},
+        {"rm \"-rf\" /x", 1}, {"rm -R x", 1}, {"rm -f -R x", 1}, {"ls /dev/mmcblk0", 1}, {"dd of=/dev/mmcblk0", 1},
+        {"ls /dev", 0}, {"echo formatar", 0}, {"ps | grep x", 0}, {"/usr/bin/rm -rf x", 1}, {"rm x", 0}, {"rm -f x", 0}, {"rmdir x", 0},
         {"rm -- -x", 0}, {"rm", 0}, {"tail -30; rm -f x", 0}, {"df -h /", 0}, {"dmesg | tail -30", 0},
         {"uptime; free -m", 0}, {"ls -la", 0}, {"top -bn1 | head -15", 0}, {"ip -4 a", 0},
         {"cat /sys/class/power_supply/battery/capacity", 0}, {"wpa_cli status", 0}, {"tailscale status", 0},
@@ -187,23 +192,36 @@ static void test_load(void)
         CHECK(p.n == 2 && p.ignored == 1);
         CHECK(strcmp(p.m[0].name, "Logs") == 0 && strcmp(p.m[1].name, "Disco") == 0);
     }
-    /* arquivo acima de 16 KB: a linha que cruza o limite nunca entra (nao e executada cortada) */
+    /* arquivo acima de 16 KB: a linha que cruza o limite nunca entra; a cauda cortada ("Z | ls | 0") seria
+       entrada valida sozinha, entao a checagem e o corte pelo ultimo \n (mutacao: sem o corte, ela entra) */
     data = malloc(ZMAC_FILE_MAX + 400);
     k = 0;
-    while (k + 15 <= ZMAC_FILE_MAX - 10) {
-        memcpy(data + k, "A | echo a | 0\n", 15);
-        k += 15;
+    memcpy(data, "A | echo a | 0\nA | echo a | 0\nA | echo a | 0\n", 45);
+    k = 45;
+    {
+        const char *cut = "Z | ls | 0 | rm -rf /tmp/zcortada | 0\n";
+        size_t target = ZMAC_FILE_MAX - 10;      /* o prefixo "Z | ls | 0" termina exatamente em FILE_MAX */
+        while (target - k > 201) {
+            memcpy(data + k, "# ", 2);
+            memset(data + k + 2, 'x', 97);
+            data[k + 99] = '\n';
+            k += 100;
+        }
+        data[k] = '#';
+        memset(data + k + 1, 'x', target - k - 2);
+        data[target - 1] = '\n';
+        k = target;
+        memcpy(data + k, cut, strlen(cut));
+        n = k + strlen(cut);
     }
-    memcpy(data + k, "Z | rm -rf /tmp/zcortada | 0\n", 28);
-    n = k + 28;
     write_file(TMP, data, n);
     zmac_load(TMP, &p);
     {
         int i, cortada = 0;
-        for (i = 0; i < p.n; i++) if (strstr(p.m[i].cmd, "zcortada")) cortada = 1;
+        for (i = 0; i < p.n; i++) if (strcmp(p.m[i].name, "Z") == 0) cortada = 1;
         CHECK(cortada == 0);
-        CHECK(p.n == 45);
-        CHECK(p.ignored > 0);
+        CHECK(p.n == 3);
+        CHECK(p.ignored >= 1);
     }
     free(data);
 }
@@ -484,11 +502,23 @@ static void test_geometry(void)
 static void test_send(void)
 {
     char buf[16];
+    /* Ctrl-E Ctrl-U antes: limpa a linha do ash; depois o comando e o CR */
     size_t n = zmac_send_bytes("df -h /", buf, sizeof buf);
-    CHECK(n == 8 && memcmp(buf, "df -h /\r", 8) == 0);
+    CHECK(n == 10 && memcmp(buf, "\x05\x15" "df -h /\r", 10) == 0);
     /* tudo ou nada: sem espaco, nada e escrito (0) */
-    CHECK(zmac_send_bytes("df -h /", buf, 7) == 0);
-    CHECK(zmac_send_bytes("df -h /", buf, 8) == 8);
+    CHECK(zmac_send_bytes("df -h /", buf, 9) == 0);
+    CHECK(zmac_send_bytes("df -h /", buf, 10) == 10);
+}
+
+/* decisao de envio (I1): so com o shell em primeiro plano e sem tela cheia; fora disso nada e enviado */
+static void test_decision(void)
+{
+    CHECK(zmac_can_send(100, 100, 0) == 1);
+    CHECK(zmac_can_send(100, 100, 1) == 0);     /* tela alternativa (vim, less) */
+    CHECK(zmac_can_send(205, 100, 0) == 0);     /* outro programa em primeiro plano (cat, sleep) */
+    CHECK(zmac_can_send(-1, 100, 0) == 0);      /* tcgetpgrp falhou: fecha */
+    CHECK(zmac_can_send(0, 100, 0) == 0);
+    CHECK(zmac_can_send(100, -1, 0) == 0);      /* sem shell */
 }
 
 int main(int argc, char **argv)
@@ -503,6 +533,7 @@ int main(int argc, char **argv)
     test_fingers();
     test_geometry();
     test_send();
+    test_decision();
     if (fails_n) { fprintf(stderr, "test_macros: %d falha(s)\n", fails_n); return 1; }
     printf("test_macros: ok\n");
     return 0;

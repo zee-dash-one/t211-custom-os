@@ -57,7 +57,11 @@ int zmac_hit(const zmac_panel *p, int x, int y);
 void zmac_touch(zmac_panel *p, const ztouch *ev, zmac_act *o);
 /* Fecha a confirmacao e solta o toque (gaveta escondida, troca de painel). */
 void zmac_reset(zmac_panel *p);
-/* Bytes do envio: comando + \r. Devolve o tamanho (0 se nao coube em max). Tudo ou nada. */
+/* Decisao de envio (I1): so com o shell em primeiro plano (tcgetpgrp == pid do shell) e sem tela cheia.
+   Fora disso nada e enviado (cat/sleep/vim recebiam o comando como teclas). 1 = pode enviar. */
+int zmac_can_send(int fg_pgrp, int shell_pid, int alt_screen);
+/* Bytes do envio: Ctrl-E Ctrl-U (limpa o que ja estava digitado) + comando + \r. Devolve o tamanho
+   (0 se nao coube em max). Tudo ou nada. */
 size_t zmac_send_bytes(const char *cmd, char *out, size_t max);
 
 #endif
