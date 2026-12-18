@@ -17,19 +17,19 @@ limpa() {   # sempre: PIN de teste fora, conf restaurado, zterm morto; o wrapper
   $SSH 'echo PAINEL_LACOS=$(ps | grep -c "[{]S90panel}"); echo ZTERM_FINAL=$(ps | grep -c " /usr/bin/zterm$") WRAP_FINAL=$(ps | grep -c "[z]term-run")' > "$OUT.fim" 2>/dev/null || true
   cat "$OUT.fim" 2>/dev/null || true
 }
-trap 'limpa' EXIT
-trap 'exit 1' INT TERM HUP
 
 make -s -C "$D" arm
 if $SSH 'test -e /etc/zterm/pin'; then echo "PIN_EXISTENTE no aparelho: parei sem tocar nele" >&2; exit 2; fi
 $SSH 'mkdir -p /tmp/zcalc-orig; if [ -e /etc/zterm/zterm.conf ]; then cp -p /etc/zterm/zterm.conf /tmp/zcalc-orig/conf.orig; else : > /tmp/zcalc-orig/conf.none; fi; true'
+trap 'limpa' EXIT
+trap 'exit 1' INT TERM HUP
 cat "$D/build/arm/zterm" | $SSH "cat > /usr/bin/zterm.new && chmod 755 /usr/bin/zterm.new && mv -f /usr/bin/zterm.new /usr/bin/zterm"
 python3 -I "$D/test/dev_calc_plan.py" "$D" > "$D/build/shots/calc_plan.sh" || fail "roteiro nao gerou"
 $SSH 'cat > /tmp/zcalc_steps.sh && chmod 755 /tmp/zcalc_steps.sh' < "$D/build/shots/calc_plan.sh"
 printf '%s\n' "$PIN" | $SSH 'sh /tmp/zcalc_steps.sh' > "$OUT" 2>&1 || true
 if printf '%s\n' "$PIN" | grep -qFf - "$OUT"; then fail "PIN apareceu na saida do teste"; fi
 cat "$OUT"
-for n in num_aberto calc_aberto calc_60 envio_60 calc_220 erro_1_0 chip_ptbr popup_envio popup3 swipe3 fn_envio ans_10 sinal_m10 erro_200 numero_longo fim; do
+for n in num_aberto calc_aberto calc_60 envio_60 calc_220 erro_1_0 chip_ptbr popup_envio popup3 swipe3 fn_envio ans_10 sinal_m10 erro_200 numero_longo num_erro fim; do
   $SSH "cat /tmp/zcalc/$n.raw" > "$D/build/shots/calc_$n.raw" 2>/dev/null || true
   [ -s "$D/build/shots/calc_$n.raw" ] && python3 -I "$D/test/fb2png.py" "$D/build/shots/calc_$n.raw" "$D/build/shots/calc_$n.png"
   rm -f "$D/build/shots/calc_$n.raw"
@@ -50,8 +50,8 @@ grep -q "^R11=6.2831853072$" "$OUT" || fail "pi: 2π= nao deu 6.2831853072"
 grep -q "^R12=0.25$" "$OUT" || fail "1/x: 4 1/x = nao deu 0.25"
 grep -q "^R13=99999999999999.9$" "$OUT" || fail "numero longo (999999999999999/10) nao foi enviado inteiro"
 grep -q "^CONF_COMENT=[1-9]" "$OUT" || fail "zterm.conf perdeu os comentarios"
+trap - EXIT
+limpa                                   # restaura o conf e grava o .fim ANTES de checar o estado final
 grep -q "^PAINEL_LACOS=1$" "$OUT.fim" || fail "fim: nao ha exatamente 1 laco de painel"
 grep -q "^ZTERM_FINAL=0 WRAP_FINAL=0$" "$OUT.fim" || fail "fim: sobrou zterm/zterm-run"
-trap - EXIT
-limpa
 echo "dev_calc: ok (ver as capturas calc_*.png)"

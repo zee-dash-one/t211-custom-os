@@ -5,6 +5,7 @@ set -eu
 D=$(cd "$(dirname "$0")/.." && pwd)
 H="-i /home/melchior/.ssh/id_tablet_ed25519 -o IdentitiesOnly=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=8"
 SSH="ssh $H -p 22 root@192.168.2.46"
+if $SSH 'test -e /etc/zterm/pin'; then echo "PIN_EXISTENTE no aparelho: parei sem tocar nele" >&2; exit 2; fi
 FONTES=/usr/share/fonts/truetype
 
 python3 -I "$D/test/glyph_check.py" >/dev/null          # gera build/glyphs.txt; falha se faltar glifo

@@ -13,8 +13,8 @@ fail() { echo "FALHOU: $1" >&2; exit 1; }
 PIN=$(python3 -I -c 'import secrets; print("%012d" % secrets.randbelow(10**12))')
 make -s -C "$D" arm zterm-test
 mkdir -p "$D/build/shots"
-cat "$D/build/arm/zterm-test" | $SSH 'mkdir -p /tmp/zterm && cat > /tmp/zterm/zterm-test && chmod 755 /tmp/zterm/zterm-test'
 if $SSH 'test -e /etc/zterm/pin'; then fail "havia PIN real no aparelho: parei sem tocar"; fi
+cat "$D/build/arm/zterm-test" | $SSH 'mkdir -p /tmp/zterm && cat > /tmp/zterm/zterm-test && chmod 755 /tmp/zterm/zterm-test'
 
 # parte 1: sem PIN
 $SSH 'sh -s' <<'REMOTO' > "$OUT" 2>&1 || true

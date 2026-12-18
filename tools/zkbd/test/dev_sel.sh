@@ -19,12 +19,12 @@ limpa() {   # sempre: PIN de teste fora, clip restaurado. So mata o zterm (o wra
   $SSH 'P=$(cat /var/run/panel.pid 2>/dev/null); kill -0 "$P" 2>/dev/null && echo PAINEL_VIVO=1 || echo PAINEL_VIVO=0; echo PAINEL_LACOS=$(ps | grep -c "[{]S90panel}"); echo ZTERM_FINAL=$(ps | grep -c " /usr/bin/zterm$") WRAP_FINAL=$(ps | grep -c "[z]term-run")' > "$OUT.fim" 2>/dev/null || true
   cat "$OUT.fim" 2>/dev/null || true
 }
-trap 'limpa' EXIT
-trap 'exit 1' INT TERM HUP
 
 make -s -C "$D" arm
 if $SSH 'test -e /etc/zterm/pin'; then echo "PIN_EXISTENTE no aparelho: parei sem tocar nele" >&2; exit 2; fi
 $SSH 'mkdir -p /tmp/zsel && if [ -e /var/lib/zterm/clip ]; then cp -p /var/lib/zterm/clip /tmp/zsel/clip.orig; fi; true'
+trap 'limpa' EXIT
+trap 'exit 1' INT TERM HUP
 cat "$D/build/arm/zterm" | $SSH "cat > /usr/bin/zterm.new && chmod 755 /usr/bin/zterm.new && mv -f /usr/bin/zterm.new /usr/bin/zterm"
 python3 -I "$D/test/dev_sel_plan.py" "$D" > "$D/build/shots/sel_plan.sh" || fail "roteiro nao gerou"
 $SSH 'cat > /tmp/zsel_steps.sh && chmod 755 /tmp/zsel_steps.sh' < "$D/build/shots/sel_plan.sh"

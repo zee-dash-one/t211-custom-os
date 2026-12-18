@@ -7,6 +7,7 @@ set -eu
 D=$(cd "$(dirname "$0")/.." && pwd)
 H="-i /home/melchior/.ssh/id_tablet_ed25519 -o IdentitiesOnly=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=8"
 SSH="ssh $H -p 22 root@192.168.2.46"
+if $SSH 'test -e /etc/zterm/pin'; then echo "PIN_EXISTENTE no aparelho: parei sem tocar nele" >&2; exit 2; fi
 fail() { echo "FALHOU: $1" >&2; exit 1; }
 
 make -s -C "$D" arm
