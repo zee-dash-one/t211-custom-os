@@ -7,13 +7,13 @@
 /* geometria (quadro 1024x600; a gaveta comeca em y=400): coluna da esquerda + grade 5x3 */
 #define BTN_X 12
 #define BTN_W 96
-#define BTN_Y0 408
-#define BTN_H 42
+#define BTN_Y0 420              /* abaixo da alca da gaveta (y 397..416) */
+#define BTN_H 40
 #define BTN_GAP 6
 #define GRID_X0 124
-#define GRID_Y0 408
+#define GRID_Y0 420
 #define CELL_W 172
-#define CELL_H 56
+#define CELL_H 52
 #define CELL_GX 6
 #define CELL_GY 6
 #define COLS 5
@@ -189,6 +189,8 @@ void zmac_load(const char *path, zmac_panel *p)
     p->press = ZMAC_HIT_NONE;
     p->confirm = -1;
     p->confirm_ms = 0;
+    p->held = 0;
+    p->last_ms = 0;
     f = fopen(path, "rb");
     if (!f) {
         p->status = errno == ENOENT ? ZMAC_LOAD_MISSING : ZMAC_LOAD_BAD;
@@ -298,8 +300,17 @@ void zmac_touch(zmac_panel *p, const ztouch *ev, zmac_act *o)
     int h, was;
     o->act = ZMA_NONE;
     o->cmd[0] = 0;
+    if (ev->down == -1) return;                          /* so tempo: nao e toque */
     if (ev->down == 1) {
+        /* dedo ja pressionado: e movimento do mesmo toque (nao troca o alvo); sem evento por ZMAC_LOST_MS a soltura se perdeu */
+        if (p->held && ev->ms - p->last_ms <= ZMAC_LOST_MS) {
+            p->last_ms = ev->ms;
+            return;
+        }
+        p->held = 1;
+        p->last_ms = ev->ms;
         h = zmac_hit(p, ev->x, ev->y);
+        p->press = ZMAC_HIT_NONE;
         if (p->confirm >= 0) {
             if (h == ZMAC_HIT_OK) {
                 /* o Confirmar so vale depois do atraso: duplo toque no mesmo lugar nao confirma */
@@ -307,41 +318,40 @@ void zmac_touch(zmac_panel *p, const ztouch *ev, zmac_act *o)
                 return;
             }
             /* cancelar, grade ou fora: cancela (nunca confirma) */
-            zmac_reset(p);
+            p->confirm = -1;
             o->act = ZMA_REDRAW;
             return;
         }
         p->press = h;
         return;
     }
-    if (ev->down == 0) {
-        was = p->press;
-        p->press = ZMAC_HIT_NONE;
-        if (was == ZMAC_HIT_NONE) return;
-        if (zmac_hit(p, ev->x, ev->y) != was) return;      /* soltou fora do alvo: nada */
-        if (was == ZMAC_HIT_KBD) { o->act = ZMA_CLOSE; return; }
-        if (was == ZMAC_HIT_PAGE) {
-            p->page = (p->page + 1) % zmac_pages(p);
-            o->act = ZMA_REDRAW;
-            return;
-        }
-        if (was == ZMAC_HIT_OK) {
-            int idx = p->confirm;
-            if (idx < 0 || idx >= p->n) return;
-            p->confirm = -1;
-            o->act = ZMA_RUN;
-            memcpy(o->cmd, p->m[idx].cmd, sizeof o->cmd);
-            return;
-        }
-        if (was >= 0 && was < ZMAC_PER_PAGE) fire_slot(p, was, ev->ms, o);
+    /* soltou: decide pelo alvo da descida */
+    p->held = 0;
+    p->last_ms = ev->ms;
+    was = p->press;
+    p->press = ZMAC_HIT_NONE;
+    if (was == ZMAC_HIT_NONE) return;
+    if (zmac_hit(p, ev->x, ev->y) != was) return;      /* soltou fora do alvo: nada */
+    if (was == ZMAC_HIT_KBD) { o->act = ZMA_CLOSE; return; }
+    if (was == ZMAC_HIT_PAGE) {
+        p->page = (p->page + 1) % zmac_pages(p);
+        o->act = ZMA_REDRAW;
         return;
     }
-    /* cancelamento do sistema: nao dispara */
-    p->press = ZMAC_HIT_NONE;
+    if (was == ZMAC_HIT_OK) {
+        int idx = p->confirm;
+        if (idx < 0 || idx >= p->n) return;
+        p->confirm = -1;
+        o->act = ZMA_RUN;
+        memcpy(o->cmd, p->m[idx].cmd, sizeof o->cmd);
+        return;
+    }
+    if (was >= 0 && was < ZMAC_PER_PAGE) fire_slot(p, was, ev->ms, o);
 }
 
 void zmac_reset(zmac_panel *p)
 {
     p->confirm = -1;
     p->press = ZMAC_HIT_NONE;
+    p->held = 0;
 }

@@ -660,25 +660,28 @@ static void pan_touch(const ztouch *ev)
 #define C_MAC_WARN_BG 0x2c1714u   /* vermelho suave: macro perigosa */
 #define C_MAC_CONF 0xd93526u      /* vermelho: Confirmar */
 #define C_MAC_DIM 0x858196u       /* texto de comando */
-static const zrect MAC_DLG = {124, 408, 888, 180};   /* grade inteira: a confirmacao cobre so ela */
+static const zrect MAC_DLG = {124, 420, 888, 168};   /* grade inteira: a confirmacao cobre so ela */
 
 static void mac_draw(void)
 {
     zrect area = {0, DRAWER_H, FB_W, FB_H - DRAWER_H};
     int i, x, y, w, h, pages = zmac_pages(&mpan);
     char t[32];
-    const char *lbl;
 
     zui_fill(area, C_BG);
     /* coluna da esquerda: teclado (ou Cancelar), Confirmar (so na confirmacao), pagina */
     zmac_button_rect(0, &x, &y, &w, &h);
-    lbl = mpan.confirm >= 0 ? "Cancelar" : "teclado";
-    zui_rrect((zrect){x, y, w, h}, 9, mpan.confirm >= 0 ? 0x3c3458u : C_BAR, 1.0);
-    zui_text(14, x + (w - zfont_text_w(14, lbl)) / 2, y + 12, C_BAR_TXT, lbl);
     if (mpan.confirm >= 0) {
+        /* Cancelar = padrao (acento cheio); Confirmar = so contorno vermelho, longe da macro tocada */
+        zui_rrect((zrect){x, y, w, h}, 9, C_HANDLE, 1.0);
+        zui_text(14, x + (w - zfont_text_w(14, "Cancelar")) / 2, y + 12, 0x101119u, "Cancelar");
         zmac_button_rect(1, &x, &y, &w, &h);
         zui_rrect((zrect){x, y, w, h}, 9, C_MAC_CONF, 1.0);
-        zui_text(14, x + (w - zfont_text_w(14, "Confirmar")) / 2, y + 12, C_BAR_TXT, "Confirmar");
+        zui_rrect((zrect){x + 2, y + 2, w - 4, h - 4}, 7, 0x2c1714u, 1.0);
+        zui_text(14, x + (w - zfont_text_w(14, "Confirmar")) / 2, y + 12, C_MAC_DANGER, "Confirmar");
+    } else {
+        zui_rrect((zrect){x, y, w, h}, 9, C_BAR, 1.0);
+        zui_text(14, x + (w - zfont_text_w(14, "teclado")) / 2, y + 12, C_BAR_TXT, "teclado");
     }
     snprintf(t, sizeof t, "%d/%d", mpan.page + 1, pages);
     zmac_button_rect(2, &x, &y, &w, &h);
@@ -728,10 +731,22 @@ static void mac_draw(void)
     zui_flush(area);
 }
 
+/* zera o teclado ao trocar de painel (como o numerico): o dedo que abriu nao deixa tecla presa; Caps fica */
+static void mac_kbd_reset(void)
+{
+    int caps = kst.caps;
+    zkbd_init(&kst);
+    kst.caps = caps;
+    kv_valid = 0;
+    pop_had = 0;
+    tch_owner = 0;
+}
+
 /* abre: le o arquivo de novo (editar vale sem reiniciar); a gaveta vira o painel */
 static void mac_open(void)
 {
     zmac_load(MAC_PATH, &mpan);
+    mac_kbd_reset();
     mac_on = 1;
     zsel_clear(&sel);
     pt_on = 0;
@@ -746,7 +761,7 @@ static void mac_close(void)
 {
     mac_on = 0;
     zmac_reset(&mpan);
-    kv_valid = 0;
+    mac_kbd_reset();
     all_dirty = 1;
     redraw();
     kbd_refresh(1);
@@ -1142,6 +1157,7 @@ static void on_touch(const ztouch *ev)
     }
     if (mac_on) {
         mac_touch(ev);
+        if (ev->down == 0) tch_owner = 0;
         return;
     }
     if (ev->down == 1 && tch_owner == 0) tch_owner = sel_claim(ev) ? 2 : 1;

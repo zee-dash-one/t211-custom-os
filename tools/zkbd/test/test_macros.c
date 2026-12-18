@@ -93,7 +93,7 @@ static void test_danger(void)
         {"/etc/init.d/S90panel restart", 1}, {"S90panel status", 0}, {"docker stop web", 1}, {"docker ps", 0},
         {"dd if=/dev/zero of=x", 1}, {"add", 0}, {"odd", 0}, {"ddrescue x", 0}, {"mkfs.ext4 /dev/x", 1},
         {"mkfs", 1}, {"rm -rf /tmp/x", 1}, {"rm -fr x", 1}, {"rm -Rf x", 1}, {"rm -r x", 1}, {"rm -f -r x", 1},
-        {"rm --recursive x", 1}, {"/usr/bin/rm -rf x", 1}, {"rm x", 0}, {"rm -f x", 0}, {"rmdir x", 0},
+        {"rm --recursive x", 1}, {"rm --force x", 0}, {"/usr/bin/rm -rf x", 1}, {"rm x", 0}, {"rm -f x", 0}, {"rmdir x", 0},
         {"rm -- -x", 0}, {"rm", 0}, {"tail -30; rm -f x", 0}, {"df -h /", 0}, {"dmesg | tail -30", 0},
         {"uptime; free -m", 0}, {"ls -la", 0}, {"top -bn1 | head -15", 0}, {"ip -4 a", 0},
         {"cat /sys/class/power_supply/battery/capacity", 0}, {"wpa_cli status", 0}, {"tailscale status", 0},
@@ -262,7 +262,7 @@ static void test_touch(void)
 
     /* soltar na folga entre celulas nao dispara (o toque comeca em 0 e acaba em 1) */
     {
-        ztouch d = tch(1, x, y, 1000), u = tch(0, 124 + 172 + 2, 408 + 28, 1080);
+        ztouch d = tch(1, x, y, 1000), u = tch(0, 124 + 172 + 2, 420 + 26, 1080);
         zmac_touch(&p, &d, &o);
         zmac_touch(&p, &u, &o);
         CHECK(o.act == ZMA_NONE);
@@ -351,6 +351,93 @@ static void test_touch(void)
     CHECK(zmac_pages(&p) == 1);
 }
 
+/* eventos de dedo: movimento (down 1 com coordenadas novas), tick (-1) e soltura perdida */
+static void test_fingers(void)
+{
+    zmac_panel p;
+    zmac_act o;
+    int x0, y0, x1, y1, bx, by;
+    static const char rows[] = "Disco | df -h / | 0\nPerigo | echo NAO > /tmp/zmac/marca | 1\n";
+    write_file(TMP, rows, strlen(rows));
+    zmac_load(TMP, &p);
+    slot_c(0, &x0, &y0);
+    /* tremor dentro do mesmo tile: descida, movimento de 3 px e subida no novo ponto -> executa */
+    {
+        ztouch d = tch(1, x0, y0, 100), m = tch(1, x0 + 3, y0 + 2, 130), u = tch(0, x0 + 3, y0 + 2, 160);
+        zmac_touch(&p, &d, &o);
+        zmac_touch(&p, &m, &o);
+        CHECK(o.act == ZMA_NONE);
+        zmac_touch(&p, &u, &o);
+        CHECK(o.act == ZMA_RUN && strcmp(o.cmd, "df -h /") == 0);
+    }
+    /* tick (-1) no meio do toque nao cancela */
+    {
+        ztouch d = tch(1, x0, y0, 200), t = tch(-1, 0, 0, 250), u = tch(0, x0, y0, 300);
+        zmac_touch(&p, &d, &o);
+        zmac_touch(&p, &t, &o);
+        zmac_touch(&p, &u, &o);
+        CHECK(o.act == ZMA_RUN);
+    }
+    /* arrasto da descida ate o vao e soltura la: nada */
+    {
+        ztouch d = tch(1, x0, y0, 400), m = tch(1, 300, 446, 420), u = tch(0, 300, 446, 440);
+        zmac_touch(&p, &d, &o);
+        zmac_touch(&p, &m, &o);
+        zmac_touch(&p, &u, &o);
+        CHECK(o.act == ZMA_NONE);
+    }
+    /* arrasto da descida para outra macro: nao dispara a de chegada (o alvo e o da descida) */
+    slot_c(1, &x1, &y1);
+    {
+        ztouch d = tch(1, x0, y0, 500), m = tch(1, x1, y1, 520), u = tch(0, x1, y1, 540);
+        zmac_touch(&p, &d, &o);
+        zmac_touch(&p, &m, &o);
+        zmac_touch(&p, &u, &o);
+        CHECK(o.act == ZMA_NONE && p.confirm == -1);
+    }
+    /* Confirmar com tremor, depois do atraso, executa */
+    slot_c(1, &x1, &y1);
+    tap(&p, x1, y1, 600, &o);
+    CHECK(p.confirm == 1 && p.confirm_ms == 680);
+    btn_c(1, &bx, &by);
+    {
+        ztouch d = tch(1, bx, by, 680 + ZMAC_CONFIRM_MS), m = tch(1, bx + 2, by + 1, 680 + ZMAC_CONFIRM_MS + 20),
+               u = tch(0, bx + 2, by + 1, 680 + ZMAC_CONFIRM_MS + 60);
+        zmac_touch(&p, &d, &o);
+        zmac_touch(&p, &m, &o);
+        zmac_touch(&p, &u, &o);
+        CHECK(o.act == ZMA_RUN && strcmp(o.cmd, "echo NAO > /tmp/zmac/marca") == 0);
+    }
+    /* tick, depois movimento para outra macro: o alvo continua o da descida (nao dispara a de chegada) */
+    {
+        ztouch d = tch(1, x0, y0, 3000), t = tch(-1, 0, 0, 3050), m = tch(1, x1, y1, 3060), u = tch(0, x1, y1, 3080);
+        zmac_touch(&p, &d, &o);
+        zmac_touch(&p, &t, &o);
+        zmac_touch(&p, &m, &o);
+        zmac_touch(&p, &u, &o);
+        CHECK(o.act == ZMA_NONE && p.confirm == -1);
+    }
+    /* soltura perdida: sem evento por mais de ZMAC_LOST_MS, um novo toque nao herda o anterior */
+    {
+        ztouch d = tch(1, x0, y0, 4000), d2 = tch(1, x1, y1, 4000 + ZMAC_LOST_MS + 50);
+        zmac_touch(&p, &d, &o);
+        zmac_touch(&p, &d2, &o);
+        CHECK(p.held == 1 && p.press == 1);
+        ztouch u = tch(0, x1, y1, 4000 + ZMAC_LOST_MS + 80);
+        zmac_touch(&p, &u, &o);
+        CHECK(o.act == ZMA_REDRAW && p.confirm == 1 && p.held == 0);
+        zmac_reset(&p);
+    }
+    /* mesmo caso com o mesmo tile: continua valido (executa a de slot 0) */
+    {
+        ztouch d = tch(1, x0, y0, 5000), d2 = tch(1, x0, y0, 5000 + ZMAC_LOST_MS + 50), u = tch(0, x0, y0, 5000 + ZMAC_LOST_MS + 80);
+        zmac_touch(&p, &d, &o);
+        zmac_touch(&p, &d2, &o);
+        zmac_touch(&p, &u, &o);
+        CHECK(o.act == ZMA_RUN && strcmp(o.cmd, "df -h /") == 0);
+    }
+}
+
 static int rect_hit(int ax, int ay, int aw, int ah, int bx, int by, int bw, int bh)
 {
     return ax < bx + bw && bx < ax + aw && ay < by + bh && by < ay + ah;
@@ -371,25 +458,26 @@ static void test_geometry(void)
     zmac_slot_rect(14, &sx, &sy, &sw, &sh);
     CHECK(sy >= 400 && sy + sh <= 600 && sx + sw <= 1024);
     zmac_slot_rect(0, &sx, &sy, &sw, &sh);
-    CHECK(sx == 124 && sy == 408 && sw == 172 && sh == 56);
+    CHECK(sx == 124 && sy == 420 && sw == 172 && sh == 52);
     /* alvos */
     {
         zmac_panel p;
         memset(&p, 0, sizeof p);
         p.confirm = -1;
         p.n = 15;
-        CHECK(zmac_hit(&p, 124 + 172 + 2, 408 + 28) == ZMAC_HIT_NONE);   /* vao entre celulas */
+        CHECK(zmac_hit(&p, 124 + 172 + 2, 420 + 26) == ZMAC_HIT_NONE);   /* vao entre celulas */
         CHECK(zmac_hit(&p, 0, 0) == ZMAC_HIT_NONE);
-        CHECK(zmac_hit(&p, 60, 408 + 10) == ZMAC_HIT_KBD);
-        CHECK(zmac_hit(&p, 60, 456 + 10) == ZMAC_HIT_NONE);
-        CHECK(zmac_hit(&p, 60, 504 + 10) == ZMAC_HIT_PAGE);
-        CHECK(zmac_hit(&p, 124 + 10, 408 + 10) == 0);
-        CHECK(zmac_hit(&p, 124 + 4 * 178 + 10, 408 + 2 * 62 + 10) == 14);
+        CHECK(zmac_hit(&p, 60, 420 + 10) == ZMAC_HIT_KBD);
+        CHECK(zmac_hit(&p, 60, 466 + 10) == ZMAC_HIT_NONE);
+        CHECK(zmac_hit(&p, 60, 512 + 10) == ZMAC_HIT_PAGE);
+        CHECK(zmac_hit(&p, 124 + 10, 420 + 10) == 0);
+        CHECK(zmac_hit(&p, 124 + 4 * 178 + 10, 420 + 2 * 58 + 10) == 14);
+        CHECK(zmac_hit(&p, 60, 400 + 2) == ZMAC_HIT_NONE);             /* alca da gaveta nao e alvo */
         p.confirm = 1;
-        CHECK(zmac_hit(&p, 60, 408 + 10) == ZMAC_HIT_CANCEL);
-        CHECK(zmac_hit(&p, 60, 456 + 10) == ZMAC_HIT_OK);
-        CHECK(zmac_hit(&p, 60, 504 + 10) == ZMAC_HIT_NONE);
-        CHECK(zmac_hit(&p, 124 + 10, 408 + 10) == ZMAC_HIT_NONE);      /* grade fica muda na confirmacao */
+        CHECK(zmac_hit(&p, 60, 420 + 10) == ZMAC_HIT_CANCEL);
+        CHECK(zmac_hit(&p, 60, 466 + 10) == ZMAC_HIT_OK);
+        CHECK(zmac_hit(&p, 60, 512 + 10) == ZMAC_HIT_NONE);
+        CHECK(zmac_hit(&p, 124 + 10, 420 + 10) == ZMAC_HIT_NONE);      /* grade fica muda na confirmacao */
     }
 }
 
@@ -412,6 +500,7 @@ int main(int argc, char **argv)
     test_danger();
     test_load();
     test_touch();
+    test_fingers();
     test_geometry();
     test_send();
     if (fails_n) { fprintf(stderr, "test_macros: %d falha(s)\n", fails_n); return 1; }

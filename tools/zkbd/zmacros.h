@@ -14,6 +14,7 @@
 #define ZMAC_LINE_MAX 240         /* bytes da linha inteira: acima disso a linha e ignorada */
 #define ZMAC_FILE_MAX 16384       /* arquivo acima disso: so as linhas inteiras do comeco entram */
 #define ZMAC_CONFIRM_MS 600       /* o Confirmar so vale depois disso (duplo toque nao confirma) */
+#define ZMAC_LOST_MS 1000         /* sem evento por tanto tempo com o dedo 'preso' = a soltura se perdeu */
 
 typedef struct { char name[ZMAC_NAME_MAX + 1]; char cmd[ZMAC_CMD_MAX + 1]; int danger; } zmac;
 
@@ -28,6 +29,8 @@ typedef struct {
     int press;                    /* alvo sob o dedo (ZMAC_HIT_*), -1 nenhum */
     int confirm;                  /* macro pendente de confirmacao, -1 nenhuma */
     long confirm_ms;              /* quando a confirmacao abriu */
+    int held;                     /* 1 = um toque em curso (movimento do mesmo dedo nao troca o alvo) */
+    long last_ms;                 /* ultimo evento de dedo (1 ou 0) */
 } zmac_panel;
 
 /* alvos do toque: 0..14 = macro do slot; abaixo = botoes da coluna da esquerda */
@@ -49,7 +52,8 @@ void zmac_slot_rect(int slot, int *x, int *y, int *w, int *h);
 void zmac_button_rect(int btn, int *x, int *y, int *w, int *h);   /* btn 0 teclado/cancelar, 1 confirmar, 2 pagina */
 /* Alvo sob (x,y) com o estado atual: slot, ZMAC_HIT_* ou ZMAC_HIT_NONE. */
 int zmac_hit(const zmac_panel *p, int x, int y);
-/* Toque do painel: preenche o.act. Macro sem perigo sai ZMA_RUN no release do mesmo alvo; com perigo abre a confirmacao. */
+/* Toque do painel: preenche o.act. down -1 (so tempo) e ignorado. Alvo = o da DESCIDA; a macro dispara se a
+   soltura cair no mesmo alvo. Macro sem perigo sai ZMA_RUN; com perigo abre a confirmacao. */
 void zmac_touch(zmac_panel *p, const ztouch *ev, zmac_act *o);
 /* Fecha a confirmacao e solta o toque (gaveta escondida, troca de painel). */
 void zmac_reset(zmac_panel *p);

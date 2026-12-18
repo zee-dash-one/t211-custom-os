@@ -24,8 +24,6 @@ MACROS_ANTES=$($SSH 'if [ -e /etc/zterm/macros ]; then echo file; else echo none
 
 limpa() {   # sempre: PIN de teste fora, macros e conf restaurados, zterm morto; o wrapper religa o painel
   $SSH 'rm -f /etc/zterm/pin /etc/zterm/pin.lock /etc/zterm/pin.lock.tmp /etc/zterm/pin.tmp; if [ -e /tmp/zmac-orig/macros.orig ]; then mv /tmp/zmac-orig/macros.orig /etc/zterm/macros; elif [ -e /tmp/zmac-orig/macros.none ]; then rm -f /etc/zterm/macros; fi; for p in $(ps | grep " /usr/bin/zterm\$" | awk "{print \$1}"); do kill $p 2>/dev/null; done; sleep 8; if [ "$(ps | grep -c "[{]S90panel}")" != 1 ] || [ -n "$(ps | grep " /usr/bin/zterm\$")" ]; then for p in $(ps | grep " /usr/bin/zterm\$" | awk "{print \$1}"); do kill -9 $p 2>/dev/null; done; /etc/init.d/S90panel stop >/dev/null 2>&1; rm -rf /var/run/zterm-run.lock; /etc/init.d/S90panel start >/dev/null 2>&1; sleep 4; fi; rm -rf /tmp/zmac /tmp/zmac-orig /tmp/zmac_steps.sh' >/dev/null 2>&1 || true
-  # sem macros antes do teste: o padrao do overlay entra no aparelho (o Hil edita depois)
-  if [ "$MACROS_ANTES" = none ] && [ -s "$D/../../overlay/etc/zterm/macros" ]; then cat "$D/../../overlay/etc/zterm/macros" | $SSH 'cat > /etc/zterm/macros.new && mv -f /etc/zterm/macros.new /etc/zterm/macros' >/dev/null 2>&1 || true; fi
   $SSH 'echo PAINEL_LACOS=$(ps | grep -c "[{]S90panel}"); echo ZTERM_FINAL=$(ps | grep -c " /usr/bin/zterm$") WRAP_FINAL=$(ps | grep -c "[z]term-run"); echo CONF_MD5=$(md5sum /etc/zterm/zterm.conf 2>/dev/null | awk "{print \$1}"); echo MAC_MD5=$(md5sum /etc/zterm/macros 2>/dev/null | awk "{print \$1}")' > "$OUT.fim" 2>/dev/null || true
   cat "$OUT.fim" 2>/dev/null || true
 }
@@ -36,8 +34,8 @@ trap 'exit 1' INT TERM HUP
 cat "$D/build/arm/zterm" | $SSH "cat > /usr/bin/zterm.new && chmod 755 /usr/bin/zterm.new && mv -f /usr/bin/zterm.new /usr/bin/zterm"
 
 # roteiro do aparelho: PIN de teste (linha de entrada) -> terminal -> macros (coordenadas: layout_gen.h e zmacros.c)
-#  tecla ⚡ (macros) centro (570,485); slots: x = 124 + col*178 + 86, y = 408 + row*62 + 28 -> 0 (210,436) 1 (388,436) 2 (566,436)
-#  coluna da esquerda: teclado/Cancelar (60,429), Confirmar (60,477), pagina (60,525); fora da confirmacao (700,500)
+#  tecla ⚡ (macros) centro (570,485); slots: x = 124 + col*178 + 86, y = 420 + row*58 + 26 -> 0 (210,446) 1 (388,446) 2 (566,446)
+#  coluna da esquerda: teclado/Cancelar (60,440), Confirmar (60,486), pagina (60,532); fora da confirmacao (700,500)
 cat > "$OUT.steps" <<'PLANO'
 set -u
 mkdir -p /tmp/zmac; rm -f /tmp/zmac/*
@@ -63,37 +61,43 @@ Lista | echo poweroff > /tmp/zmac/marca2 | 0
 Malformada sem flags
 M
 T 570 485; sleep 1.0; cap macros_aberto
-T 210 436; sleep 2.5; cap macros_disco
-T 388 436; sleep 0.8; cap macros_confirma
-T 60 429; sleep 0.8
+ztap drag 210 446 214 448 200 >/dev/null; sleep 2.5; cap macros_disco
+T 388 446; sleep 0.8; cap macros_confirma
+T 60 440; sleep 0.8
 echo MARCA_1=$(test -e /tmp/zmac/marca && echo 1 || echo 0)
-T 388 436; sleep 0.8; T 700 500; sleep 0.8
+T 388 446; sleep 0.8; T 700 500; sleep 0.8
 echo MARCA_2=$(test -e /tmp/zmac/marca && echo 1 || echo 0)
-ztap 388 436 >/dev/null; ztap 388 436 >/dev/null; sleep 1.0
+ztap 388 446 >/dev/null; ztap 388 446 >/dev/null; sleep 1.0
 echo MARCA_3=$(test -e /tmp/zmac/marca && echo 1 || echo 0)
-ztap 388 436 >/dev/null; ztap 60 477 >/dev/null; ztap 60 477 >/dev/null; sleep 1.2
+ztap 388 446 >/dev/null; ztap 60 486 >/dev/null; ztap 60 486 >/dev/null; sleep 1.2
 echo MARCA_4=$(test -e /tmp/zmac/marca && echo 1 || echo 0)
+cap macros_duplo
 T 700 500; sleep 0.8
-T 566 436; sleep 0.8; cap macros_lista
-T 60 429; sleep 0.8
+T 566 446; sleep 0.8; cap macros_lista
+T 60 440; sleep 0.8
 echo LISTA_1=$(test -e /tmp/zmac/marca2 && echo 1 || echo 0)
-T 566 436; sleep 1.2; T 60 477; sleep 1.2
+T 566 446; sleep 1.2; T 60 486; sleep 1.2
 echo LISTA_OK=$(cat /tmp/zmac/marca2 2>/dev/null)
-T 388 436; sleep 1.2; cap macros_perigo_depois
-T 60 477; sleep 1.2
+T 388 446; sleep 1.2; cap macros_perigo_depois
+T 60 486; sleep 1.2
 echo MARCA_OK=$(cat /tmp/zmac/marca 2>/dev/null)
-T 60 429; sleep 0.8; cap macros_fecha
+T 60 440; sleep 0.8; cap macros_fecha
 PLANO
 $SSH 'cat > /tmp/zmac_steps.sh && chmod 755 /tmp/zmac_steps.sh' < "$OUT.steps"
 printf '%s\n' "$PIN" | $SSH 'sh /tmp/zmac_steps.sh' > "$OUT" 2>&1 || true
 if printf '%s\n' "$PIN" | grep -qFf - "$OUT"; then fail "PIN apareceu na saida do teste"; fi
 cat "$OUT"
-for n in macros_aberto macros_disco macros_confirma macros_lista macros_perigo_depois macros_fecha; do
+for n in macros_aberto macros_disco macros_confirma macros_lista macros_duplo macros_perigo_depois macros_fecha; do
   $SSH "cat /tmp/zmac/$n.raw" > "$D/build/shots/$n.raw" 2>/dev/null || true
   [ -s "$D/build/shots/$n.raw" ] && python3 -I "$D/test/fb2png.py" "$D/build/shots/$n.raw" "$D/build/shots/$n.png"
+  # o MARCA_4 so prova algo se a caixa continuar aberta depois do duplo toque: pixel vermelho da borda do Confirmar (13,486)
+  if [ "$n" = macros_duplo ]; then
+    if python3 -I -c 'import sys; d=open(sys.argv[1],"rb").read(); o=486*4096+13*4; sys.exit(0 if d[o+2]>150 and d[o+1]<100 else 1)' "$D/build/shots/$n.raw" 2>/dev/null; then echo CONF_ABERTA_DUPLO=1 >> "$OUT"; else echo CONF_ABERTA_DUPLO=0 >> "$OUT"; fi
+  fi
   rm -f "$D/build/shots/$n.raw"
 done
 grep -q "^ABRIU=1$" "$OUT" || fail "terminal nao abriu com o PIN criado"
+grep -q "^CONF_ABERTA_DUPLO=1$" "$OUT" || fail "o duplo toque no Confirmar fechou a caixa: MARCA_4 nao prova nada"
 grep -q "^MARCA_1=0$" "$OUT" || fail "Cancelar executou o perigoso"
 grep -q "^MARCA_2=0$" "$OUT" || fail "toque fora da confirmacao executou o perigoso"
 grep -q "^MARCA_3=0$" "$OUT" || fail "duplo toque na macro executou o perigoso"
