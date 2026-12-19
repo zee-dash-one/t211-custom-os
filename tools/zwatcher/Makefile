@@ -9,10 +9,11 @@ SANFLAGS = -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omi
 
 .PHONY: test arm shots clean
 
-test: build/test_zsys build/test_cabecalhos build/test_zestado build/test_zhome build/test_zpingate
-	./build/test_cabecalhos && ./build/test_zsys && ./build/test_zestado && ./build/test_zhome && ./build/test_zpingate && echo "todos os testes passaram"
+test: build/test_zsys build/test_cabecalhos build/test_zestado build/test_zhome build/test_zpingate build/test_zwpuro build/host/zwatcher-test
+	@mkdir -p build/tmp_zwpuro
+	./build/test_cabecalhos && ./build/test_zsys && ./build/test_zestado && ./build/test_zhome && ./build/test_zpingate && ./build/test_zwpuro $(CURDIR)/build/tmp_zwpuro && echo "todos os testes passaram"
 
-arm: build/arm/zsys.o build/arm/zconf.o build/arm/zestado.o build/arm/zhome.o build/arm/zpingate.o
+arm: build/arm/zsys.o build/arm/zconf.o build/arm/zestado.o build/arm/zhome.o build/arm/zpingate.o build/arm/zwatcher build/arm/zwatcher-test
 
 # telas de exemplo para revisao (PNG em build/shots); roda no host
 shots: build/zhome_shot
@@ -64,6 +65,28 @@ build/test_zpingate: test/test_zpingate.c zpingate.c zpingate.h $(PG_SRC) ../zkb
 build/arm/zpingate.o: zpingate.c zpingate.h ../zkbd/zpin.h ../zkbd/zinput.h ../zkbd/zkbd.h ../zkbd/zui.h
 	@mkdir -p build/arm
 	$(ARM) $(ARMFLAGS) -c -o $@ zpingate.c
+
+# decisoes puras do zwatcher
+build/test_zwpuro: test/test_zwpuro.c zwpuro.c zwpuro.h zestado.h zhome.h zpingate.h ../zkbd/zconf.c ../zkbd/zconf.h
+	@mkdir -p build
+	$(CC) $(CFLAGS) $(SANFLAGS) -o $@ test/test_zwpuro.c zwpuro.c ../zkbd/zconf.c
+
+# o programa: produto (sem argumentos) e teste (-DZWATCHER_TEST: PIN em /tmp, desligar inofensivo, raiz falsa)
+ZW_SRC = zwatcher.c zwpuro.c zestado.c zhome.c zsys.c zpingate.c ../zkbd/zconf.c $(PG_SRC)
+ZW_DEPS = $(ZW_SRC) zwpuro.h zestado.h zhome.h zsys.h zpingate.h ../zkbd/zfilho.h ../zkbd/zpin.h ../zkbd/zinput.h ../zkbd/zkbd.h ../zkbd/zui.h ../zkbd/zfont.h ../zkbd/zvib.h
+ARMSTRIP = /data/t211-build/buildroot/output/host/bin/arm-buildroot-linux-musleabi-strip
+build/arm/zwatcher: $(ZW_DEPS)
+	@mkdir -p build/arm
+	$(ARM) $(ARMFLAGS) -o $@ $(ZW_SRC) -lm
+	$(ARMSTRIP) $@
+build/arm/zwatcher-test: $(ZW_DEPS)
+	@mkdir -p build/arm
+	$(ARM) $(ARMFLAGS) -DZWATCHER_TEST -o $@ $(ZW_SRC) -lm
+	$(ARMSTRIP) $@
+# no host so compila (avisos e sanitizers); roda no aparelho
+build/host/zwatcher-test: $(ZW_DEPS)
+	@mkdir -p build/host
+	$(CC) $(CFLAGS) $(SANFLAGS) -DZWATCHER_TEST -o $@ $(ZW_SRC) -lm
 
 clean:
 	rm -rf build
