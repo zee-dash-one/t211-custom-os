@@ -1366,8 +1366,7 @@ static int gate_run(int secs, long t0, int retrava)
     c.ext_fd = -1;
     zpg_init(&pgate, &c, &zpg_ops_zpin);
     zkbd_init(&kst);
-    zkbd_set_layer(&kst, 1);          /* 123: digitos (o layout final do PIN vem na Tarefa 9) */
-    zkbd_set_popups(&kst, 0);         /* PIN: sem popup (segurar/deslizar nao abre nada escondido) */
+    zpg_teclado_pin(&kst);            /* 123, sem popup (o layout final do PIN vem na Tarefa 9) */
     kv_valid = 0;
     if (zpg_fim(&pgate)) return gate_res();
     zpg_mudou(&pgate, 0);

@@ -116,18 +116,19 @@ build/arm/vt/%.o: vendor/libvterm/src/%.c
 
 # zpingate (nucleo do PIN) mora em ../zwatcher: o zwatcher e o dono da tela de PIN
 ZPG_SRC = ../zwatcher/zpingate.c
+ZPG_INC = -I../zwatcher
 ZTERM_SRC = zterm.c keymap.c zinput.c zvar.c zvib.c zkbd.c zgest.c zkbd_draw.c zpin.c zsel.c znum.c znumst.c zconf.c zcalc.c zmacros.c ztrava.c $(ZFONT_SRC) $(ZPG_SRC)
 ZTERM_DEPS = $(ZTERM_SRC) $(VT_OBJ) keymap.h zkbd.h zinput.h zui.h zfont.h zvar.h zvib.h zpin.h zsel.h zcell.h znum.h znumst.h zconf.h zcalc.h zmacros.h ztrava.h layout_gen.h vendor/stb_truetype.h ../zwatcher/zpingate.h
 # produto: sem --shell (so o shell padrao, depois do PIN)
 build/arm/zterm: $(ZTERM_DEPS)
 	@mkdir -p build/arm
-	$(ARM) $(ARMFLAGS) -I../zwatcher -Ivendor/libvterm/include -o $@ $(ZTERM_SRC) $(VT_OBJ) -lm
+	$(ARM) $(ARMFLAGS) $(ZPG_INC) -Ivendor/libvterm/include -o $@ $(ZTERM_SRC) $(VT_OBJ) -lm
 	$(ARMSTRIP) $@
 # teste no aparelho (dev_exec/dev_pin): mesmo codigo, com --shell; nunca vai para o produto
 zterm-test: build/arm/zterm-test
 build/arm/zterm-test: $(ZTERM_DEPS)
 	@mkdir -p build/arm
-	$(ARM) $(ARMFLAGS) -DZTERM_TEST -Ivendor/libvterm/include -o $@ $(ZTERM_SRC) $(VT_OBJ) -lm
+	$(ARM) $(ARMFLAGS) $(ZPG_INC) -DZTERM_TEST -Ivendor/libvterm/include -o $@ $(ZTERM_SRC) $(VT_OBJ) -lm
 	$(ARMSTRIP) $@
 
 HOST_VT_OBJ = $(patsubst vendor/libvterm/src/%.c,build/host/vt/%.o,$(VT_SRC))
