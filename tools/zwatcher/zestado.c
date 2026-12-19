@@ -71,11 +71,11 @@ static ze_acoes chega(zestado *e, ze_ms ms, int morto)
     if (e->estado == ZE_TERMINAL && morto)
         e->terminal_vivo = 0;
     e->espera = 0;
-    if (alvo == ZE_INICIO)
+    if (alvo == ZE_INICIO || alvo == ZE_BLOQUEADO)   /* tela nova: o ocioso recomeca (troca de PIN incluida) */
         e->ultimo = ms;
     r = entra(e, alvo);
-    if (e->pendente) {
-        e->pendente = 0;
+    if (e->pend) {
+        e->pend = 0;
         if (alvo == ZE_APAGADO) {
             muda(e, ZE_BLOQUEADO);
             e->ultimo = ms;
@@ -294,6 +294,7 @@ ze_acoes ze_alerta(zestado *e, int item, zsys_nivel nivel, ze_ms ms)
         return r;
     bit = 1u << item;
     if (nivel == ZN_OK || nivel == ZN_ATENCAO) {
+        e->pend &= ~bit;
         if (e->latch & bit) {
             e->latch &= ~bit;
             if (e->alerta == item)
@@ -306,7 +307,7 @@ ze_acoes ze_alerta(zestado *e, int item, zsys_nivel nivel, ze_ms ms)
     e->latch |= bit;
     e->alerta = item;
     if (e->espera) {            /* guarda; apresenta ao fim da espera */
-        e->pendente = 1;
+        e->pend |= bit;
         return r;
     }
     if (e->estado == ZE_APAGADO) {

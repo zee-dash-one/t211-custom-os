@@ -584,6 +584,40 @@ static void teste_term_oculto_sem_pedido(void)
     CHECK(ze_atual(&e) == ZE_TERMINAL);
 }
 
+/* a troca de PIN renova o ocioso: Config aberta ha mais de tela_min nao apaga a tela de troca */
+static void teste_troca_renova_ocioso(void)
+{
+    entra_inicio();
+    ACOES(ze_evento(&e, ZV_BOTAO_CONFIG, 0), ZW_ABRE_CONFIG);
+    ACOES(ze_evento(&e, ZV_CFG_TROCA_PIN, 400000), ZW_MATA_CONFIG);
+    ACOES(ze_evento(&e, ZV_CFG_SAIU, 400001), ZW_DESENHA_BLOQUEIO);
+    NADA(ze_evento(&e, ZV_TICK, 700000));
+    ACOES(ze_evento(&e, ZV_TICK, 700001), ZW_APAGA);
+    CHECK(ze_troca(&e) == 0);
+}
+
+/* prazo estourado na troca tambem renova o ocioso */
+static void teste_troca_prazo_renova_ocioso(void)
+{
+    entra_inicio();
+    ACOES(ze_evento(&e, ZV_BOTAO_CONFIG, 0), ZW_ABRE_CONFIG);
+    ACOES(ze_evento(&e, ZV_CFG_TROCA_PIN, 400000), ZW_MATA_CONFIG);
+    ACOES(ze_evento(&e, ZV_TICK, 402000), ZW_MATA_CONFIG, ZW_DESENHA_BLOQUEIO);
+    NADA(ze_evento(&e, ZV_TICK, 701999));
+    ACOES(ze_evento(&e, ZV_TICK, 702000), ZW_APAGA);
+}
+
+/* alerta resolvido durante a espera nao aparece depois */
+static void teste_alerta_resolvido_na_espera_nao_acende(void)
+{
+    toca_terminal_aberto();
+    ACOES(ze_evento(&e, ZV_VOLTAR, 10), ZW_OCULTA_TERMINAL);
+    NADA(ze_alerta(&e, ZI_TEMP, ZN_PERIGO, 20));
+    NADA(ze_alerta(&e, ZI_TEMP, ZN_OK, 30));
+    ACOES(ze_evento(&e, ZV_TERM_OCULTO, 40), ZW_DESENHA_INICIO);
+    CHECK(ze_alerta_titulo(&e) == -1);
+}
+
 int main(void)
 {
     teste_boot();
@@ -634,6 +668,9 @@ int main(void)
     teste_apagar_zera_troca();
     teste_ocioso_nao_dispara_com_power_apertado();
     teste_term_oculto_sem_pedido();
+    teste_troca_renova_ocioso();
+    teste_troca_prazo_renova_ocioso();
+    teste_alerta_resolvido_na_espera_nao_acende();
     if (falhas) {
         fprintf(stderr, "%d falha(s)\n", falhas);
         return 1;

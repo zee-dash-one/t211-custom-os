@@ -14,9 +14,12 @@
  * e considera o filho saido; segue para o destino. Nunca ha mais de um prazo sem saida. Um TERM_OCULTO que chega
  * depois do prazo e ignorado (o terminal ja foi morto; o proximo Terminal abre um novo).
  *
- * Contrato do ZV_TERM_OCULTO: exatamente um por pedido de ocultar (ZW_OCULTA_TERMINAL). A maquina so aceita quando
- * ha pedido pendente; fora disso e ignorado. Voltar com o terminal ja oculto nao gera pedido novo nem 'o' posterior
- * (a maquina so pede ocultar quando o terminal esta na tela).
+ * Contrato do ZV_TERM_OCULTO: o zterm responde exatamente um 'o' a CADA 'O' (ZW_OCULTA_TERMINAL), mesmo ja oculto.
+ * Ex.: Voltar pelo terminal: ele se oculta e manda 'v' (ZV_VOLTAR); a maquina ja nao pede ocultar de novo, mas o
+ * 'o' do pedido anterior ainda pode chegar. A maquina aceita 'o' so com pedido pendente; fora disso e ignorado.
+ *
+ * Executor (zwatcher): apos ZW_MATA_*, faz waitpid do filho ANTES de desenhar, e descarta eventos atrasados do filho
+ * morto (ZV_CFG_SAIU, ZV_TERM_SAIDA, ZV_TERM_OCULTO). Um novo Config/Terminal so sobe depois do waitpid.
  *
  * Ordem da tela: DESENHA_* sempre antes de ZW_ACENDE, porque o fb guarda o ultimo quadro. Apagada nao desenha
  * (exceto o quadro que o alerta prepara antes de acender). Em CONFIG o ocioso nao roda: a Config sai sozinha.
@@ -74,7 +77,7 @@ typedef struct zestado {
     ze_estado destino;      /* para onde vai quando o filho confirmar (so com espera) */
     int espera;             /* 1 = esperando o filho sair da tela */
     ze_ms espera_ms;        /* instante do pedido (prazo de 2000 ms) */
-    int pendente;           /* alerta chegou durante a espera: apresenta ao fim dela */
+    unsigned pend;          /* bit por ZI_: alerta guardado na espera, ainda perigo; some ao voltar a OK/ATENCAO */
     int terminal_vivo;      /* 1 depois do primeiro ABRE; 0 depois de ZV_TERM_SAIDA */
     int config_viva;
     int troca;              /* 1 = tela de PIN veio de uma troca pedida pela Config */
