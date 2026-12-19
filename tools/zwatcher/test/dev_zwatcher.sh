@@ -4,6 +4,7 @@
 # O PIN do Hil (/etc/zterm/pin) nunca e lido, mexido nem usado: so os metadados (ls -ln) antes e depois; se
 # mudarem, o teste falha. PIN de teste aleatorio, so pela entrada padrao (nunca argv, nunca impresso).
 # Exige o conjunto antigo parado (S80powerkey desligaria o aparelho com o Power injetado): o roteiro confere.
+# O zwatcher de producao (S90zwatcher) e parado durante o teste e religado no fim.
 # Capturas em build/dev/*.png (fora do git: podem mostrar rede). Nao reinicia nem desliga o aparelho.
 set -eu
 D=$(cd "$(dirname "$0")/.." && pwd)
@@ -42,6 +43,8 @@ cat "$OUT"
 M1=$(meta)
 [ "$M0" = "$M1" ] || fail "metadados do PIN do Hil mudaram: antes [$M0] depois [$M1]"
 echo "PIN do Hil intocado (metadados iguais)"
+# o roteiro para o zwatcher de producao (um dono da tela por vez): religa o conjunto instalado, se houver
+$SSH '[ -x /etc/init.d/S90zwatcher ] && /etc/init.d/S90zwatcher start >/dev/null; true'
 if printf '%s\n%s\n' "$PIN" "$PIN2" | grep -qFf - "$OUT"; then fail "PIN de teste apareceu na saida"; fi
 HITS=$(printf '%s\n%s\n' "$PIN" "$PIN2" | $SSH 'grep -rlF -f /dev/stdin /var/log /tmp/zw 2>/dev/null' || true)
 [ -z "$HITS" ] || fail "PIN de teste achado no aparelho em: $HITS"

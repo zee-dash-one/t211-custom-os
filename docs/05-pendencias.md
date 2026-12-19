@@ -16,6 +16,11 @@ PIN do Hil intocado (metadados iguais antes e depois). Desenho da tela inteira n
 **Não visto ainda** (fica para o Hil, ou para depois):
 - Reinício real com o conjunto novo e o uso com o dedo (roteiro em `docs/04-testes.md`).
 - Desligar de verdade com o Power segurado (só o comando falso foi chamado).
+- O `zwatcher` de produção só foi visto parado na tela de PIN (com o PIN do Hil); os fluxos foram provados com o
+  `zwatcher-test`, que difere só na leitura dos argumentos.
+- Terminal do plano B (`zterm-run` com o zterm novo e o painel em `/root/boot-antigo/`): o painel antigo subiu e desenhou
+  pelo vigia, mas abrir o terminal por ele pediria o PIN do Hil, então não foi exercitado.
+- As somas dos binários entregues estão em `~/t211-backup/overlay-bin/MD5SUMS` (o `data/checksums.txt` só lista as imagens).
 - Vibração do alerta sentida no dedo; alertas de temperatura e de disco (só a bateria foi simulada).
 - Consumo sem carregador: a medida foi com o cabo ligado e a carga parada pelo 80/60 (acesa −431 a −483 mA, apagada
   −282 a −296 mA depois de assentar; `current_now` muda devagar, então é só indicativo).

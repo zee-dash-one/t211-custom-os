@@ -191,7 +191,8 @@ O `zwatcher` virou o dono da tela (spec `docs/superpowers/specs/2026-12-18-tela-
   `make -C tools/zwatcher arm` gera `zwatcher` (produto, sem argumentos) e `zwatcher-test` (só teste: exige `--pin-dir /tmp/...`
   e `--desliga CMD`).
 - **Aparelho:** `sh tools/zwatcher/test/dev_zwatcher.sh` (~6 min). Exige o conjunto antigo **parado** (o `S80powerkey`
-  desligaria o aparelho com o Power injetado; o roteiro confere e para). Usa só o `zwatcher-test` em `/tmp/zw`, com PIN de
+  desligaria o aparelho com o Power injetado; o roteiro confere e para). O zwatcher instalado é parado durante o teste
+  e religado no fim (`S90zwatcher start`). Usa só o `zwatcher-test` em `/tmp/zw`, com PIN de
   teste em `/tmp/zw/pin`. O PIN do Hil (`/etc/zterm/pin`) não é lido: o roteiro compara só os metadados (`ls -ln`) antes e
   depois e falha se mudarem. Capturas em `tools/zwatcher/build/dev/` (fora do git).
 
