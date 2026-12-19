@@ -11,6 +11,7 @@ Z=/tmp/zw
 C=$Z/cap
 mkdir -p "$C"
 read -r PIN
+read -r PIN2
 TAP=$Z/ztap
 LOGF=$Z/zw.log
 S90=$Z/S90zwatcher
@@ -99,6 +100,13 @@ VOLTAR; sleep 2
 chk "config_depois_voltar=$(n_cfg)"
 cap config_voltar
 
+# ---- 3b. Power com a Config aberta: apaga e mata a Config; acende no PIN
+GEAR; sleep 2.5
+POWER 120; sleep 1.5
+chk "power_na_config brilho=$(brilho) config=$(n_cfg)"
+POWER 120; sleep 1
+digits "$PIN"; OK; sleep 2.5
+
 # ---- 4. Power curto apaga; outro acende e pede o PIN; PIN -> inicio
 B0=$(brilho)
 POWER 120; sleep 0.5
@@ -149,6 +157,25 @@ POWER 120; sleep 1
 digits "$PIN"; OK; sleep 2.5
 grep 'desenho da tela inicial' $LOGF | tail -3 | sed 's/^/DESENHO /'
 
+# ---- 8b. trocar PIN pela Config: ESC cancela (volta ao inicio); depois troca de verdade e o novo desbloqueia
+GEAR; sleep 2.5
+T 509 564; sleep 2                                      # TECLADO > PIN trocar (zcfg sai com 3)
+chk "troca_tela config=$(n_cfg)"
+cap troca
+T 43 438; sleep 2                                       # ESC: cancela a troca
+chk "troca_cancelada=$(grep -c 'resultado 1 (troca)' $LOGF) config=$(n_cfg)"
+cap troca_cancelada
+GEAR; sleep 2.5
+T 509 564; sleep 2
+digits "$PIN"; OK; sleep 0.8; digits "$PIN2"; OK; sleep 0.6; digits "$PIN2"; OK; sleep 2.5
+chk "trocou=$(grep -c 'resultado 0 (troca)' $LOGF)"
+cap troca_inicio
+N1=$(grep -c 'resultado 0$' $LOGF)
+POWER 120; sleep 0.5; POWER 120; sleep 1
+digits "$PIN2"; OK; sleep 2.5
+cap pin_novo_inicio
+chk "pin_novo=$(( $(grep -c 'resultado 0$' $LOGF) - N1 ))"
+
 # ---- 9. ocioso (tela_min=1) e alerta grave (raiz falsa: bateria 5 % sem carregador) com a tela apagada
 para_tudo; sleep 1
 R=$Z/raiz
@@ -161,7 +188,7 @@ echo 0 > $R/sys/class/power_supply/ac/online
 echo "tela_min=1" > $Z/zw1.conf
 ZW_BIN=$Z/zwatcher-test ZW_ARGS="$ARGS_BASE --conf $Z/zw1.conf --raiz $R" $S90 start >/dev/null
 sleep 2
-digits "$PIN"; OK; sleep 2.5
+digits "$PIN2"; OK; sleep 2.5
 cap inicio_raiz
 chk "ocioso_antes brilho=$(brilho)"
 sleep 66

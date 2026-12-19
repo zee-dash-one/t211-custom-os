@@ -15,6 +15,7 @@ ARM=/data/t211-build/buildroot/output/host/bin/arm-buildroot-linux-musleabi-gcc
 STRIP=/data/t211-build/buildroot/output/host/bin/arm-buildroot-linux-musleabi-strip
 fail() { echo "FALHOU: $1" >&2; exit 1; }
 PIN=$(python3 -I -c 'import secrets; print("%012d" % secrets.randbelow(10**12))')
+PIN2=$(python3 -I -c 'import secrets; print("%012d" % secrets.randbelow(10**12))')
 
 make -s -C "$D" arm
 make -s -C "$R/tools/zkbd" build/arm/zterm build/arm/zcfg
@@ -35,14 +36,14 @@ dep "$R/tools/ztest/build/ztap" ztap
 dep "$R/overlay/etc/init.d/S90zwatcher" S90zwatcher
 dep "$D/test/zw_steps.sh" zw_steps.sh
 
-printf '%s\n' "$PIN" | $SSH 'sh /tmp/zw/zw_steps.sh' > "$OUT" 2>&1 || true
+printf '%s\n%s\n' "$PIN" "$PIN2" | $SSH 'sh /tmp/zw/zw_steps.sh' > "$OUT" 2>&1 || true
 cat "$OUT"
 
 M1=$(meta)
 [ "$M0" = "$M1" ] || fail "metadados do PIN do Hil mudaram: antes [$M0] depois [$M1]"
 echo "PIN do Hil intocado (metadados iguais)"
-if printf '%s\n' "$PIN" | grep -qFf - "$OUT"; then fail "PIN de teste apareceu na saida"; fi
-HITS=$(printf '%s\n' "$PIN" | $SSH 'grep -rlF -f /dev/stdin /var/log /tmp/zw 2>/dev/null' || true)
+if printf '%s\n%s\n' "$PIN" "$PIN2" | grep -qFf - "$OUT"; then fail "PIN de teste apareceu na saida"; fi
+HITS=$(printf '%s\n%s\n' "$PIN" "$PIN2" | $SSH 'grep -rlF -f /dev/stdin /var/log /tmp/zw 2>/dev/null' || true)
 [ -z "$HITS" ] || fail "PIN de teste achado no aparelho em: $HITS"
 
 for c in $($SSH 'ls /tmp/zw/cap 2>/dev/null' | sed -n 's/\.raw$//p'); do
@@ -63,6 +64,7 @@ g "^CHK de_novo mesmo_zterm=1 pins=1$" "terminal de novo pediu PIN ou trocou de 
 g "^CHK exit zterm=0 top=0$" "exit nao encerrou o terminal"
 g "^CHK config_aberta=1$" "Config nao abriu"
 g "^CHK config_depois_voltar=0$" "Voltar nao fechou a Config"
+g "^CHK power_na_config brilho=0 config=0$" "Power com a Config: nao apagou ou a Config ficou viva"
 g "^CHK power_apaga brilho=0 " "Power curto nao apagou"
 g "^CHK power_acende brilho=[1-9]" "Power nao acendeu"
 g "^CHK power_no_terminal brilho=0 zterm=1$" "Power no terminal: nao apagou ou perdeu o terminal"
@@ -71,6 +73,10 @@ g "^CHK desligou=1 zw=1$" "Power segurado nao chamou o desligar (falso)"
 g "^CHK antes_kill zterm=1$" "kill -9: terminal nao estava aberto"
 g "^CHK pos_kill zw=1 novo=1 zterm=0 brilho=[1-9]" "kill -9: nao religou, zterm orfao ou tela escura"
 g "^CHK pos_kill_desbloqueio=1$" "depois do kill -9 o PIN nao desbloqueou"
+g "^CHK troca_tela config=0$" "PIN trocar: a Config nao saiu para a tela de troca"
+g "^CHK troca_cancelada=1 config=0$" "ESC na troca nao voltou ao inicio"
+g "^CHK trocou=1$" "troca de PIN nao terminou"
+g "^CHK pin_novo=1$" "o PIN novo nao desbloqueou"
 g "^CHK ocioso_depois brilho=0$" "ocioso (tela_min=1) nao apagou"
 g "^CHK alerta brilho=[1-9][0-9]* segundos=[0-9]* log=1$" "alerta grave nao acendeu a tela"
 g "^CHK plano_b segundos=[0-9]* panel=1 zgate=1 powerkey=1 vigia=0$" "plano B nao subiu o conjunto antigo"
