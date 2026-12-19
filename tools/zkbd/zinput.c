@@ -12,6 +12,16 @@
 
 #define TICK_MS 100L
 #define DEV "/dev/input/event0"
+#ifdef ZTERM_TEST
+/* costura de teste (so builds ZTERM_TEST): aparelho e calibracao trocaveis por env, para provar o grab exigido */
+#include <stdlib.h>
+static const char *caminho(const char *var, const char *padrao) { const char *v = getenv(var); return v ? v : padrao; }
+#define DEV_PATH caminho("ZTERM_TESTE_DEV", DEV)
+#define TOUCH_PATH caminho("ZTERM_TESTE_TOUCH", "/etc/touch.conf")
+#else
+#define DEV_PATH DEV
+#define TOUCH_PATH "/etc/touch.conf"
+#endif
 
 static struct {
     int fd;
@@ -167,7 +177,7 @@ long zinput_now_ms(void)
 
 static int loadcal(double a[3], double b[3])
 {
-    FILE *f = fopen("/etc/touch.conf", "r");
+    FILE *f = fopen(TOUCH_PATH, "r");
     char l[160];
     int n = 0;
 
@@ -196,14 +206,23 @@ void zin_seed_ids(zin_state *s, const int *vals, int n)
         s->id[i] = i < n ? vals[i] : -1;
 }
 
+/* buffer do EVIOCGMTSLOTS: v[0] = codigo, v[1..10] = slots. O kernel escreve so os slots que o driver tem
+   (mtsize; BT532: 5); os outros ficam como preparados aqui: -1 para tracking id (sem dedo), 0 para posicao */
+void zin_mt_prepara(int *v, int codigo)
+{
+    int i;
+    v[0] = codigo;
+    for (i = 1; i < 11; i++)
+        v[i] = codigo == ABS_MT_TRACKING_ID ? -1 : 0;
+}
+
 static void seed_slots(void)
 {
     static const int codes[3] = {ABS_MT_POSITION_X, ABS_MT_POSITION_Y, ABS_MT_TRACKING_ID};
     int k, i, v[11];
 
     for (k = 0; k < 3; k++) {
-        memset(v, 0, sizeof v);
-        v[0] = codes[k];
+        zin_mt_prepara(v, codes[k]);
         if (ioctl(g.fd, EVIOCGMTSLOTS(sizeof v), v) < 0)
             return;                  /* sem o ioctl: fica como antes (zero) */
         if (k == 2) {
@@ -241,10 +260,10 @@ int zinput_open2(int grab, int exige)
 
     if (loadcal(a, b))
         return -1;
-    g.fd = open(DEV, O_RDONLY | O_NONBLOCK);
+    g.fd = open(DEV_PATH, O_RDONLY | O_NONBLOCK);
     if (g.fd < 0)
         return -1;
-    if (grab && ioctl(g.fd, EVIOCGRAB, 1) < 0 && exige) {
+    if (grab && ioctl(g.fd, EVIOCGRAB, 1) < 0 && exige) {   /* sem o grab o toque iria tambem ao outro programa */
         close(g.fd);
         g.fd = -1;
         return -1;

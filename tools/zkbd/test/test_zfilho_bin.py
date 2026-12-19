@@ -174,6 +174,43 @@ if antes and depois:
     checa(open(antes, "rb").read() == open(depois, "rb").read(), "fb mudou entre visivel e oculto")
 encerra(p, cmd_w, evt_r)
 
+# ---- 2b. M, O, M com desenho oculto: o 2o M redesenha a tela inteira (a marca de 'O' ficou no quadro) ----
+sem_arquivos(DUMP)
+p, cmd_w, evt_r, fds = sobe(SHELL_FDS, {"ZTERM_TESTE_SEM_TOQUE": "1", "ZTERM_TESTE_FB_OUT": DUMP,
+                                        "ZTERM_TESTE_DESENHA_OCULTO": "1",
+                                        "ZT_MARCA": os.path.join(TMP, "mom_marca")})
+os.write(cmd_w, b"M")
+time.sleep(0.4)
+os.write(cmd_w, b"O")
+checa(le(evt_r, 1) == b"o", "M,O,M: 'O' nao respondeu 'o'")
+os.write(cmd_w, b"M")
+time.sleep(0.4)
+d = despeja(p, DUMP)
+checa(d is not None and px(d, 10, 10) != 0xff0000, "2o 'M' nao redesenhou: sobrou a marca do quadro oculto")
+checa(d is not None and px(d, 512, 300) == FUNDO, "2o 'M' nao redesenhou o fundo")
+encerra(p, cmd_w, evt_r)
+
+# ---- 2c. grab exigido falha (EVIOCGRAB em arquivo comum): 'M' -> 'x', fb intacto, 'O' -> 'o' ----
+falso = os.path.join(TMP, "dev_falso")
+with open(falso, "w") as f:
+    f.write("nao e aparelho\n")
+conf = os.path.join(TMP, "touch_falso.conf")
+with open(conf, "w") as f:
+    f.write("A 1 0 0\nB 0 1 0\n")
+sem_arquivos(DUMP)
+p, cmd_w, evt_r, fds = sobe(SHELL_FDS, {"ZTERM_TESTE_DEV": falso, "ZTERM_TESTE_TOUCH": conf,
+                                        "ZTERM_TESTE_FB_OUT": DUMP,
+                                        "ZT_MARCA": os.path.join(TMP, "grab_marca")})
+d0 = despeja(p, DUMP)
+os.write(cmd_w, b"M")
+checa(le(evt_r, 1) == b"x", "grab falho: 'M' nao respondeu 'x'")
+d1 = despeja(p, DUMP)
+checa(d0 is not None and d1 is not None and open(d0, "rb").read() == open(d1, "rb").read(),
+      "grab falho: o fb mudou")
+os.write(cmd_w, b"O")
+checa(le(evt_r, 1) == b"o", "grab falho: 'O' nao respondeu 'o'")
+encerra(p, cmd_w, evt_r)
+
 # ---- 3. pty com oculto: a saida grande do shell nao bloqueia (o zterm segue lendo) ----
 marca3 = os.path.join(TMP, "pty_ok")
 sem_arquivos(marca3)

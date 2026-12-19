@@ -35,6 +35,8 @@ int zin_tick(zin_state *s, long ms, int alive, ztouch *out);
 int zinput_open(int grab);
 /* parte pura: id de rastreio por slot; n = valores vindos do kernel, o resto -1 (driver com 5 slots) */
 void zin_seed_ids(zin_state *s, const int *vals, int n);
+/* preparo do buffer do EVIOCGMTSLOTS (v[0] = codigo; v[1..10]): so o que o kernel nao escreve fica com o padrao */
+void zin_mt_prepara(int *v, int codigo);
 /* como zinput_open; exige = 1: EVIOCGRAB falhar (outro programa segura o toque) fecha e devolve -1 */
 int zinput_open2(int grab, int exige);
 void zinput_close(void);
