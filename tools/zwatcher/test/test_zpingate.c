@@ -79,20 +79,19 @@ static void digita(zpg_st *s, const char *t)
 }
 static void enter(zpg_st *s) { zkey k = spec(ZS_ENTER); zpg_tecla(s, &k); }
 
-static zpingate_cfg cfg_base(zpg_modo m, int exige)
+static zpingate_cfg cfg_base(zpg_modo m, int pode)
 {
     zpingate_cfg c;
     memset(&c, 0, sizeof c);
     c.modo = m;
-    c.exige_pin = exige;
-    c.ext_fd = -1;
+    c.pode_criar = pode;
     return c;
 }
 
 static void t_desbloquear_ok(void)
 {
     zpg_st s;
-    zpingate_cfg c = cfg_base(ZPG_DESBLOQUEAR, 1);
+    zpingate_cfg c = cfg_base(ZPG_DESBLOQUEAR, 0);
     reset_fake(0, "1234");
     zpg_init(&s, &c, &OPS);
     CHECK(!zpg_fim(&s));
@@ -115,7 +114,7 @@ static void t_erros_e_bloqueio(void)
     zpg_st s;
     zpg_view v;
     int i;
-    zpingate_cfg c = cfg_base(ZPG_DESBLOQUEAR, 1);
+    zpingate_cfg c = cfg_base(ZPG_DESBLOQUEAR, 0);
     reset_fake(0, "1234");
     zpg_init(&s, &c, &OPS);
     for (i = 0; i < 4; i++) { digita(&s, "0000"); enter(&s); }
@@ -141,10 +140,10 @@ static void t_erros_e_bloqueio(void)
     CHECK(zpg_fim(&s) && s.res == ZPG_OK);
 }
 
-static void t_sem_pin_exige_fecha(void)
+static void t_sem_pin_sem_criar(void)
 {
     zpg_st s;
-    zpingate_cfg c = cfg_base(ZPG_DESBLOQUEAR, 1);
+    zpingate_cfg c = cfg_base(ZPG_DESBLOQUEAR, 0);
     reset_fake(1, NULL);
     zpg_init(&s, &c, &OPS);
     CHECK(zpg_fim(&s));
@@ -153,11 +152,11 @@ static void t_sem_pin_exige_fecha(void)
     CHECK(zpg_motivo(s.res) != NULL);
 }
 
-/* PIN apagado com a tela de desbloquear aberta: nunca vira criacao (exige_pin) */
+/* PIN apagado com a tela de desbloquear aberta: nunca vira criacao (sem pode_criar) */
 static void t_apagado_no_envio_fecha(void)
 {
     zpg_st s;
-    zpingate_cfg c = cfg_base(ZPG_DESBLOQUEAR, 1);
+    zpingate_cfg c = cfg_base(ZPG_DESBLOQUEAR, 0);
     reset_fake(0, "1234");
     zpg_init(&s, &c, &OPS);
     F.st = 1;                          /* o arquivo sumiu */
@@ -172,7 +171,7 @@ static void t_apagado_no_envio_fecha(void)
 static void t_apagado_no_bloqueio_fecha(void)
 {
     zpg_st s;
-    zpingate_cfg c = cfg_base(ZPG_DESBLOQUEAR, 1);
+    zpingate_cfg c = cfg_base(ZPG_DESBLOQUEAR, 0);
     reset_fake(3, "1234");
     F.left = 1;
     zpg_init(&s, &c, &OPS);
@@ -188,7 +187,7 @@ static void t_apagado_no_bloqueio_fecha(void)
 static void t_boot_sem_pin_cria(void)
 {
     zpg_st s;
-    zpingate_cfg c = cfg_base(ZPG_DESBLOQUEAR, 0);
+    zpingate_cfg c = cfg_base(ZPG_DESBLOQUEAR, 1);
     reset_fake(1, NULL);
     zpg_init(&s, &c, &OPS);
     CHECK(!zpg_fim(&s));
@@ -205,7 +204,7 @@ static void t_criar_confere_e_refaz(void)
 {
     zpg_st s;
     zpg_view v;
-    zpingate_cfg c = cfg_base(ZPG_CRIAR, 0);
+    zpingate_cfg c = cfg_base(ZPG_CRIAR, 1);
     reset_fake(1, NULL);
     zpg_init(&s, &c, &OPS);
     digita(&s, "1111"); enter(&s);
@@ -226,7 +225,7 @@ static void t_criar_confere_e_refaz(void)
 static void t_criar_com_pin_nao_sobrescreve(void)
 {
     zpg_st s;
-    zpingate_cfg c = cfg_base(ZPG_CRIAR, 0);
+    zpingate_cfg c = cfg_base(ZPG_CRIAR, 1);
     reset_fake(0, "1234");
     zpg_init(&s, &c, &OPS);
     CHECK(s.tela == ZPG_T_PEDIR);      /* criar com PIN existente: pede o atual, nao grava */
@@ -236,7 +235,7 @@ static void t_criar_com_pin_nao_sobrescreve(void)
 static void t_gravar_falha(void)
 {
     zpg_st s;
-    zpingate_cfg c = cfg_base(ZPG_CRIAR, 0);
+    zpingate_cfg c = cfg_base(ZPG_CRIAR, 1);
     reset_fake(1, NULL);
     F.set_fail = 1;
     zpg_init(&s, &c, &OPS);
@@ -249,7 +248,7 @@ static void t_gravar_falha(void)
 static void t_sem_escrita(void)
 {
     zpg_st s;
-    zpingate_cfg c = cfg_base(ZPG_DESBLOQUEAR, 1);
+    zpingate_cfg c = cfg_base(ZPG_DESBLOQUEAR, 0);
     reset_fake(0, "1234");
     F.check_nowrite = 1;
     zpg_init(&s, &c, &OPS);
@@ -260,7 +259,7 @@ static void t_sem_escrita(void)
 static void t_esc(void)
 {
     zpg_st s;
-    zpingate_cfg c = cfg_base(ZPG_DESBLOQUEAR, 1);
+    zpingate_cfg c = cfg_base(ZPG_DESBLOQUEAR, 0);
     zkey esc = spec(ZS_ESC);
     reset_fake(0, "1234");
     zpg_init(&s, &c, &OPS);
@@ -270,7 +269,7 @@ static void t_esc(void)
     zpg_init(&s, &c, &OPS);
     zpg_tecla(&s, &esc);
     CHECK(zpg_fim(&s) && s.res == ZPG_CANCEL);
-    c = cfg_base(ZPG_TROCAR, 0);
+    c = cfg_base(ZPG_TROCAR, 1);
     zpg_init(&s, &c, &OPS);
     zpg_tecla(&s, &esc);
     CHECK(zpg_fim(&s) && s.res == ZPG_CANCEL);
@@ -281,7 +280,7 @@ static void t_trocar(void)
 {
     zpg_st s;
     zpg_view v;
-    zpingate_cfg c = cfg_base(ZPG_TROCAR, 0);
+    zpingate_cfg c = cfg_base(ZPG_TROCAR, 1);
     reset_fake(0, "1234");
     zpg_init(&s, &c, &OPS);
     digita(&s, "0000"); enter(&s);     /* PIN atual errado: segue na tela */
@@ -299,7 +298,7 @@ static void t_trocar(void)
 static void t_trocar_cancelar_mantem(void)
 {
     zpg_st s;
-    zpingate_cfg c = cfg_base(ZPG_TROCAR, 0);
+    zpingate_cfg c = cfg_base(ZPG_TROCAR, 1);
     reset_fake(0, "1234");
     zpg_init(&s, &c, &OPS);
     digita(&s, "1234"); enter(&s);
@@ -315,7 +314,7 @@ static void t_teclas(void)
     zpg_st s;
     zpg_view v;
     zkey ok = spec(ZS_OK), bk = spec(ZS_BKSP), a = dig('a');
-    zpingate_cfg c = cfg_base(ZPG_DESBLOQUEAR, 1);
+    zpingate_cfg c = cfg_base(ZPG_DESBLOQUEAR, 0);
     int i;
     reset_fake(0, "1234");
     zpg_init(&s, &c, &OPS);
@@ -339,16 +338,19 @@ static void t_teclas(void)
 static void t_toque_ignorado(void)
 {
     zpg_st s;
-    zpingate_cfg c = cfg_base(ZPG_DESBLOQUEAR, 1);
+    zpingate_cfg c = cfg_base(ZPG_DESBLOQUEAR, 0);
     reset_fake(0, "1234");
-    c.ignora_ate_soltar = 1;
+    c.ignora_ate_soltar = 1;                 /* dedo ja estava na tela ao abrir */
     zpg_init(&s, &c, &OPS);
     CHECK(zpg_filtra_toque(&s, 1) == 1);   /* ainda preso: ignora */
     CHECK(zpg_filtra_toque(&s, 1) == 1);
-    CHECK(zpg_filtra_toque(&s, -1) == 1);  /* tique sem dedo nao libera */
-    CHECK(zpg_filtra_toque(&s, 0) == 1);   /* soltou: ignora o soltar e libera */
+    CHECK(zpg_filtra_toque(&s, 0) == 1);   /* soltou: engole o soltar e libera */
     CHECK(zpg_filtra_toque(&s, 1) == 0);   /* toque novo passa */
     CHECK(zpg_filtra_toque(&s, 0) == 0);
+    /* sem dedo na tela ao abrir: o primeiro toque real nao e engolido */
+    zpg_init(&s, &c, &OPS);
+    CHECK(zpg_filtra_toque(&s, -1) == 0);  /* tique sem dedo libera */
+    CHECK(zpg_filtra_toque(&s, 1) == 0);   /* primeiro toque passa */
     c.ignora_ate_soltar = 0;
     zpg_init(&s, &c, &OPS);
     CHECK(zpg_filtra_toque(&s, 1) == 0);
@@ -357,7 +359,7 @@ static void t_toque_ignorado(void)
 static void t_sinais(void)
 {
     zpg_st s;
-    zpingate_cfg c = cfg_base(ZPG_DESBLOQUEAR, 1);
+    zpingate_cfg c = cfg_base(ZPG_DESBLOQUEAR, 0);
     reset_fake(0, "1234");
     zpg_init(&s, &c, &OPS);
     zpg_sinal(&s, ZPG_SINAL_EXTERNO);
@@ -374,7 +376,7 @@ static void t_sinais(void)
 static void t_redesenha_so_mudanca(void)
 {
     zpg_st s;
-    zpingate_cfg c = cfg_base(ZPG_DESBLOQUEAR, 1);
+    zpingate_cfg c = cfg_base(ZPG_DESBLOQUEAR, 0);
     zkey k = dig('5');
     reset_fake(0, "1234");
     zpg_init(&s, &c, &OPS);
@@ -394,7 +396,7 @@ static void t_redesenha_so_mudanca(void)
 static void t_bloqueio_redesenha(void)
 {
     zpg_st s;
-    zpingate_cfg c = cfg_base(ZPG_DESBLOQUEAR, 1);
+    zpingate_cfg c = cfg_base(ZPG_DESBLOQUEAR, 0);
     reset_fake(3, "1234");
     F.left = 30;
     zpg_init(&s, &c, &OPS);
@@ -410,7 +412,7 @@ static void t_alerta(void)
 {
     zpg_st s;
     zpg_view v;
-    zpingate_cfg c = cfg_base(ZPG_DESBLOQUEAR, 1);
+    zpingate_cfg c = cfg_base(ZPG_DESBLOQUEAR, 0);
     reset_fake(0, "1234");
     c.alerta = "Bateria baixa";
     zpg_init(&s, &c, &OPS);
@@ -423,7 +425,7 @@ static void t_pin_fora_do_texto(void)
 {
     zpg_st s;
     zpg_view v;
-    zpingate_cfg c = cfg_base(ZPG_DESBLOQUEAR, 1);
+    zpingate_cfg c = cfg_base(ZPG_DESBLOQUEAR, 0);
     reset_fake(0, "1234");
     zpg_init(&s, &c, &OPS);
     digita(&s, "9876"); enter(&s);     /* errado */
@@ -454,7 +456,7 @@ static void t_zpin_real(void)
     zpin_hooks(clk_fake, bid_fake);
     zpin_test_faults(0, 0);
     CHECK(zpin_set("1234") == 0);
-    c = cfg_base(ZPG_DESBLOQUEAR, 1);
+    c = cfg_base(ZPG_DESBLOQUEAR, 0);
     zpg_init(&s, &c, &zpg_ops_zpin);
     CHECK(s.tela == ZPG_T_PEDIR);
     /* o PIN do dono continua valendo: certo abre */
@@ -486,12 +488,12 @@ static void t_zpin_real(void)
     digita(&s, "1234"); enter(&s);
     CHECK(zpg_fim(&s) && s.res == ZPG_SEMESCRITA);
     zpin_test_faults(0, 0);
-    /* sem PIN com exige_pin: fecha, nunca cria */
+    /* sem PIN e sem pode_criar: fecha, nunca cria */
     unlink("build/zpg_pin/pin");
     zpg_init(&s, &c, &zpg_ops_zpin);
     CHECK(zpg_fim(&s) && s.res == ZPG_FECHA);
     /* criar: gravar falha -> GRAVAR; depois grava de verdade */
-    c = cfg_base(ZPG_DESBLOQUEAR, 0);
+    c = cfg_base(ZPG_DESBLOQUEAR, 1);
     zpin_test_faults(1, 0);
     zpg_init(&s, &c, &zpg_ops_zpin);
     CHECK(s.tela == ZPG_T_CRIAR);
@@ -569,11 +571,131 @@ static void t_teclado_sem_popup(void)
     CHECK(nout == 0);
 }
 
+/* ---- cfg zerado nunca cria; zterm: boot cria, trava nao, troca cria ---- */
+static void t_cfg_zerado_nao_cria(void)
+{
+    zpg_st s;
+    zpingate_cfg c;
+    memset(&c, 0, sizeof c);
+    c.modo = ZPG_DESBLOQUEAR;
+    reset_fake(1, NULL);
+    zpg_init(&s, &c, &OPS);
+    CHECK(zpg_fim(&s) && s.res == ZPG_FECHA);
+    c.modo = ZPG_TROCAR;
+    reset_fake(2, NULL);
+    zpg_init(&s, &c, &OPS);
+    CHECK(zpg_fim(&s) && s.res == ZPG_FECHA);      /* troca sem PIN e sem pode_criar: erro */
+    CHECK(F.calls_set == 0);
+}
+
+static void t_cfg_zterm(void)
+{
+    zpingate_cfg c;
+    zpg_cfg_zterm(&c, 0, 0);                        /* boot */
+    CHECK(c.modo == ZPG_DESBLOQUEAR && c.pode_criar == 1 && c.esc_sai == 1 && c.ext_fd_on == 0);
+    zpg_cfg_zterm(&c, 0, 1);                        /* trava com shell vivo */
+    CHECK(c.modo == ZPG_DESBLOQUEAR && c.pode_criar == 0);
+    zpg_cfg_zterm(&c, 1, 0);                        /* --trocar-pin */
+    CHECK(c.modo == ZPG_TROCAR && c.pode_criar == 1);
+}
+
+static void t_fd_externo(void)
+{
+    zpingate_cfg c;
+    memset(&c, 0, sizeof c);
+    CHECK(zpg_fd_externo(&c) == -1);                /* zerado: sem fd (nao e stdin) */
+    c.ext_fd_on = 1;
+    c.ext_fd = 7;
+    CHECK(zpg_fd_externo(&c) == 7);
+}
+
+static void t_dir(void)
+{
+    char longo[400];
+    memset(longo, 'a', sizeof longo - 1);
+    longo[sizeof longo - 1] = 0;
+    CHECK(zpg_dir(NULL) == 0);                      /* NULL volta a /etc/zterm: nao falha */
+    CHECK(zpg_dir(longo) == ZPG_LEITURA);           /* caminho invalido: fecha com erro */
+    CHECK(zpg_dir("build/zpg_pin") == 0);
+}
+
+/* apaga o que foi digitado em toda saida: cancelar, ocioso, limite, externo, erro */
+static void t_apaga_em_toda_saida(void)
+{
+    zpg_st s;
+    zpingate_cfg c = cfg_base(ZPG_CRIAR, 1);
+    zkey esc = spec(ZS_ESC);
+    int caso;
+    c.esc_sai = 1;
+    for (caso = 0; caso < 5; caso++) {
+        reset_fake(1, NULL);
+        zpg_init(&s, &c, &OPS);
+        digita(&s, "1111"); enter(&s);     /* 1a digitacao guardada em first */
+        digita(&s, "22");                   /* campo com digitos */
+        CHECK(s.first[0] != 0 && s.buf[0] != 0);
+        if (caso == 0) zpg_tecla(&s, &esc);
+        else if (caso == 1) zpg_sinal(&s, ZPG_SINAL_OCIOSO);
+        else if (caso == 2) zpg_sinal(&s, ZPG_SINAL_LIMITE);
+        else if (caso == 3) zpg_sinal(&s, ZPG_SINAL_EXTERNO);
+        else zpg_sinal(&s, ZPG_SINAL_IO);
+        CHECK(zpg_fim(&s));
+        CHECK(s.buf[0] == 0 && s.first[0] == 0 && s.len == 0 && s.first_len == 0);
+    }
+}
+
+/* leitura do PIN que falha (nao e ausente nem corrompido): ERRO proprio, nunca oferece criar */
+static void t_leitura_real(void)
+{
+    const char *dir = "build/zpg_pin";
+    zpg_st s;
+    zpingate_cfg c = cfg_base(ZPG_DESBLOQUEAR, 0);
+    unlink("build/zpg_pin/pin");
+    rmdir("build/zpg_pin/pin");
+    CHECK(zpg_dir(dir) == 0);
+    zpin_hooks(clk_fake, bid_fake);
+    if (geteuid() != 0) {                           /* open falhando com EACCES (root le tudo: pula) */
+        FILE *f = fopen("build/zpg_pin/pin", "w");
+        CHECK(f != NULL);
+        if (f) { fputs("ZPIN1 x\n", f); fclose(f); }
+        CHECK(chmod("build/zpg_pin/pin", 0) == 0);
+        CHECK(zpin_state() == 4);
+        CHECK(zpin_check("1234") == 4);
+        c.pode_criar = 1;
+        zpg_init(&s, &c, &zpg_ops_zpin);
+        CHECK(zpg_fim(&s) && s.res == ZPG_LEITURA);
+        chmod("build/zpg_pin/pin", 0600);
+        unlink("build/zpg_pin/pin");
+    }
+    CHECK(mkdir("build/zpg_pin/pin", 0700) == 0);   /* ler um diretorio falha com EISDIR */
+    CHECK(zpin_state() == 4);
+    CHECK(zpin_check("1234") == 4);
+    c.pode_criar = 1;                               /* mesmo podendo criar, nao cria */
+    zpg_init(&s, &c, &zpg_ops_zpin);
+    CHECK(zpg_fim(&s) && s.res == ZPG_LEITURA);
+    CHECK(s.tela != ZPG_T_CRIAR);
+    CHECK(zpg_motivo(s.res) != NULL);
+    rmdir("build/zpg_pin/pin");
+    /* conteudo invalido continua corrompido: cria so com pode_criar */
+    {
+        FILE *f = fopen("build/zpg_pin/pin", "w");
+        CHECK(f != NULL);
+        if (f) { fputs("lixo\n", f); fclose(f); }
+    }
+    CHECK(zpin_state() == 2);
+    zpg_init(&s, &c, &zpg_ops_zpin);
+    CHECK(!zpg_fim(&s) && s.tela == ZPG_T_CRIAR);
+    c.pode_criar = 0;
+    zpg_init(&s, &c, &zpg_ops_zpin);
+    CHECK(zpg_fim(&s) && s.res == ZPG_FECHA);
+    unlink("build/zpg_pin/pin");
+    zpin_test_faults(0, 0);
+}
+
 int main(void)
 {
     t_desbloquear_ok();
     t_erros_e_bloqueio();
-    t_sem_pin_exige_fecha();
+    t_sem_pin_sem_criar();
     t_apagado_no_envio_fecha();
     t_apagado_no_bloqueio_fecha();
     t_boot_sem_pin_cria();
@@ -593,6 +715,12 @@ int main(void)
     t_pin_fora_do_texto();
     t_zpin_real();
     t_teclado_sem_popup();
+    t_cfg_zerado_nao_cria();
+    t_cfg_zterm();
+    t_fd_externo();
+    t_dir();
+    t_apaga_em_toda_saida();
+    t_leitura_real();
     if (falhas) { fprintf(stderr, "%d falha(s)\n", falhas); return 1; }
     printf("test_zpingate: ok\n");
     return 0;

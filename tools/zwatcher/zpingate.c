@@ -33,6 +33,13 @@ static void limpa(zpg_st *s)
     s->len = 0;
 }
 
+void zpg_apaga(zpg_st *s)
+{
+    limpa(s);
+    wipe(s->first, sizeof s->first);
+    s->first_len = 0;
+}
+
 static const char *motivo_txt(int res)
 {
     switch (res) {
@@ -40,21 +47,24 @@ static const char *motivo_txt(int res)
     case ZPG_GRAVAR: return "Nao gravei o PIN em /etc/zterm: nada aberto";
     case ZPG_SEMESCRITA: return "Sem escrita em /etc/zterm: nada aberto";
     case ZPG_FECHA: return "PIN apagado ou corrompido: fechado";
+    case ZPG_LEITURA: return "Nao consegui ler o PIN: fechado";
     default: return NULL;
     }
 }
 
 const char *zpg_motivo(int res) { return motivo_txt(res); }
 
-static void fim_erro(zpg_st *s, int res)
+/* unica saida com resultado: apaga o digitado (qualquer saida) e grava o motivo de erro */
+static void fecha(zpg_st *s, int res)
 {
     const char *m = motivo_txt(res);
+    zpg_apaga(s);
     s->res = res;
     s->fim = 1;
-    snprintf(s->msg, sizeof s->msg, "%s", m ? m : "");
+    if (m) snprintf(s->msg, sizeof s->msg, "%s", m);
 }
 
-/* criacao (sem PIN ou corrompido): comeca limpa, pede o PIN duas vezes */
+/* criacao (sem PIN ou corrompido, com pode_criar): comeca limpa, pede o PIN duas vezes */
 static void cria(zpg_st *s, const char *m)
 {
     limpa(s);
@@ -65,7 +75,7 @@ static void cria(zpg_st *s, const char *m)
     snprintf(s->msg, sizeof s->msg, "%s", m);
 }
 
-/* estado do zpin -> tela. Desbloquear com exige_pin nunca vira criacao: fecha */
+/* estado do zpin -> tela. Sem pode_criar nunca vira criacao: fecha. Erro de leitura nunca oferece criar */
 static void entra(zpg_st *s, int st)
 {
     limpa(s);
@@ -76,11 +86,10 @@ static void entra(zpg_st *s, int st)
     if (st == 0) {
         s->tela = ZPG_T_PEDIR;
     } else if (st == 1 || st == 2) {
-        if (s->modo == ZPG_DESBLOQUEAR && s->exige_pin) {
-            fim_erro(s, ZPG_FECHA);
-            return;
-        }
+        if (!s->pode_criar) { fecha(s, ZPG_FECHA); return; }
         cria(s, st == 1 ? "Nenhum PIN criado: crie um agora" : "PIN corrompido: crie um novo");
+    } else if (st == 4) {
+        fecha(s, ZPG_LEITURA);
     } else {
         s->tela = ZPG_T_BLOQUEADO;
         s->left = s->ops->lock_left(s->ops->ctx);
@@ -102,11 +111,11 @@ static void envia(zpg_st *s)
         limpa(s);
         s->fails = o->fails(o->ctx);
         if (r == 0) {
-            if (s->modo != ZPG_TROCAR) { s->res = ZPG_OK; s->fim = 1; return; }
+            if (s->modo != ZPG_TROCAR) { fecha(s, ZPG_OK); return; }
             cria(s, "PIN atual certo: digite o novo");   /* troca: PIN atual certo -> pede o novo */
             return;
         }
-        if (r == -2) { fim_erro(s, ZPG_SEMESCRITA); return; }
+        if (r == -2) { fecha(s, ZPG_SEMESCRITA); return; }
         if (r == -1) {
             snprintf(s->msg, sizeof s->msg, "PIN errado");
             if (o->state(o->ctx) == 3) entra(s, 3);
@@ -138,10 +147,8 @@ static void envia(zpg_st *s)
             return;
         }
         r = o->set(o->ctx, s->buf);
-        wipe(s->first, sizeof s->first);
-        limpa(s);
-        if (r == 0) { s->res = ZPG_OK; s->fim = 1; return; }
-        fim_erro(s, ZPG_GRAVAR);
+        if (r == 0) { fecha(s, ZPG_OK); return; }
+        fecha(s, ZPG_GRAVAR);
         return;
     }
     /* bloqueado: ignora o campo */
@@ -151,7 +158,7 @@ void zpg_init(zpg_st *s, const zpingate_cfg *c, const zpg_pin_ops *ops)
 {
     memset(s, 0, sizeof *s);
     s->modo = c->modo;
-    s->exige_pin = c->exige_pin;
+    s->pode_criar = c->pode_criar ? 1 : 0;
     s->esc_sai = c->esc_sai;
     s->alerta = c->alerta;
     s->ops = ops;
@@ -161,11 +168,13 @@ void zpg_init(zpg_st *s, const zpingate_cfg *c, const zpg_pin_ops *ops)
     s->fails = ops->fails(ops->ctx);
 }
 
+/* dedo ja na tela ao abrir: ignorado ate o soltar. Tique sem dedo (down -1) libera e passa */
 int zpg_filtra_toque(zpg_st *s, int down)
 {
     if (!s->ignora) return 0;
-    if (!down) s->ignora = 0;      /* o soltar encerra a espera; o proprio soltar tambem nao conta */
-    return 1;
+    if (down == 1) return 1;
+    s->ignora = 0;
+    return down == 0 ? 1 : 0;
 }
 
 void zpg_teclado_pin(zkbd_state *k)
@@ -178,7 +187,7 @@ void zpg_tecla(zpg_st *s, const zkey *k)
 {
     if (s->fim) return;
     if (k->special == ZS_ESC) {
-        if (s->modo == ZPG_TROCAR || s->esc_sai) { s->res = ZPG_CANCEL; s->fim = 1; }
+        if (s->modo == ZPG_TROCAR || s->esc_sai) fecha(s, ZPG_CANCEL);
         return;                     /* no desbloquear ESC nao sai: nada atras do bloqueio */
     }
     if (k->special == ZS_ENTER || k->special == ZS_OK) { envia(s); return; }   /* ✓ OK = Enter */
@@ -210,10 +219,10 @@ void zpg_sinal(zpg_st *s, int sinal)
 {
     if (s->fim) return;
     switch (sinal) {
-    case ZPG_SINAL_OCIOSO: s->res = ZPG_OCIOSO; s->fim = 1; break;
-    case ZPG_SINAL_LIMITE: s->res = ZPG_CANCEL; s->fim = 1; break;
-    case ZPG_SINAL_EXTERNO: s->res = ZPG_INTERROMPIDO; s->fim = 1; break;
-    case ZPG_SINAL_IO: fim_erro(s, ZPG_IO); break;
+    case ZPG_SINAL_OCIOSO: fecha(s, ZPG_OCIOSO); break;
+    case ZPG_SINAL_LIMITE: fecha(s, ZPG_CANCEL); break;
+    case ZPG_SINAL_EXTERNO: fecha(s, ZPG_INTERROMPIDO); break;
+    case ZPG_SINAL_IO: fecha(s, ZPG_IO); break;
     default: break;
     }
 }
@@ -249,6 +258,19 @@ int zpg_mudou(zpg_st *s, int teclado_mudou)
     snprintf(s->v_msg, sizeof s->v_msg, "%s", s->msg);
     return 1;
 }
+
+void zpg_cfg_zterm(zpingate_cfg *c, int trocar, int retrava)
+{
+    memset(c, 0, sizeof *c);
+    c->modo = trocar ? ZPG_TROCAR : ZPG_DESBLOQUEAR;
+    c->pode_criar = trocar ? 1 : !retrava;   /* boot: sem PIN cria; trava com shell vivo: nunca */
+    c->esc_sai = 1;                          /* ESC sai sem shell (ruling 36) */
+    c->ext_fd_on = 0;
+}
+
+int zpg_fd_externo(const zpingate_cfg *c) { return c->ext_fd_on ? c->ext_fd : -1; }
+
+int zpg_dir(const char *dir) { return zpin_init(dir) == 0 ? 0 : ZPG_LEITURA; }
 
 /* ---- E/S ---- */
 
@@ -317,7 +339,11 @@ int zpingate_run(const zpingate_cfg *cfg)
     const char *m;
     int zr, n, i;
 
-    if (cfg->dir) zpin_init(cfg->dir);
+    if (zpg_dir(cfg->dir)) {
+        log_motivo(cfg, zpg_motivo(ZPG_LEITURA));
+        falha_tela(zpg_motivo(ZPG_LEITURA));
+        return ZPG_LEITURA;
+    }
     zpg_init(&s, cfg, &zpg_ops_zpin);
     zkbd_init(&kst);
     zpg_teclado_pin(&kst);
@@ -331,7 +357,7 @@ int zpingate_run(const zpingate_cfg *cfg)
         zpg_tique(&s);
         if (zpg_fim(&s)) break;
         if (zpg_mudou(&s, 0)) draw(&s, &kst);
-        zr = zinput_wait(&ev, cfg->ext_fd);
+        zr = zinput_wait(&ev, zpg_fd_externo(cfg));
         if (zr < 0) { zpg_sinal(&s, ZPG_SINAL_IO); break; }
         if (zr == 1) { zpg_sinal(&s, ZPG_SINAL_EXTERNO); break; }
         if (zpg_filtra_toque(&s, ev.down)) continue;
@@ -342,6 +368,7 @@ int zpingate_run(const zpingate_cfg *cfg)
         for (i = 0; i < n && !zpg_fim(&s); i++) zpg_tecla(&s, &keys[i]);
         if (zpg_mudou(&s, view_mudou(&vb, &va))) draw(&s, &kst);
     }
+    zpg_apaga(&s);
     m = zpg_motivo(s.res);
     if (m) {
         log_motivo(cfg, m);
