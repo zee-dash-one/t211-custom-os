@@ -102,7 +102,7 @@ static void teste_power_curto(void)
     CHECK(ze_atual(&e) == ZE_APAGADO);
     NADA(ze_evento(&e, ZV_TICK, 5000));                     /* apagada nao desenha nem reapaga */
     NADA(ze_evento(&e, ZV_POWER_APERTA, 3000));
-    ACOES(ze_evento(&e, ZV_POWER_SOLTA, 3100), ZW_ACENDE, ZW_DESENHA_BLOQUEIO);
+    ACOES(ze_evento(&e, ZV_POWER_SOLTA, 3100), ZW_DESENHA_BLOQUEIO, ZW_ACENDE);
     CHECK(ze_atual(&e) == ZE_BLOQUEADO);
 }
 
@@ -176,12 +176,15 @@ static void teste_ocioso_terminal(void)
 
 static void teste_ocioso_config(void)
 {
+    /* CONFIG nao tem ocioso: o zcfg sai sozinho; ao voltar a INICIO o ocioso recomeca */
     entra_inicio();
     ACOES(ze_evento(&e, ZV_BOTAO_CONFIG, 0), ZW_ABRE_CONFIG);
-    ACOES(ze_evento(&e, ZV_TICK, 300000), ZW_MATA_CONFIG);
-    ACOES(ze_evento(&e, ZV_CFG_SAIU, 300001), ZW_APAGA);
-    CHECK(ze_atual(&e) == ZE_APAGADO);
-    CHECK(e.config_viva == 0);
+    NADA(ze_evento(&e, ZV_TICK, 300000));
+    NADA(ze_evento(&e, ZV_TICK, 9999999999LL));
+    CHECK(ze_atual(&e) == ZE_CONFIG);
+    ACOES(ze_evento(&e, ZV_CFG_SAIU, 300001), ZW_DESENHA_INICIO);
+    NADA(ze_evento(&e, ZV_TICK, 599999));
+    ACOES(ze_evento(&e, ZV_TICK, 600001), ZW_APAGA);
 }
 
 static void teste_ocioso_apagada_nada(void)
@@ -222,7 +225,7 @@ static void teste_acende_reinicia_ocioso(void)
     entra_inicio();
     power_curto(1000);                                       /* apagou */
     NADA(ze_evento(&e, ZV_POWER_APERTA, 3000000000LL));
-    ACOES(ze_evento(&e, ZV_POWER_SOLTA, 3000000100LL), ZW_ACENDE, ZW_DESENHA_BLOQUEIO);
+    ACOES(ze_evento(&e, ZV_POWER_SOLTA, 3000000100LL), ZW_DESENHA_BLOQUEIO, ZW_ACENDE);
     /* acendeu acima de 2^31 ms: o ocioso conta dali, nao do ultimo toque */
     NADA(ze_evento(&e, ZV_TICK, 3000000100LL + 299999));
     ACOES(ze_evento(&e, ZV_TICK, 3000000100LL + 300000), ZW_APAGA);
@@ -331,7 +334,7 @@ static void teste_bloqueio_nao_mata_terminal(void)
     ACOES(ze_evento(&e, ZV_TERM_OCULTO, 201), ZW_APAGA);
     CHECK(e.terminal_vivo == 1);                             /* bloquear nao mata */
     NADA(ze_evento(&e, ZV_POWER_APERTA, 3000));
-    ACOES(ze_evento(&e, ZV_POWER_SOLTA, 3100), ZW_ACENDE, ZW_DESENHA_BLOQUEIO);
+    ACOES(ze_evento(&e, ZV_POWER_SOLTA, 3100), ZW_DESENHA_BLOQUEIO, ZW_ACENDE);
     ACOES(ze_evento(&e, ZV_PIN_OK, 3200), ZW_DESENHA_INICIO);
     ACOES(ze_evento(&e, ZV_BOTAO_TERMINAL, 3300), ZW_MOSTRA_TERMINAL);   /* reabre como estava */
 }
@@ -346,7 +349,7 @@ static void teste_config_power_mata_e_acorda_em_bloqueio(void)
     ACOES(ze_evento(&e, ZV_CFG_SAIU, 501), ZW_APAGA);
     CHECK(e.config_viva == 0);
     NADA(ze_evento(&e, ZV_POWER_APERTA, 600));
-    ACOES(ze_evento(&e, ZV_POWER_SOLTA, 700), ZW_ACENDE, ZW_DESENHA_BLOQUEIO);
+    ACOES(ze_evento(&e, ZV_POWER_SOLTA, 700), ZW_DESENHA_BLOQUEIO, ZW_ACENDE);
     ACOES(ze_evento(&e, ZV_PIN_OK, 800), ZW_DESENHA_INICIO);
 }
 
@@ -380,7 +383,7 @@ static void teste_alerta_apagada_acende_com_titulo(void)
 {
     entra_inicio();
     power_curto(0);                                          /* apagada */
-    ACOES(ze_alerta(&e, ZI_BATERIA, ZN_PERIGO, 1000), ZW_ACENDE, ZW_DESENHA_BLOQUEIO, ZW_VIBRA);
+    ACOES(ze_alerta(&e, ZI_BATERIA, ZN_PERIGO, 1000), ZW_DESENHA_BLOQUEIO, ZW_ACENDE, ZW_VIBRA);
     CHECK(ze_atual(&e) == ZE_BLOQUEADO);
     CHECK(ze_alerta_titulo(&e) == ZI_BATERIA);
 }
@@ -389,25 +392,28 @@ static void teste_alerta_nao_reacende_ate_resolver(void)
 {
     entra_inicio();
     power_curto(0);
-    ACOES(ze_alerta(&e, ZI_TEMP, ZN_PERIGO, 1000), ZW_ACENDE, ZW_DESENHA_BLOQUEIO, ZW_VIBRA);
-    ACOES(ze_evento(&e, ZV_PIN_OK, 1500), ZW_DESENHA_INICIO);   /* alerta visto, titulo some */
-    CHECK(ze_alerta_titulo(&e) == -1);
+    ACOES(ze_alerta(&e, ZI_TEMP, ZN_PERIGO, 1000), ZW_DESENHA_BLOQUEIO, ZW_ACENDE, ZW_VIBRA);
+    ACOES(ze_evento(&e, ZV_PIN_OK, 1500), ZW_DESENHA_INICIO);   /* alerta visto: titulo fica enquanto ativo */
+    CHECK(ze_alerta_titulo(&e) == ZI_TEMP);
     power_curto(2000);                                       /* apagou de novo */
     NADA(ze_alerta(&e, ZI_TEMP, ZN_PERIGO, 3000));           /* mesmo alerta: nao reacende */
     CHECK(ze_atual(&e) == ZE_APAGADO);
     NADA(ze_alerta(&e, ZI_TEMP, ZN_ATENCAO, 3100));          /* resolveu (nao e mais perigo) */
-    ACOES(ze_alerta(&e, ZI_TEMP, ZN_PERIGO, 3200), ZW_ACENDE, ZW_DESENHA_BLOQUEIO, ZW_VIBRA);
+    CHECK(ze_alerta_titulo(&e) == -1);
+    ACOES(ze_alerta(&e, ZI_TEMP, ZN_PERIGO, 3200), ZW_DESENHA_BLOQUEIO, ZW_ACENDE, ZW_VIBRA);
 }
 
-static void teste_alerta_sem_dado_libera(void)
+static void teste_alerta_sem_dado_nao_libera(void)
 {
     entra_inicio();
     power_curto(0);
-    ACOES(ze_alerta(&e, ZI_DISCO, ZN_PERIGO, 1000), ZW_ACENDE, ZW_DESENHA_BLOQUEIO, ZW_VIBRA);
+    ACOES(ze_alerta(&e, ZI_DISCO, ZN_PERIGO, 1000), ZW_DESENHA_BLOQUEIO, ZW_ACENDE, ZW_VIBRA);
     ACOES(ze_evento(&e, ZV_PIN_OK, 1100), ZW_DESENHA_INICIO);
     power_curto(1200);
     NADA(ze_alerta(&e, ZI_DISCO, ZN_SEM_DADO, 1300));
-    ACOES(ze_alerta(&e, ZI_DISCO, ZN_PERIGO, 1400), ZW_ACENDE, ZW_DESENHA_BLOQUEIO, ZW_VIBRA);
+    NADA(ze_alerta(&e, ZI_DISCO, ZN_PERIGO, 1400));          /* SEM_DADO nao libera */
+    NADA(ze_alerta(&e, ZI_DISCO, ZN_OK, 1500));              /* ZN_OK libera */
+    ACOES(ze_alerta(&e, ZI_DISCO, ZN_PERIGO, 1600), ZW_DESENHA_BLOQUEIO, ZW_ACENDE, ZW_VIBRA);
 }
 
 static void teste_alerta_cpu_ram_nao_acendem(void)
@@ -422,7 +428,7 @@ static void teste_alerta_cpu_ram_nao_acendem(void)
 static void teste_alerta_com_tela_acesa_nao_troca(void)
 {
     entra_inicio();
-    NADA(ze_alerta(&e, ZI_TEMP, ZN_PERIGO, 100));
+    ACOES(ze_alerta(&e, ZI_TEMP, ZN_PERIGO, 100), ZW_VIBRA);
     CHECK(ze_atual(&e) == ZE_INICIO);
     power_curto(200);
     NADA(ze_alerta(&e, ZI_TEMP, ZN_PERIGO, 300));            /* o latch ja foi armado com a tela acesa */
@@ -433,7 +439,7 @@ static void teste_alerta_apaga_sem_toque(void)
 {
     entra_inicio();
     power_curto(0);
-    ACOES(ze_alerta(&e, ZI_BATERIA, ZN_PERIGO, 1000), ZW_ACENDE, ZW_DESENHA_BLOQUEIO, ZW_VIBRA);
+    ACOES(ze_alerta(&e, ZI_BATERIA, ZN_PERIGO, 1000), ZW_DESENHA_BLOQUEIO, ZW_ACENDE, ZW_VIBRA);
     NADA(ze_evento(&e, ZV_TICK, 300999));
     ACOES(ze_evento(&e, ZV_TICK, 301000), ZW_APAGA);
 }
@@ -462,6 +468,120 @@ static void teste_toque_em_curso_ao_apagar(void)
     CHECK(ze_toque_ignorado(&e) == 1);
     NADA(ze_evento(&e, ZV_TOQUE_SOBE, 11));
     CHECK(ze_toque_ignorado(&e) == 0);
+}
+
+/* ---------- prazo, alerta na espera, troca, ocioso com Power ---------- */
+
+static void teste_espera_prazo_mata_terminal(void)
+{
+    toca_terminal_aberto();                                  /* ABRE em 0 */
+    ACOES(ze_evento(&e, ZV_VOLTAR, 10), ZW_OCULTA_TERMINAL);
+    NADA(ze_evento(&e, ZV_TICK, 2009));                      /* 1999 ms */
+    ACOES(ze_evento(&e, ZV_TICK, 2010), ZW_MATA_TERMINAL, ZW_DESENHA_INICIO);
+    CHECK(ze_atual(&e) == ZE_INICIO);
+    CHECK(e.terminal_vivo == 0);
+    NADA(ze_evento(&e, ZV_TERM_OCULTO, 2011));               /* atrasado: ignorado */
+    ACOES(ze_evento(&e, ZV_BOTAO_TERMINAL, 2012), ZW_ABRE_TERMINAL);
+}
+
+static void teste_espera_prazo_mata_config_no_power(void)
+{
+    entra_inicio();
+    ACOES(ze_evento(&e, ZV_BOTAO_CONFIG, 0), ZW_ABRE_CONFIG);
+    NADA(ze_evento(&e, ZV_POWER_APERTA, 100));
+    ACOES(ze_evento(&e, ZV_POWER_SOLTA, 200), ZW_MATA_CONFIG);
+    NADA(ze_evento(&e, ZV_TICK, 2199));
+    ACOES(ze_evento(&e, ZV_TICK, 2200), ZW_MATA_CONFIG, ZW_APAGA);
+    CHECK(ze_atual(&e) == ZE_APAGADO);
+    CHECK(e.config_viva == 0);
+}
+
+static void teste_alerta_na_espera_vai_a_inicio(void)
+{
+    toca_terminal_aberto();
+    ACOES(ze_evento(&e, ZV_VOLTAR, 10), ZW_OCULTA_TERMINAL);
+    NADA(ze_alerta(&e, ZI_BATERIA, ZN_PERIGO, 20));          /* guardado, sem acao ainda */
+    ACOES(ze_evento(&e, ZV_TERM_OCULTO, 30), ZW_DESENHA_INICIO, ZW_VIBRA);
+    CHECK(ze_alerta_titulo(&e) == ZI_BATERIA);
+}
+
+static void teste_alerta_na_espera_apaga_e_apresenta(void)
+{
+    toca_terminal_aberto();
+    NADA(ze_evento(&e, ZV_POWER_APERTA, 0));
+    ACOES(ze_evento(&e, ZV_POWER_SOLTA, 100), ZW_OCULTA_TERMINAL);
+    NADA(ze_alerta(&e, ZI_TEMP, ZN_PERIGO, 150));
+    ACOES(ze_evento(&e, ZV_TERM_OCULTO, 200), ZW_APAGA, ZW_DESENHA_BLOQUEIO, ZW_ACENDE, ZW_VIBRA);
+    CHECK(ze_atual(&e) == ZE_BLOQUEADO);
+    CHECK(ze_alerta_titulo(&e) == ZI_TEMP);
+}
+
+static void teste_alerta_tela_acesa_vibra_uma_vez_e_atualiza_titulo(void)
+{
+    entra_inicio();
+    ACOES(ze_alerta(&e, ZI_DISCO, ZN_PERIGO, 100), ZW_VIBRA);
+    NADA(ze_alerta(&e, ZI_DISCO, ZN_PERIGO, 110));
+    ACOES(ze_alerta(&e, ZI_TEMP, ZN_PERIGO, 120), ZW_VIBRA);  /* segundo alerta: titulo novo */
+    CHECK(ze_alerta_titulo(&e) == ZI_TEMP);
+    CHECK(ze_atual(&e) == ZE_INICIO);
+    NADA(ze_alerta(&e, ZI_TEMP, ZN_OK, 130));                /* resolveu o TEMP: fica o DISCO */
+    CHECK(ze_alerta_titulo(&e) == ZI_DISCO);
+    NADA(ze_alerta(&e, ZI_DISCO, ZN_OK, 140));
+    CHECK(ze_alerta_titulo(&e) == -1);
+}
+
+static void teste_troca_cancelada(void)
+{
+    entra_inicio();
+    ACOES(ze_evento(&e, ZV_BOTAO_CONFIG, 10), ZW_ABRE_CONFIG);
+    ACOES(ze_evento(&e, ZV_CFG_TROCA_PIN, 20), ZW_MATA_CONFIG);
+    ACOES(ze_evento(&e, ZV_CFG_SAIU, 21), ZW_DESENHA_BLOQUEIO);
+    ACOES(ze_evento(&e, ZV_TROCA_CANCELADA, 30), ZW_DESENHA_INICIO);
+    CHECK(ze_troca(&e) == 0);
+    NADA(ze_evento(&e, ZV_TROCA_CANCELADA, 31));             /* fora da troca: ignorado */
+}
+
+static void teste_troca_cancelada_ignorada_fora_de_troca(void)
+{
+    inicia(5);
+    NADA(ze_evento(&e, ZV_TROCA_CANCELADA, 10));             /* bloqueio normal */
+    CHECK(ze_atual(&e) == ZE_BLOQUEADO);
+    entra_inicio();
+    NADA(ze_evento(&e, ZV_TROCA_CANCELADA, 10));
+    ACOES(ze_evento(&e, ZV_BOTAO_TERMINAL, 20), ZW_ABRE_TERMINAL);
+    NADA(ze_evento(&e, ZV_TROCA_CANCELADA, 30));
+    CHECK(ze_atual(&e) == ZE_TERMINAL);
+}
+
+static void teste_apagar_zera_troca(void)
+{
+    entra_inicio();
+    ACOES(ze_evento(&e, ZV_BOTAO_CONFIG, 10), ZW_ABRE_CONFIG);
+    ACOES(ze_evento(&e, ZV_CFG_TROCA_PIN, 20), ZW_MATA_CONFIG);
+    ACOES(ze_evento(&e, ZV_CFG_SAIU, 21), ZW_DESENHA_BLOQUEIO);
+    CHECK(ze_troca(&e) == 1);
+    NADA(ze_evento(&e, ZV_POWER_APERTA, 40));
+    ACOES(ze_evento(&e, ZV_POWER_SOLTA, 50), ZW_APAGA);
+    CHECK(ze_troca(&e) == 0);
+    NADA(ze_evento(&e, ZV_POWER_APERTA, 60));
+    ACOES(ze_evento(&e, ZV_POWER_SOLTA, 70), ZW_DESENHA_BLOQUEIO, ZW_ACENDE);
+    NADA(ze_evento(&e, ZV_TROCA_CANCELADA, 80));             /* ja nao e troca */
+    CHECK(ze_atual(&e) == ZE_BLOQUEADO);
+}
+
+static void teste_ocioso_nao_dispara_com_power_apertado(void)
+{
+    entra_inicio();                                          /* ultimo 0 */
+    NADA(ze_evento(&e, ZV_POWER_APERTA, 299000));
+    NADA(ze_evento(&e, ZV_TICK, 300000));
+    CHECK(ze_atual(&e) == ZE_INICIO);
+}
+
+static void teste_term_oculto_sem_pedido(void)
+{
+    toca_terminal_aberto();
+    NADA(ze_evento(&e, ZV_TERM_OCULTO, 5));                  /* sem pedido: ignorado */
+    CHECK(ze_atual(&e) == ZE_TERMINAL);
 }
 
 int main(void)
@@ -498,12 +618,22 @@ int main(void)
     teste_config_morta_pelo_ssh();
     teste_alerta_apagada_acende_com_titulo();
     teste_alerta_nao_reacende_ate_resolver();
-    teste_alerta_sem_dado_libera();
+    teste_alerta_sem_dado_nao_libera();
     teste_alerta_cpu_ram_nao_acendem();
     teste_alerta_com_tela_acesa_nao_troca();
     teste_alerta_apaga_sem_toque();
     teste_toque_em_curso_ao_mudar();
     teste_toque_em_curso_ao_apagar();
+    teste_espera_prazo_mata_terminal();
+    teste_espera_prazo_mata_config_no_power();
+    teste_alerta_na_espera_vai_a_inicio();
+    teste_alerta_na_espera_apaga_e_apresenta();
+    teste_alerta_tela_acesa_vibra_uma_vez_e_atualiza_titulo();
+    teste_troca_cancelada();
+    teste_troca_cancelada_ignorada_fora_de_troca();
+    teste_apagar_zera_troca();
+    teste_ocioso_nao_dispara_com_power_apertado();
+    teste_term_oculto_sem_pedido();
     if (falhas) {
         fprintf(stderr, "%d falha(s)\n", falhas);
         return 1;

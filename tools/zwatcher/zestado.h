@@ -10,6 +10,17 @@
  * ocioso so mudam o destino (ZE_APAGADO); os outros eventos sao ignorados. ZV_TERM_SAIDA durante a espera de
  * ZV_TERM_OCULTO conta como confirmacao (o terminal ja nao desenha).
  *
+ * Prazo da espera: 2000 ms sem confirmacao. Ao estourar, o TICK emite ZW_MATA_TERMINAL ou ZW_MATA_CONFIG (SIGKILL)
+ * e considera o filho saido; segue para o destino. Nunca ha mais de um prazo sem saida. Um TERM_OCULTO que chega
+ * depois do prazo e ignorado (o terminal ja foi morto; o proximo Terminal abre um novo).
+ *
+ * Contrato do ZV_TERM_OCULTO: exatamente um por pedido de ocultar (ZW_OCULTA_TERMINAL). A maquina so aceita quando
+ * ha pedido pendente; fora disso e ignorado. Voltar com o terminal ja oculto nao gera pedido novo nem 'o' posterior
+ * (a maquina so pede ocultar quando o terminal esta na tela).
+ *
+ * Ordem da tela: DESENHA_* sempre antes de ZW_ACENDE, porque o fb guarda o ultimo quadro. Apagada nao desenha
+ * (exceto o quadro que o alerta prepara antes de acender). Em CONFIG o ocioso nao roda: a Config sai sozinha.
+ *
  * Toque em curso: qualquer troca de estado com o dedo baixo liga "ignora" ate ZV_TOQUE_SOBE. Enquanto ignora
  * estiver ligado, ZV_BOTAO_* nao faz nada. ze_toque_ignorado() diz ao teclado do PIN para descartar. */
 
@@ -35,31 +46,35 @@ typedef enum {
     ZV_TERM_SAIDA,      /* shell saiu sozinho (exit). NAO e atividade. */
     ZV_CFG_SAIU,        /* Config saiu sozinha, ou foi morta (confirmacao). */
     ZV_CFG_TROCA_PIN,   /* Config pediu troca de PIN: mata a Config e vai a tela de PIN em modo troca. */
-    ZV_TERM_OCULTO      /* terminal parou de desenhar e soltou o toque (confirmacao). */
+    ZV_TERM_OCULTO,     /* terminal parou de desenhar e soltou o toque (confirmacao; so com pedido pendente). */
+    ZV_TROCA_CANCELADA  /* usuario cancelou a troca de PIN: so vale em modo troca com a tela acesa -> INICIO. */
 } ze_tipo;
 
 /* Acoes na ordem em que o zwatcher as executa. */
 typedef enum {
     ZW_OCULTA_TERMINAL,   /* terminal para de desenhar e solta o toque; ele continua vivo. Resposta: ZV_TERM_OCULTO. */
-    ZW_MATA_CONFIG,       /* mata a Config. Resposta: ZV_CFG_SAIU. */
+    ZW_MATA_TERMINAL,     /* SIGKILL no terminal (prazo estourado). Nao ha resposta: a maquina considera saido. */
+    ZW_MATA_CONFIG,       /* mata a Config (SIGKILL no prazo). Resposta: ZV_CFG_SAIU. */
     ZW_APAGA,             /* apaga o painel (backlight). Nada e desenhado depois disso. */
-    ZW_ACENDE,            /* acende o painel. Sempre antes do desenho. */
-    ZW_VIBRA,             /* vibra (alerta grave). */
-    ZW_DESENHA_INICIO,    /* desenha a tela Dispositivo. */
-    ZW_DESENHA_BLOQUEIO,  /* desenha a tela de PIN. Com alerta ativo, mostra o titulo (ze_alerta_titulo). */
+    ZW_DESENHA_INICIO,    /* desenha a tela Dispositivo. Sempre antes de ACENDE. */
+    ZW_DESENHA_BLOQUEIO,  /* desenha a tela de PIN com o titulo do alerta ativo (ze_alerta_titulo). Antes de ACENDE. */
+    ZW_ACENDE,            /* acende o painel, depois do desenho que ele mostra. */
+    ZW_VIBRA,             /* vibra: alerta grave (uma vez por alerta). */
     ZW_ABRE_TERMINAL,     /* terminal morto: sobe e mostra. */
     ZW_MOSTRA_TERMINAL,   /* terminal vivo: volta a desenhar do ponto em que estava. */
     ZW_ABRE_CONFIG,       /* sobe a Config e mostra. */
     ZW_DESLIGA            /* desliga o aparelho (Power por 2000 ms). */
 } ze_acao;
 
-typedef struct { int n; ze_acao a[4]; } ze_acoes;
+typedef struct { int n; ze_acao a[6]; } ze_acoes;
 
 typedef struct zestado {
     ze_estado estado;
     int tela_min;           /* minutos sem atividade ate apagar; 0 = nunca */
     ze_estado destino;      /* para onde vai quando o filho confirmar (so com espera) */
     int espera;             /* 1 = esperando o filho sair da tela */
+    ze_ms espera_ms;        /* instante do pedido (prazo de 2000 ms) */
+    int pendente;           /* alerta chegou durante a espera: apresenta ao fim dela */
     int terminal_vivo;      /* 1 depois do primeiro ABRE; 0 depois de ZV_TERM_SAIDA */
     int config_viva;
     int troca;              /* 1 = tela de PIN veio de uma troca pedida pela Config */
@@ -78,13 +93,15 @@ ze_acoes ze_init(zestado *e, int tela_min, ze_ms ms);
 ze_acoes ze_evento(zestado *e, ze_tipo t, ze_ms ms);
 
 /* Alerta de um item (so ZI_BATERIA, ZI_TEMP e ZI_DISCO acendem a tela; CPU e RAM nao).
- * Em perigo com a tela apagada: ACENDE, DESENHA_BLOQUEIO (com o titulo), VIBRA, e vai a BLOQUEADO.
- * Com a tela acesa: so arma o latch (nao troca de tela). Nivel diferente de ZN_PERIGO libera o latch. */
+ * Em perigo com a tela apagada: DESENHA_BLOQUEIO (com o titulo), ACENDE, VIBRA; vai a BLOQUEADO.
+ * Com a tela acesa: nao troca de tela; VIBRA uma vez e conta como visto (latch).
+ * Durante a espera: guarda; ao fim dela, se apagou, apresenta (acende + VIBRA); se foi a INICIO, so VIBRA.
+ * Latch: so ZN_OK ou ZN_ATENCAO liberam o item; ZN_SEM_DADO nao libera. */
 ze_acoes ze_alerta(zestado *e, int item, zsys_nivel nivel, ze_ms ms);
 
 ze_estado ze_atual(const zestado *e);
 int ze_toque_ignorado(const zestado *e);
-int ze_alerta_titulo(const zestado *e);   /* ZI_* ou -1 */
+int ze_alerta_titulo(const zestado *e);   /* ZI_* do alerta ativo mais recente, ou -1 (some quando resolvido) */
 int ze_troca(const zestado *e);
 
 #endif
