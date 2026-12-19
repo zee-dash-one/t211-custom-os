@@ -1321,6 +1321,7 @@ static void trocar_aviso(int r)
     else if (r == ZG_OCIOSO) snprintf(m, sizeof m, "PIN nao foi trocado: tempo esgotado (PIN antigo mantido)");
     else if (r == ZG_GRAVAR) snprintf(m, sizeof m, "PIN nao foi trocado: nao gravei o novo PIN");
     else if (r == ZG_SEMESCRITA) snprintf(m, sizeof m, "PIN nao foi trocado: sem escrita em /etc/zterm");
+    else if (r == ZPG_LEITURA) snprintf(m, sizeof m, "PIN nao trocado: nao consegui ler o PIN");
     else return;
     /* so o resultado: sem campo de PIN, sem teclado e com titulo proprio (T11 pendente) */
     zui_fill((zrect){0, 0, FB_W, FB_H}, C_BG);      /* tela inteira: nada do teclado de PIN fica por baixo */
@@ -1338,20 +1339,26 @@ static void trocar_aviso(int r)
 static int read_master(void);
 static int child_gone(void);
 
-/* retrava = 1: o shell esta vivo. A saida do pty continua sendo lida (nada e desenhado) e as respostas
-   automaticas do libvterm seguem (flush_out); toque nenhum vira byte para o shell. PIN sem arquivo ou
-   corrompido nunca vira "crie um PIN": fecha (ZG_TRAVA_FECHA). */
 /* fim do gate -> codigo do zterm (ZG_OK..ZG_SEMESCRITA sao os do zpingate; fechar na trava = ZG_TRAVA_FECHA) */
 static int gate_res(void)
 {
-    if (pgate.res == ZPG_FECHA) return ZG_TRAVA_FECHA;
+    if (pgate.res == ZPG_FECHA || pgate.res == ZPG_LEITURA) return ZG_TRAVA_FECHA;
     return pgate.res;
 }
 
 /* retrava = 1: o shell esta vivo. A saida do pty continua sendo lida (nada e desenhado) e as respostas
    automaticas do libvterm seguem (flush_out); toque nenhum vira byte para o shell. PIN sem arquivo ou
    corrompido nunca vira "crie um PIN": fecha (ZG_TRAVA_FECHA). */
+static int gate_loop(int secs, long t0, int retrava);
+/* toda saida do gate apaga o que foi digitado (zpg_apaga) */
 static int gate_run(int secs, long t0, int retrava)
+{
+    int r = gate_loop(secs, t0, retrava);
+    zpg_apaga(&pgate);
+    return r;
+}
+
+static int gate_loop(int secs, long t0, int retrava)
 {
     ztouch ev;
     zkey keys[8];
@@ -1359,11 +1366,7 @@ static int gate_run(int secs, long t0, int retrava)
     zpingate_cfg c;
     int n, i, zr;
     if (retrava && ztrava_estado(zpin_state()) == ZT_FECHA) return ZG_TRAVA_FECHA;
-    memset(&c, 0, sizeof c);
-    c.modo = trocar ? ZPG_TROCAR : ZPG_DESBLOQUEAR;   /* boot: sem PIN = cria (exige_pin 0) */
-    c.exige_pin = retrava;
-    c.esc_sai = 1;                    /* ESC sai sem shell (ruling 36) */
-    c.ext_fd = -1;
+    zpg_cfg_zterm(&c, trocar, retrava);      /* boot cria; trava nunca cria; --trocar-pin cria o novo */
     zpg_init(&pgate, &c, &zpg_ops_zpin);
     zkbd_init(&kst);
     zpg_teclado_pin(&kst);            /* 123, sem popup (o layout final do PIN vem na Tarefa 9) */
@@ -1642,10 +1645,12 @@ int main(int argc, char **argv)
     if (gate_io_fail) zlog_falha("falha de toque durante o PIN: nada aberto");
     else if (gr == ZG_SEMESCRITA) zlog_falha("sem escrita em /etc/zterm: nada aberto");
     else if (gr == ZG_GRAVAR) zlog_falha("nao gravei o PIN em /etc/zterm: nada aberto");
+    else if (gr == ZPG_LEITURA) zlog_falha("nao consegui ler o PIN: nada aberto");
     if (trocar) trocar_aviso(gr);
-    else if (act >= 0 && (gate_io_fail || gr == ZG_SEMESCRITA || gr == ZG_GRAVAR)) {
+    else if (act >= 0 && (gate_io_fail || gr == ZG_SEMESCRITA || gr == ZG_GRAVAR || gr == ZPG_LEITURA)) {
         falha_aviso(gate_io_fail ? "Falha de toque: nada aberto"
                     : gr == ZG_SEMESCRITA ? "Sem escrita em /etc/zterm: nada aberto"
+                    : gr == ZPG_LEITURA ? "Nao consegui ler o PIN: fechado"
                     : "Nao gravei o PIN em /etc/zterm: nada aberto");
     }
     if (act >= 0) {
