@@ -157,6 +157,8 @@ static void rrect_core(zrect r, int radius, uint32_t rgb, double alpha, const zr
 
 void zui_rrect(zrect r, int radius, uint32_t rgb, double alpha) { rrect_core(r, radius, rgb, alpha, NULL, 0); }
 
+void zui_pixel(int x, int y, uint32_t rgb, double alpha) { put(x, y, rgb, alpha); }
+
 void zui_rrect_fura(zrect r, int radius, uint32_t rgb, double alpha, const zrect *furos, int n) {
     if (n > 4) n = 4;
     rrect_core(r, radius, rgb, alpha, furos, n < 0 ? 0 : n);
@@ -269,8 +271,10 @@ void zui_lote_inicio(void) {
     if (lote_n++ == 0) lote_tem = 0;
 }
 
+static int mudo;                 /* zui_mudo: 1 = nada chega ao fb (zterm oculto). Todo caminho ao fb passa por copia() */
+
 static void copia(zrect r) {
-    if (!fbmem || r.w <= 0 || r.h <= 0) return;
+    if (!fbmem || mudo || r.w <= 0 || r.h <= 0) return;
     for (int y = r.y; y < r.y + r.h; y++)
         memcpy(fbmem + (size_t)y * fbstride + r.x * 4, canvas + y * CW + r.x, (size_t)r.w * 4);
 }
@@ -282,6 +286,8 @@ void zui_lote_fim(void) {
         copia((zrect){lx0, ly0, lx1 - lx0, ly1 - ly0});
     }
 }
+
+void zui_mudo(int on) { mudo = on ? 1 : 0; }
 
 void zui_flush(zrect r) {
     clip(&r);

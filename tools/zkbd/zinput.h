@@ -33,6 +33,12 @@ int zin_tick(zin_state *s, long ms, int alive, ztouch *out);
 
 /* Aparelho. grab=1 usa EVIOCGRAB. Devolve 0, ou -1 sem o dispositivo ou sem calibracao. */
 int zinput_open(int grab);
+/* parte pura: id de rastreio por slot; n = valores vindos do kernel, o resto -1 (driver com 5 slots) */
+void zin_seed_ids(zin_state *s, const int *vals, int n);
+/* preparo do buffer do EVIOCGMTSLOTS (v[0] = codigo; v[1..10]): so o que o kernel nao escreve fica com o padrao */
+void zin_mt_prepara(int *v, int codigo);
+/* como zinput_open; exige = 1: EVIOCGRAB falhar (outro programa segura o toque) fecha e devolve -1 */
+int zinput_open2(int grab, int exige);
 void zinput_close(void);
 /* Espera ate ~100 ms e devolve um ztouch (tique ou evento). Devolve -1 em erro de leitura
    (dispositivo sumiu, ENODEV etc.) ou de EVIOCGMTSLOTS repetido: o chamador deve sair. */
@@ -44,6 +50,11 @@ int zinput_wait(ztouch *out, int xfd);
 int zin_tick_due(long now, long next_tick, int touch_ready);
 /* 1 se ha toque pronto (sem esperar). */
 int zinput_pending(void);
+/* KEY_BACK (158) no event0, so com zinput_voltar_on(1) (zterm --filho). Quando chega, zinput_wait devolve 0 com
+   out.down = -1 e zinput_back_tomou() devolve 1 uma vez (le e limpa). Sem o modo, a tecla e ignorada como antes. */
+void zinput_voltar_on(int on);
+int zinput_back_tomou(void);
+
 long zinput_now_ms(void);
 
 #endif

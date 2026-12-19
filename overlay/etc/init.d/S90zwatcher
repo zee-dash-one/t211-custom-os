@@ -1,0 +1,93 @@
+#!/bin/sh
+# S90zwatcher - dono da tela (Tela Dispositivo): PIN ao ligar, tela inicial, Power, Voltar, terminal e Config.
+# Substitui S80powerkey, S90panel e S91zgate (guardados em /root/boot-antigo/ como plano B).
+#
+# start volta na hora (o vigia roda em segundo plano, com setsid): nao atrasa nem derruba os outros servicos.
+# SSH, Wi-Fi e Tailscale nao dependem do zwatcher.
+# Vigia: religa o zwatcher se cair, com recuo de 1, 2, 4 ... ate 30 s (zera apos 60 s de pe).
+# Se cair 5 vezes em 60 s, desiste e sobe o conjunto antigo (painel + zgate + powerkey), para o Power continuar
+# desligando e o terminal (com PIN, pelo zterm-run) continuar abrindo. Motivo em /var/log/zwatcher.log.
+# Teste: ZW_BIN e ZW_ARGS trocam o programa (ex.: o zwatcher-test com PIN em /tmp).
+ZW_BIN=${ZW_BIN:-/usr/bin/zwatcher}
+ZW_ARGS=${ZW_ARGS:-}
+PIDF=/var/run/zwatcher-vigia.pid
+LOG=/var/log/zwatcher.log
+ANTIGO=/root/boot-antigo
+BL=/sys/class/backlight/panel/brightness
+MAXQ=5          # quedas ...
+JANELA=60       # ... em tantos segundos = desiste
+
+up() { cut -d. -f1 /proc/uptime; }   # relogio que nao pula (o date pula quando a rede acerta a hora)
+log() { echo "$(date +%s) S90zwatcher: $*" >> "$LOG"; }
+
+# zterm de uma instancia que caiu: espera ele pintar de preto e sair (EOF no pipe); depois mata
+limpa_zterm() {
+  i=0
+  while ps 2>/dev/null | grep -q '[z]term --filho' && [ $i -lt 20 ]; do sleep 0.1; i=$((i+1)); done
+  for p in $(ps 2>/dev/null | grep '[z]term --filho' | awk '{print $1}'); do kill -9 "$p" 2>/dev/null; done
+}
+
+acende() { [ "$(cat $BL 2>/dev/null)" = 0 ] && echo 150 > $BL 2>/dev/null; return 0; }
+
+plano_b() {
+  log "zwatcher caiu $MAXQ vezes em ${JANELA}s: subindo o conjunto antigo ($ANTIGO)"
+  limpa_zterm
+  acende
+  for s in S80powerkey S90panel S91zgate; do
+    [ -x "$ANTIGO/$s" ] && "$ANTIGO/$s" start >/dev/null 2>&1
+  done
+}
+
+vigia() {
+  trap 'exit 0' TERM INT HUP
+  quedas=""
+  recuo=1
+  while :; do
+    t0=$(up)
+    "$ZW_BIN" $ZW_ARGS </dev/null >/dev/null 2>>"$LOG"
+    rc=$?
+    t1=$(up)
+    log "zwatcher saiu (codigo $rc, de pe ${t1}-${t0} s)"
+    limpa_zterm
+    acende
+    # janela das quedas: so as dos ultimos JANELA segundos
+    novas=""
+    n=0
+    for q in $quedas $t1; do
+      if [ $((t1 - q)) -lt $JANELA ]; then novas="$novas $q"; n=$((n+1)); fi
+    done
+    quedas=$novas
+    if [ $n -ge $MAXQ ]; then plano_b; rm -f "$PIDF"; exit 0; fi
+    if [ $((t1 - t0)) -ge 60 ]; then recuo=1; fi
+    sleep $recuo
+    recuo=$((recuo * 2)); [ $recuo -gt 30 ] && recuo=30
+  done
+}
+
+vivo() { P=$(cat "$PIDF" 2>/dev/null); [ -n "$P" ] && kill -0 "$P" 2>/dev/null && grep -q S90zwatcher "/proc/$P/cmdline" 2>/dev/null; }
+
+case "$1" in
+  start)
+    vivo && exit 0
+    mkdir -p /var/log /var/run
+    # o vigia: sessao propria, sem terminal, pid no arquivo; start volta na hora
+    setsid "$0" vigia </dev/null >/dev/null 2>&1 &
+    i=0; while [ ! -s "$PIDF" ] && [ $i -lt 20 ]; do sleep 0.05; i=$((i+1)); done
+    echo "zwatcher: OK"
+    ;;
+  vigia)
+    echo $$ > "$PIDF"
+    vigia
+    ;;
+  stop)
+    if vivo; then kill "$(cat "$PIDF")" 2>/dev/null; fi
+    rm -f "$PIDF"
+    for p in $(ps 2>/dev/null | grep -E '[/]usr/bin/zwatcher|[z]watcher-test' | awk '{print $1}'); do kill "$p" 2>/dev/null; done
+    i=0; while ps 2>/dev/null | grep -qE '[/]usr/bin/zwatcher|[z]watcher-test' && [ $i -lt 30 ]; do sleep 0.1; i=$((i+1)); done
+    for p in $(ps 2>/dev/null | grep -E '[/]usr/bin/zwatcher|[z]watcher-test' | awk '{print $1}'); do kill -9 "$p" 2>/dev/null; done
+    limpa_zterm
+    acende
+    ;;
+  restart) "$0" stop; "$0" start ;;
+  *) echo "uso: $0 {start|stop|restart}" ;;
+esac

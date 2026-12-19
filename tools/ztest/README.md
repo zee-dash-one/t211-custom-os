@@ -74,7 +74,7 @@ Abre pelo botão **CONFIG** no canto do painel ou pela tecla **Home**.
   vezes e grava; o resultado aparece na Config por 3 s ou ate o proximo toque) e **Som** travado ("requer áudio").
   Escrita so no zterm.conf (preserva comentarios e linhas desconhecidas); falha de gravacao aparece na tela.
 - `zfb.h`: base comum (fb, desenho, toque calibrado, dígitos e fonte mono com acentos) usada por zhw, zcfg, zgate, ztap.
-- `ztap X Y` / `ztap key 172`: injeta toque ou tecla — serve pra testar as telas remotamente.
+- `ztap X Y` / `ztap key 172`: injeta toque ou tecla — serve pra testar as telas remotamente. `ztap key0 158` = Voltar (event0); `ztap key1 116 MS` = Power segurado MS ms (event1). Com o conjunto antigo de pé o Power injetado desliga o aparelho.
 - Fundos e selos saem de `cfg.html` (render no chromium → `png2raw.py`); a fonte mono (`mono22.a8`) também.
 - Lição: `bluetoothctl --timeout N` sempre espera N segundos; sem ele responde em ~30 ms. Só chamar com o
   bluetoothd de pé (conferir o pid antes), senão espera pra sempre.

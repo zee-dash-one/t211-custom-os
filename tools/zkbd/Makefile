@@ -7,15 +7,15 @@ ARM = /data/t211-build/buildroot/output/host/bin/arm-buildroot-linux-musleabi-gc
 # tem FMA fundido): as 513 capturas do teclado/popup deram iguais no aparelho, soft x vfp (I2).
 ARMFLAGS = -O2 -static -mfloat-abi=softfp -mfpu=vfpv3 -Wall -I.
 ARMSTRIP = /data/t211-build/buildroot/output/host/bin/arm-buildroot-linux-musleabi-strip
-TESTS = test_zcalc test_zvar test_zgest test_zfont test_layout test_zkbd test_popup test_keymap test_cell test_zpin test_zsel test_znum test_macros test_zconf test_zui test_ztrava
+TESTS = test_zcalc test_zvar test_zgest test_zfont test_layout test_zkbd test_popup test_keymap test_cell test_zpin test_zsel test_znum test_macros test_zconf test_zui test_ztrava test_zfilho
 ZFONT_SRC = zfont.c zui.c
 # sanitizers so nos testes de host (nunca no arm)
 SANFLAGS = -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer -g
 
 .PHONY: test arm clean
 
-test: $(addprefix build/,$(TESTS)) build/glyph_has
-	./build/test_zcalc && ./build/test_zvar $(CURDIR)/data/variants.conf $(CURDIR)/build/zvar_tmp.conf && ./build/test_zgest && ./build/test_zkbd $(CURDIR)/data/variants.conf && ./build/test_popup $(CURDIR)/data/variants.conf $(CURDIR)/build/popup_vib0.conf && ./build/test_zfont && ./build/test_layout && ./build/test_keymap && ./build/test_cell && ./build/test_zpin && ./build/test_zsel && ./build/test_znum $(CURDIR)/build/znum_conf_tmp.conf && ./build/test_zconf && ./build/test_zui && ./build/test_ztrava && ./build/test_macros $(CURDIR)/build/macros_tmp.conf $(CURDIR)/build && python3 -I test/test_dev_guard.py && echo "todos os testes passaram"
+test: $(addprefix build/,$(TESTS)) build/glyph_has build/host/zterm_filho_test
+	./build/test_zcalc && ./build/test_zvar $(CURDIR)/data/variants.conf $(CURDIR)/build/zvar_tmp.conf && ./build/test_zgest && ./build/test_zkbd $(CURDIR)/data/variants.conf && ./build/test_popup $(CURDIR)/data/variants.conf $(CURDIR)/build/popup_vib0.conf && ./build/test_zfont && ./build/test_layout && ./build/test_keymap && ./build/test_cell && ./build/test_zpin && ./build/test_zsel && ./build/test_znum $(CURDIR)/build/znum_conf_tmp.conf && ./build/test_zconf && ./build/test_zui && ./build/test_ztrava && ./build/test_zfilho && ./build/test_macros $(CURDIR)/build/macros_tmp.conf $(CURDIR)/build && python3 -I test/test_zfilho_bin.py $(CURDIR)/build/host/zterm_filho_test $(CURDIR)/build/filho_tmp && python3 -I test/test_dev_guard.py && echo "todos os testes passaram"
 
 arm: build/arm/dev_glyphs build/arm/zkbd_demo build/arm/zkbd-type build/arm/zterm build/arm/zcfg
 
@@ -87,6 +87,10 @@ build/test_zui: test/test_zui.c $(ZFONT_SRC) zfont.h zui.h vendor/stb_truetype.h
 	@mkdir -p build
 	$(CC) $(CFLAGS) $(SANFLAGS) -o $@ test/test_zui.c $(ZFONT_SRC) -lm
 
+build/test_zfilho: test/test_zfilho.c zfilho.c zfilho.h ztrava.c ztrava.h zconf.c zconf.h
+	@mkdir -p build
+	$(CC) $(CFLAGS) $(SANFLAGS) -o $@ test/test_zfilho.c zfilho.c ztrava.c zconf.c
+
 build/test_ztrava: test/test_ztrava.c ztrava.c ztrava.h zconf.c zconf.h
 	@mkdir -p build
 	$(CC) $(CFLAGS) $(SANFLAGS) -o $@ test/test_ztrava.c ztrava.c zconf.c
@@ -114,21 +118,28 @@ build/arm/vt/%.o: vendor/libvterm/src/%.c
 	@mkdir -p build/arm/vt
 	$(ARM) $(ARMFLAGS) -Wno-maybe-uninitialized -Ivendor/libvterm/include -Ivendor/libvterm/src -c -o $@ $<
 
-ZTERM_SRC = zterm.c keymap.c zinput.c zvar.c zvib.c zkbd.c zgest.c zkbd_draw.c zpin.c zsel.c znum.c znumst.c zconf.c zcalc.c zmacros.c ztrava.c $(ZFONT_SRC)
-ZTERM_DEPS = $(ZTERM_SRC) $(VT_OBJ) keymap.h zkbd.h zinput.h zui.h zfont.h zvar.h zvib.h zpin.h zsel.h zcell.h znum.h znumst.h zconf.h zcalc.h zmacros.h ztrava.h layout_gen.h vendor/stb_truetype.h
+# zpingate (nucleo do PIN) mora em ../zwatcher: o zwatcher e o dono da tela de PIN
+ZPG_SRC = ../zwatcher/zpingate.c
+ZPG_INC = -I../zwatcher
+ZTERM_SRC = zterm.c keymap.c zinput.c zvar.c zvib.c zkbd.c zgest.c zkbd_draw.c zpin.c zsel.c znum.c znumst.c zconf.c zcalc.c zmacros.c ztrava.c zfilho.c $(ZFONT_SRC) $(ZPG_SRC)
+ZTERM_DEPS = $(ZTERM_SRC) $(VT_OBJ) keymap.h zkbd.h zinput.h zui.h zfont.h zvar.h zvib.h zpin.h zsel.h zcell.h znum.h znumst.h zconf.h zcalc.h zmacros.h ztrava.h zfilho.h layout_gen.h vendor/stb_truetype.h ../zwatcher/zpingate.h
 # produto: sem --shell (so o shell padrao, depois do PIN)
 build/arm/zterm: $(ZTERM_DEPS)
 	@mkdir -p build/arm
-	$(ARM) $(ARMFLAGS) -Ivendor/libvterm/include -o $@ $(ZTERM_SRC) $(VT_OBJ) -lm
+	$(ARM) $(ARMFLAGS) $(ZPG_INC) -Ivendor/libvterm/include -o $@ $(ZTERM_SRC) $(VT_OBJ) -lm
 	$(ARMSTRIP) $@
 # teste no aparelho (dev_exec/dev_pin): mesmo codigo, com --shell; nunca vai para o produto
 zterm-test: build/arm/zterm-test
 build/arm/zterm-test: $(ZTERM_DEPS)
 	@mkdir -p build/arm
-	$(ARM) $(ARMFLAGS) -DZTERM_TEST -Ivendor/libvterm/include -o $@ $(ZTERM_SRC) $(VT_OBJ) -lm
+	$(ARM) $(ARMFLAGS) $(ZPG_INC) -DZTERM_TEST -Ivendor/libvterm/include -o $@ $(ZTERM_SRC) $(VT_OBJ) -lm
 	$(ARMSTRIP) $@
 
 HOST_VT_OBJ = $(patsubst vendor/libvterm/src/%.c,build/host/vt/%.o,$(VT_SRC))
+# zterm --filho no host (teste de pipes, sem aparelho): mesmo codigo, -DZTERM_TEST, fb em memoria (ZTERM_TESTE_FB_MEM)
+build/host/zterm_filho_test: $(ZTERM_DEPS) $(HOST_VT_OBJ)
+	@mkdir -p build/host
+	$(CC) -std=c99 -O1 -Wall -Wextra $(SANFLAGS) -DZTERM_TEST -I. $(ZPG_INC) -Ivendor/libvterm/include -o $@ $(ZTERM_SRC) $(HOST_VT_OBJ) -lm
 # libvterm para o teste de host (com ASan/UBSan; avisos do codigo de terceiros suprimidos so aqui)
 build/host/vt/%.o: vendor/libvterm/src/%.c
 	@mkdir -p build/host/vt

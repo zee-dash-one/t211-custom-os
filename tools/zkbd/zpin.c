@@ -27,6 +27,7 @@
 
 static char dir_path[PATH_CAP] = "/etc/zterm";
 static int fault_write, fault_clear;          /* so testes: falha ao gravar / ao zerar o contador */
+static int fault_pin_n, fault_pin_ret, pin_calls;   /* so testes: a n-esima leitura do PIN devolve ret */
 static long long (*clock_fn)(void);
 static const char *(*boot_fn)(void);
 
@@ -60,6 +61,13 @@ int zpin_init(const char *dir)
     if (n == 0 || n > PATH_CAP - 24) return -1;
     memcpy(dir_path, dir, n + 1);
     return 0;
+}
+
+void zpin_test_pin_fault(int n, int ret)
+{
+    fault_pin_n = n;
+    fault_pin_ret = ret;
+    pin_calls = 0;
 }
 
 void zpin_test_faults(int write_fail, int clear_fail)
@@ -188,10 +196,10 @@ static int read_all(const char *path, char *buf, size_t cap, size_t *len)
 {
     int fd = open(path, O_RDONLY);
     size_t n = 0;
-    if (fd < 0) return errno == ENOENT ? 1 : 2;
+    if (fd < 0) return errno == ENOENT ? 1 : 3;
     while (n < cap) {
         ssize_t r = read(fd, buf + n, cap - n);
-        if (r < 0) { if (errno == EINTR) continue; close(fd); return 2; }
+        if (r < 0) { if (errno == EINTR) continue; close(fd); return 3; }
         if (r == 0) break;
         n += (size_t)r;
     }
@@ -267,7 +275,7 @@ static const char *parse_dec(const char *p, int maxd, long long *v)
 }
 
 
-/* 0 ok (formato valido); 1 ausente; 2 ruim (ilegivel, formato, versao, faixa de iteracoes) */
+/* 0 ok (formato valido); 1 ausente; 2 ruim (formato, versao, faixa de iteracoes); 3 erro de leitura (open/read, nao ENOENT) */
 static int pin_load(struct pinrec *R)
 {
     char buf[160];
@@ -276,10 +284,11 @@ static int pin_load(struct pinrec *R)
     long long it;
     char path[PATH_CAP + 16];
     int r;
-    if (mkpath(path, sizeof path, "pin")) return 2;
+    if (fault_pin_n && ++pin_calls == fault_pin_n) return fault_pin_ret;
+    if (mkpath(path, sizeof path, "pin")) return 3;
     r = read_all(path, buf, sizeof buf - 1, &len);
     if (r == 1) return 1;
-    if (r != 0) return 2;
+    if (r != 0) return 3;
     buf[len] = 0;
     /* linha exata: "ZPIN1 <iter> <32 hex> <64 hex>\n" e nada depois */
     if (len < 7 || memcmp(buf, "ZPIN1 ", 6) != 0) return 2;
@@ -404,6 +413,7 @@ int zpin_state(void)
     wipe(&R, sizeof R);
     if (p == 1) return 1;
     if (p == 2) return 2;
+    if (p == 3) return 4;
     return lock_refresh(&left) ? 3 : 0;
 }
 
@@ -434,6 +444,8 @@ int zpin_check(const char *pin)
     st = zpin_state();
     if (st) return st;
     p = pin_load(&R);
+    if (p == 3) { wipe(&R, sizeof R); return 4; }     /* erro de leitura: nunca corrompido */
+    if (p == 1) { wipe(&R, sizeof R); return 1; }     /* sumiu entre as leituras: ausente */
     if (p != 0) { wipe(&R, sizeof R); return 2; }
     /* sem escrita no diretorio o contador nao persiste: nunca abre, nem o PIN certo (fecha) */
     if (access(dir_path, W_OK) != 0) { wipe(&R, sizeof R); return -2; }

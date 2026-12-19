@@ -12,6 +12,16 @@
 
 #define TICK_MS 100L
 #define DEV "/dev/input/event0"
+#ifdef ZTERM_TEST
+/* costura de teste (so builds ZTERM_TEST): aparelho e calibracao trocaveis por env, para provar o grab exigido */
+#include <stdlib.h>
+static const char *caminho(const char *var, const char *padrao) { const char *v = getenv(var); return v ? v : padrao; }
+#define DEV_PATH caminho("ZTERM_TESTE_DEV", DEV)
+#define TOUCH_PATH caminho("ZTERM_TESTE_TOUCH", "/etc/touch.conf")
+#else
+#define DEV_PATH DEV
+#define TOUCH_PATH "/etc/touch.conf"
+#endif
 
 static struct {
     int fd;
@@ -19,6 +29,7 @@ static struct {
     long next_tick;
     ztouch q[2];
     int qn, qi;
+    int voltar_on, back;        /* KEY_BACK: modo ligado e tecla pendente */
 } g = { .fd = -1 };
 
 static int clampi(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
@@ -166,7 +177,7 @@ long zinput_now_ms(void)
 
 static int loadcal(double a[3], double b[3])
 {
-    FILE *f = fopen("/etc/touch.conf", "r");
+    FILE *f = fopen(TOUCH_PATH, "r");
     char l[160];
     int n = 0;
 
@@ -183,17 +194,41 @@ static int loadcal(double a[3], double b[3])
 }
 
 /* Posicao atual de cada slot segundo o kernel (EVIOCGMTSLOTS). Sem isso, um toque novo que nao
-   reenvia o Y (igual ao ultimo toque, p. ex. o ENTER antes do terminal abrir) sairia com Y = 0. */
+   reenvia o Y (igual ao ultimo toque, p. ex. o ENTER antes do terminal abrir) sairia com Y = 0.
+   O id de rastreio tambem vem do kernel: um dedo ja posto nao gera TRACKING_ID novo no fd recem-aberto.
+   O driver pode ter menos de 10 slots (BT532: 5): os que ele nao preenche ficam como estavam no vetor, por isso
+   o vetor de ids comeca em -1 (zero seria um dedo falso no slot 5..9). */
+/* ids de rastreio semeados: vals = n valores do kernel; slots que o driver nao preenche ficam -1 (parte pura, testada) */
+void zin_seed_ids(zin_state *s, const int *vals, int n)
+{
+    int i;
+    for (i = 0; i < 10; i++)
+        s->id[i] = i < n ? vals[i] : -1;
+}
+
+/* buffer do EVIOCGMTSLOTS: v[0] = codigo, v[1..10] = slots. O kernel escreve so os slots que o driver tem
+   (mtsize; BT532: 5); os outros ficam como preparados aqui: -1 para tracking id (sem dedo), 0 para posicao */
+void zin_mt_prepara(int *v, int codigo)
+{
+    int i;
+    v[0] = codigo;
+    for (i = 1; i < 11; i++)
+        v[i] = codigo == ABS_MT_TRACKING_ID ? -1 : 0;
+}
+
 static void seed_slots(void)
 {
-    static const int codes[2] = {ABS_MT_POSITION_X, ABS_MT_POSITION_Y};
+    static const int codes[3] = {ABS_MT_POSITION_X, ABS_MT_POSITION_Y, ABS_MT_TRACKING_ID};
     int k, i, v[11];
 
-    for (k = 0; k < 2; k++) {
-        memset(v, 0, sizeof v);
-        v[0] = codes[k];
+    for (k = 0; k < 3; k++) {
+        zin_mt_prepara(v, codes[k]);
         if (ioctl(g.fd, EVIOCGMTSLOTS(sizeof v), v) < 0)
             return;                  /* sem o ioctl: fica como antes (zero) */
+        if (k == 2) {
+            zin_seed_ids(&g.z, v + 1, 10);
+            continue;
+        }
         for (i = 0; i < 10; i++) {
             if (k == 0) g.z.rx[i] = v[1 + i];
             else g.z.ry[i] = v[1 + i];
@@ -201,17 +236,38 @@ static void seed_slots(void)
     }
 }
 
+void zinput_voltar_on(int on)
+{
+    g.voltar_on = on ? 1 : 0;
+    g.back = 0;
+}
+
+int zinput_back_tomou(void)
+{
+    int b = g.back;
+    g.back = 0;
+    return b;
+}
+
 int zinput_open(int grab)
+{
+    return zinput_open2(grab, 0);
+}
+
+int zinput_open2(int grab, int exige)
 {
     double a[3], b[3];
 
     if (loadcal(a, b))
         return -1;
-    g.fd = open(DEV, O_RDONLY | O_NONBLOCK);
+    g.fd = open(DEV_PATH, O_RDONLY | O_NONBLOCK);
     if (g.fd < 0)
         return -1;
-    if (grab)
-        ioctl(g.fd, EVIOCGRAB, 1);
+    if (grab && ioctl(g.fd, EVIOCGRAB, 1) < 0 && exige) {   /* sem o grab o toque iria tambem ao outro programa */
+        close(g.fd);
+        g.fd = -1;
+        return -1;
+    }
     zin_init(&g.z, a, b);
     seed_slots();
     g.next_tick = zinput_now_ms();
@@ -275,6 +331,15 @@ int zinput_wait(ztouch *out, int xfd)
             return 0;
         }
         now = zinput_now_ms();
+        if (g.fd < 0) {                 /* sem aparelho (so teste de host): so o pty e o tique de 100 ms */
+            fd_set xs;
+            struct timeval t = {0, TICK_MS * 1000L};
+            FD_ZERO(&xs);
+            FD_SET(xfd, &xs);
+            if (select(xfd + 1, &xs, NULL, NULL, &t) > 0) return 1;
+            put(out, -1, 0, 0, zinput_now_ms());
+            return 0;
+        }
         if (zin_tick_due(now, g.next_tick, touch_ready()))
             return tick_now(now, out);
         FD_ZERO(&rs);
@@ -301,6 +366,12 @@ int zinput_wait(ztouch *out, int xfd)
             continue;
         if (n != (int)sizeof ev)          /* 0 ou erro (ENODEV: o aparelho sumiu) */
             return -1;
+        if (ev.type == EV_KEY && ev.code == KEY_BACK && ev.value == 1 && g.voltar_on) {
+            g.back = 1;
+            put(out, -1, 0, 0, zinput_now_ms());   /* tique: quem chama confere zinput_back_tomou() */
+            return 0;
+        }
+        if (ev.type == EV_KEY) continue;        /* teclas do event0 que nao sao de toque */
         if (ev.type == EV_SYN && ev.code == SYN_DROPPED) {
             /* reconciliacao: o kernel perdeu eventos; pergunta o estado do slot agora */
             zin_feed(&g.z, ev.type, ev.code, ev.value, zinput_now_ms(), fila);

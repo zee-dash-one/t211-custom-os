@@ -179,3 +179,59 @@ Faça com o tablet já ligado e o painel na tela. Cada passo diz o que esperar.
 
 ### Se precisar apagar o PIN de teste (por SSH)
 `rm /etc/zterm/pin*` apaga o PIN, o contador e o bloqueio. Na próxima abertura o terminal pede um PIN novo.
+
+## Tela Dispositivo, bloqueio e tela apagada (19/12/2026)
+
+O `zwatcher` virou o dono da tela (spec `docs/superpowers/specs/2026-12-18-tela-dispositivo-design.md`). O boot sobe
+`S90zwatcher`; o conjunto antigo (`S80powerkey`, `S90panel`, `S91zgate`) saiu do boot e ficou em `/root/boot-antigo/`
+(cópia em `~/t211-backup/boot-antigo/`), como plano B.
+
+### Como testar
+- **Servidor:** `make -j4 -C tools/zwatcher test` e `make -j4 -C tools/zkbd test` (as duas suítes podem rodar juntas).
+  `make -C tools/zwatcher arm` gera `zwatcher` (produto, sem argumentos) e `zwatcher-test` (só teste: exige `--pin-dir /tmp/...`
+  e `--desliga CMD`).
+- **Aparelho:** `sh tools/zwatcher/test/dev_zwatcher.sh` (~6 min). Exige o conjunto antigo **parado** (o `S80powerkey`
+  desligaria o aparelho com o Power injetado; o roteiro confere e para). O zwatcher instalado é parado durante o teste
+  e religado no fim (`S90zwatcher start`). Usa só o `zwatcher-test` em `/tmp/zw`, com PIN de
+  teste em `/tmp/zw/pin`. O PIN do Hil (`/etc/zterm/pin`) não é lido: o roteiro compara só os metadados (`ls -ln`) antes e
+  depois e falha se mudarem. Capturas em `tools/zwatcher/build/dev/` (fora do git).
+
+Fases do roteiro: boot simulado pelo `S90zwatcher start` (volta em menos de 1 s); criar o PIN de teste → tela inicial;
+TERMINAL → `top` rodando → Voltar (`ztap key0 158`) → tela inicial → TERMINAL de novo mostra o `top`, mesmo zterm, sem
+segundo PIN → `q`, `exit` → tela inicial; Config (engrenagem) → Voltar fecha; Power com a Config aberta apaga e mata a
+Config; Power curto (`ztap key1 116 120`) apaga (brilho 0) e outro acende pedindo o PIN; Power com o terminal na tela
+apaga sem matar o terminal; Power segurado 2,5 s chama o "desligar" falso (cria `/tmp/zw/desligou`); `kill -9` no
+zwatcher com o terminal aberto → o vigia religa em PIN, sem zterm órfão, tela acesa; consumo acesa x apagada; ocioso
+com `tela_min=1` apaga; alerta grave (raiz falsa com bateria 5 % sem carregador) acende a tela com "Bateria baixa sem
+carregador" sobre o PIN; troca de PIN pela Config (ESC cancela; troca e o PIN novo desbloqueia); plano B (`ZW_BIN=/bin/false`: 5 quedas → painel + zgate + powerkey sobem).
+
+Resultado (19/12/2026): **passou** (3 rodadas; a 3ª com a troca de PIN) (ver números e o que não foi visto em `docs/05-pendencias.md`).
+- Desenho da tela inicial inteira no A9: 51 a 58 ms (cartão sozinho é bem menos; só o cartão que muda é repintado).
+- Consumo (`current_now`, 10 amostras de 1 s em cada estado, com o carregador ligado e a carga parada pelo 80/60, então é
+  só indicativo; o valor muda devagar): tela inicial acesa −431 a −483 mA; apagada −282 a −296 mA depois de assentar
+  (3 rodadas). A tela apagada poupa da ordem de 150 mA. Medir sem o carregador fica para o Hil.
+
+### Roteiro do Hil depois do reinício (com o dedo)
+1. **Ligar** pelo combo (Vol-CIMA + Home + Power). Espera: abertura e depois **"Digite o PIN"** (o seu PIN de sempre).
+2. **PIN:** digite e toque em **✓ OK**. Espera: a **tela Dispositivo** (CPU, RAM, DISCO, BATERIA, rede, ligado há, temp., tailnet).
+3. **Terminal:** toque em **TERMINAL**. Rode algo demorado (ex.: `top`). Aperte **Voltar** (tecla física). Espera: volta à
+   tela Dispositivo. Toque em **TERMINAL** de novo: o `top` continua lá, sem pedir PIN. `q` e `exit` voltam ao início.
+4. **Config:** toque na **engrenagem**. Espera: Diagnóstico. **Voltar** volta ao início.
+5. **Power curto:** apaga a tela. Outro toque acende e pede o PIN.
+6. **Ocioso:** 5 min sem tocar (`tela_min` em `/etc/zwatcher.conf`; 0 = nunca) apaga a tela e passa a pedir o PIN.
+7. **Desligar:** segure o Power **2 s**. Espera: o tablet desliga (o toque curto não desliga mais).
+8. **Trocar PIN:** Config › TECLADO › PIN trocar. Espera: tela de PIN em modo troca (atual, novo, repetir); ao terminar,
+   volta à tela Dispositivo. ESC cancela.
+
+Logs: `/var/log/zwatcher.log` (sem PIN). Se algo travar a tela, o SSH continua: `ssh root@<tablet>`.
+
+### Voltar atrás (um comando por SSH)
+```sh
+ssh root@<tablet> sh /root/boot-antigo/voltar.sh
+```
+Para o `S90zwatcher`, move-o para `/root/boot-novo/`, põe de volta `S80powerkey`, `S90panel`, `S91zgate` no
+`/etc/init.d` e os sobe (painel de texto; TERMINAL abre o terminal com o mesmo PIN pelo `zterm-run`). Nada é apagado.
+Para voltar ao novo: `mv /root/boot-novo/S90zwatcher /etc/init.d/ && rm /etc/init.d/S80powerkey /etc/init.d/S90panel /etc/init.d/S91zgate`
+(as cópias ficam em `/root/boot-antigo/`) e reiniciar.
+
+O vigia faz isso sozinho, só para a sessão atual, se o `zwatcher` cair 5 vezes em 60 s (motivo em `/var/log/zwatcher.log`).

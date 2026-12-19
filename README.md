@@ -74,7 +74,7 @@ flowchart LR
     C(["Vol-CIMA + Home + Power"]) --> R["RECOVERY<br/>kernel nº 4 + initramfs"]
     R --> L["rootfs.ext4 em loop<br/>no /data do Android"]
     L --> H["Wi-Fi · Bluetooth<br/>SSH · Tailscale · 80/60"]
-    H --> U["abertura → painel<br/>+ CONFIG"]
+    H --> U["abertura → PIN<br/>→ tela Dispositivo"]
 
     classDef z fill:#1d1b2e,stroke:#b6a4ec,color:#e8e6f0
     classDef a fill:#171a27,stroke:#4a4d63,color:#a9a5bd
@@ -92,8 +92,9 @@ e o cartão SD com os dados antigos ficou intocado.
 | 🚀 | Boot do nosso SO (kernel + initramfs + rootfs em loop no /data) | ✅ | `docs/04-testes.md` |
 | 📶 | Wi-Fi 2,4/5 GHz, SSH por chave (dropbear), Tailscale | ✅ | `docs/04-testes.md` |
 | 🔋 | Carga 80/60 (patch no driver + `chargectl`) | ✅ | `overlay/etc/init.d/S70chargectl` |
-| 🖼️ | Abertura animada + painel de status no framebuffer | ✅ | `tools/splash`, `tools/fbui` |
-| ⏻ | Power desliga (sem cair no Android) | ✅ | `overlay/etc/init.d/S80powerkey` |
+| 🖼️ | Abertura animada no framebuffer (o painel de texto antigo virou plano B) | ✅ | `tools/splash`, `tools/fbui` |
+| 🔒 | Tela Dispositivo (zwatcher): PIN ao ligar, CPU/RAM/disco/bateria, rede, tailnet; Voltar; tela apaga sozinha (`tela_min`); alerta grave acende | ✅ provado no aparelho com toques e botões simulados (19/12); falta o dedo e o reinício | `tools/zwatcher/`, `docs/04-testes.md` |
+| ⏻ | Power: toque curto apaga/acende a tela (e pede o PIN), segurar 2 s desliga (sem cair no Android) | ✅ simulado (desligar com comando falso); falta o dedo | `overlay/etc/init.d/S90zwatcher` |
 | 👆 | Testes de hardware: touch calibrado, tela, botões, vibração, sensores | ✅ | `tools/ztest/README.md` |
 | 🎧 | Bluetooth: kernel #4 + backports 4.4, bluez 5.79, fone tocando por A2DP | ✅ | `docs/bluetooth.md`, `patches/backports/` |
 | ⚙️ | Configurações › Diagnóstico (botão CONFIG ou tecla Home) | ✅ testado por toque simulado; falta o teste com o dedo | `tools/ztest/README.md` |
@@ -133,8 +134,9 @@ Cada peça do tablet tem um teste próprio, desenhado no mesmo estilo e aberto p
 
 ## 🎨 Para onde vai: o dashboard
 
-O painel de hoje é provisório. O desenho final, no estilo **zui** do z-cockpit, já está pronto como mockup
-(`docs/design/dashboard-mock/`) e vai sendo levado pro framebuffer tela a tela. Valores de exemplo.
+O desenho final, no estilo **zui** do z-cockpit, está pronto como mockup (`docs/design/dashboard-mock/`) e vai sendo
+levado pro framebuffer tela a tela. **Dispositivo** e **Terminal** já rodam no tablet (`tools/zwatcher/`, `tools/zkbd/`);
+Servidor, Projetos e Agentes ficam apagados na barra de baixo. Valores de exemplo.
 
 <table>
 <tr>
@@ -211,8 +213,9 @@ Detalhes de cada etapa em `docs/04-testes.md`. O que falta, em ordem, em `docs/0
 | `patches/backports/` | Patch do Bluetooth do backports 4.4.2 (btmrvl sem 0x911B, sem power-save) |
 | `overlay/` | Tudo que vai por cima do rootfs: `init-stage3`, `etc/init.d/S*`, configs |
 | `tools/bootimg.py` | (Des)empacotador de Android boot image, provado byte a byte |
-| `tools/fbui/` | `fbtext`, o painel de status (com o botão `[corner]` CONFIG) |
+| `tools/fbui/` | `fbtext`, o painel de status antigo (plano B, em `/root/boot-antigo/` no aparelho) |
 | `tools/splash/` | Tela de abertura Z-WATCHER |
+| `tools/zwatcher/` | `zwatcher`, o dono da tela: PIN, tela Dispositivo, Power, Voltar, tela apagada, alertas; terminal e Config como filhos |
 | `tools/ztest/` | Testes de hardware e a tela de Configurações (`zfb.h`, `zhw`, `ztouch`, `zcfg`, `zgate`, `ztap`) |
 | `tools/pty_ssh2.py` | Entrar no Android pelo SimpleSSHD (senha de uso único) |
 | `firmware/mrvl/` | Firmware Marvell extraído DESTE aparelho (calibração específica) |
@@ -249,7 +252,8 @@ make KLIB=/data/t211-build/lt02-bt KLIB_BUILD=/data/t211-build/lt02-bt defconfig
 ### Operação do dia a dia
 - **Ligar no nosso SO:** desligado → **Vol-CIMA + Home + Power**. Boot normal (só Power) = Android.
 - **Entrar por SSH:** `t211` no z-server-01 (em `melchior-commands`), ou pelo endereço do tablet na tailnet.
-- **Desligar:** um toque no Power.
+- **Desligar:** segurar o Power 2 s. Um toque curto só apaga a tela (outro acende e pede o PIN).
+- **Voltar ao painel antigo** (se a tela nova der problema): `ssh root@<tablet> sh /root/boot-antigo/voltar.sh` (`docs/04-testes.md`).
 
 > [!WARNING]
 > Não use `reboot` no nosso sistema: ele cai no Android. Pra voltar ao Z-Watcher, desligue e use o combo.

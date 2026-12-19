@@ -82,6 +82,7 @@ travar_min=5
 - **Esqueceu o PIN?** Por SSH: `rm /etc/zterm/pin*` (apaga o PIN, o contador e o bloqueio). Na próxima abertura cria-se outro.
   Este é o único jeito; não há recuperação.
 - Troca de PIN: Config › TECLADO. Modo de linha de comando: `zterm --trocar-pin` (confere o atual, grava o novo e sai).
+- Modo filho (Tela Dispositivo): `zterm --filho <fd_cmd> <fd_evt>`, aberto pelo `zwatcher`. Sem PIN e sem trava (o zwatcher bloqueia o aparelho); nasce oculto e so desenha depois do `M`. Protocolo em `zfilho.h`. Os fds tem de ser pipes (`S_ISFIFO`), fora de 0/1/2, com o sentido certo; `zterm-run` nao repassa `--filho` (so aceita `trocar-pin`). Os fds vao marcados `CLOEXEC` e o shell nao herda nenhum dos dois. Teste no host: `test/test_zfilho_bin.py`.
 
 ### Histórico de cópias — `/var/lib/zterm/clip`
 

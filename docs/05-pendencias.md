@@ -1,6 +1,55 @@
-# 05 — Pendências (em 17/12/2026)
+# 05 — Pendências (em 19/12/2026)
 
 Ordem combinada com o Hil. Tudo o que já está pronto está no README, na tabela "O que já funciona".
+
+## Tela Dispositivo, bloqueio e tela apagada (estado em 19/12/2026)
+
+**Provado no aparelho** (`tools/zwatcher/test/dev_zwatcher.sh`, binário de teste com PIN em `/tmp`, toques e botões
+injetados com `ztap`): boot simulado pelo `S90zwatcher` (start volta em menos de 1 s); PIN de teste criado → tela
+Dispositivo com dados reais; TERMINAL → `top` → Voltar → início → TERMINAL mostra o mesmo `top`, sem segundo PIN;
+`exit`; Config e Voltar; Power com a Config aberta; Power curto apaga (brilho 0) e acende no PIN; Power com o terminal
+na tela não o mata; Power segurado 2,5 s chama o desligar (falso); `kill -9` no zwatcher → religa bloqueado, sem zterm
+órfão; ocioso com `tela_min=1`; alerta grave simulado (bateria 5 % sem carregador, raiz falsa) acende com o título;
+troca de PIN pela Config (ESC cancela; troca e o PIN novo desbloqueia); plano B (5 quedas → conjunto antigo sobe).
+PIN do Hil intocado (metadados iguais antes e depois). Desenho da tela inteira no A9: 51 a 58 ms.
+
+**Não visto ainda** (fica para o Hil, ou para depois):
+- Reinício real com o conjunto novo e o uso com o dedo (roteiro em `docs/04-testes.md`).
+- Desligar de verdade com o Power segurado (só o comando falso foi chamado).
+- O `zwatcher` de produção só foi visto parado na tela de PIN (com o PIN do Hil); os fluxos foram provados com o
+  `zwatcher-test`, que difere só na leitura dos argumentos.
+- Terminal do plano B (`zterm-run` com o zterm novo e o painel em `/root/boot-antigo/`): o painel antigo subiu e desenhou
+  pelo vigia, mas abrir o terminal por ele pediria o PIN do Hil, então não foi exercitado.
+- As somas dos binários entregues estão em `~/t211-backup/overlay-bin/MD5SUMS` (o `data/checksums.txt` só lista as imagens).
+- Vibração do alerta sentida no dedo; alertas de temperatura e de disco (só a bateria foi simulada).
+- Consumo sem carregador: a medida foi com o cabo ligado e a carga parada pelo 80/60 (acesa −431 a −483 mA, apagada
+  −282 a −296 mA depois de assentar; `current_now` muda devagar, então é só indicativo).
+- Boot com o relógio errado (o topo mostra `--:--`) e sem rede: coberto no servidor, não provocado no aparelho.
+- Coletor pendurado (`bluetoothctl`/`wpa_cli`/`tailscale` sem responder): o prazo de 8 s mata o grupo; não foi provocado.
+- Prazo de 2 s do terminal que não responde ao `O` (SIGKILL) e o `x` do zterm: cobertos na máquina de estados e no
+  teste de host do zterm, não provocados no aparelho.
+- Falha intermitente vista uma vez em `make -j4 -C tools/zwatcher test` (18/12): em 19/12 passaram 15 rodadas
+  seguidas com `make -B -j4` (recompila tudo) e mais 10 com `make -j4`. Não reproduzida; causa não achada.
+
+**Limites conhecidos desta entrega:**
+- Na tela de PIN a coleta pausa (o `zpingate` segura o laço); alertas novos aparecem depois do PIN ou quando a tela apaga.
+- O Power na tela de PIN apaga a tela e descarta o que foi digitado (de propósito).
+- A troca de PIN termina na tela inicial (não volta à Config com "PIN trocado"), e a primeira tela da troca diz só
+  "Digite o PIN" (é o PIN atual; depois vem "PIN atual certo: digite o novo").
+- Se o zwatcher cair no meio de um teste de hardware da Config, o `zhw`/`ztouch` daquele teste pode seguir até terminar
+  (só o `zcfg` tem PDEATHSIG; o `ZW_MATA_CONFIG` mata o grupo todo).
+- Barras do Wi-Fi pelos limiares do painel antigo (−55/−67/−75 dBm).
+- Os roteiros antigos `tools/zkbd/test/dev_*.sh` continuam parando quando há PIN no aparelho (de propósito); o roteiro
+  da tela nova é `tools/zwatcher/test/dev_zwatcher.sh`, que nunca toca no PIN do Hil.
+
+**Deferidos do desenvolvimento (ledger `.superpowers/sdd/2026-12-18-tela-dispositivo/progress.md`):**
+- T1: contador de rede de 32 bits que volta; `iowait` que volta mostra `--` por um ciclo; os nós de `/proc` e `/sys`
+  agora foram vistos no aparelho (CPU, RAM, disco, dados, bateria, temperatura, rede, ligado há aparecem com valor).
+- T2: alerta pendente pisca ao apagar (aceito).
+- T3: recorte do chamador descartado; disco de dados sem nível (só texto); o lote copia o retângulo envolvente.
+  Custo no A9: medido (51 a 58 ms a tela inteira).
+- T4: tique −1 com o dedo pressionado logo após abrir (sem risco: contato sem tracking id); o zterm depende de `../zwatcher`.
+- T5: o `o` pode se perder se o pipe de eventos encher. O KEY_BACK no zterm foi provado no aparelho.
 
 ## Teclado virtual e terminal (estado em 18/12/2026)
 
@@ -176,3 +225,10 @@ popup cortado e lento (I2: um quadro só, build com o FPU); trava por inatividad
 - Toque no exato momento em que a trava por inatividade dispara pode cair na tela do PIN; se cair no ESC, o terminal e o shell são encerrados. Janela curta, achado por leitura, não reproduzido. Contorno: `travar_min=0`. Correção prevista: não travar com toque pendente e ignorar o dedo que já estava na tela.
 - Na trava, falha de toque ou `/etc/zterm` sem escrita encerra o terminal só com linha no log, sem aviso na tela.
 - A ligação da trava dentro do `zterm.c` não tem teste no servidor (só as funções de `ztrava.c`).
+
+### Revisão final da tela Dispositivo (19/12): liberou o reinício, corrigir antes do merge
+
+- Se o toque não abrir ou o PIN não puder ser lido, a tela de PIN fica num laço que não lê o Power (só SSH: `sh /root/boot-antigo/voltar.sh`).
+- Se o `zwatcher` cair com a tela apagada, a luz acende por 1 a 3 s sobre o último quadro, antes de o bloqueio ser redesenhado.
+- Na tela de PIN, segurar o Power para desligar leva cerca de 5 s em vez de 2 (causa não isolada).
+- Não há vigia de travamento: `zwatcher` travado sem cair deixa o Power sem efeito (o desligamento forçado do aparelho continua).

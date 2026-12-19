@@ -2,10 +2,10 @@
  * Grade de 10 testes com estado (ok / falhou / nao testado / requer Android).
  * Toque abre o teste; testes subjetivos perguntam "Funcionou?" e guardam a
  * resposta com a data em /var/lib/ztest/<teste>. Bateria, Wi-Fi e Bluetooth
- * abrem telas de valores ao vivo. Sai por SAIR, Home ou 2 min parado.
+ * abrem telas de valores ao vivo. Sai por SAIR, Voltar, Home ou 2 min parado.
  * Bloco TECLADO (embaixo): vibrar= e numfmt= de /etc/zterm/zterm.conf, e PIN (troca):
- * sai com codigo 3 e quem chama (zcfg-run) roda zterm-run trocar-pin e reabre a tela.
- * Quem chama (zcfg-run) para o painel antes e o religa depois. */
+ * sai com codigo 3. Quem chama e o zwatcher (Tela Dispositivo): ele mostra a tela de PIN em modo troca e volta
+ * a tela inicial. No conjunto antigo (plano B), o zcfg-run roda zterm-run trocar-pin e reabre a tela. */
 #include "zfb.h"
 #include "zconf.h"
 #include "znumst.h"
@@ -127,6 +127,7 @@ static void kb_aviso(int code){
   else if(code==2) snprintf(kmsg,sizeof kmsg,"PIN não foi trocado: tempo esgotado");
   else if(code==3) snprintf(kmsg,sizeof kmsg,"PIN não foi trocado: não gravei o novo");
   else if(code==4) snprintf(kmsg,sizeof kmsg,"PIN não foi trocado: sem escrita");
+  else if(code==5) snprintf(kmsg,sizeof kmsg,"PIN não foi trocado: não consegui ler o PIN");
   else snprintf(kmsg,sizeof kmsg,"PIN não foi trocado (código %d)",code);
   kmsg_on=1;
 }
@@ -230,7 +231,7 @@ int main(int argc,char**argv){
     if(!e && kmsg_on){ kmsg_on=0; kmsg[0]=0; kb_block(); continue; }   /* aviso da troca: 3 s */
     if(!e) break;                                            /* 2 min parado: volta ao painel */
     if(kmsg_on){ kmsg_on=0; kmsg[0]=0; kb_block(); }         /* qualquer toque apaga o aviso */
-    if(e==2){ if(code==KEY_HOMEPAGE||code==KEY_HOME) break; continue; }
+    if(e==2){ if(code==KEY_HOMEPAGE||code==KEY_HOME||code==KEY_BACK) break; continue; }   /* Voltar: tela inicial */
     if(is_sair(x,y)) break;
     int hit=-1; for(int i=0;i<10;i++) if(in(x,y,tx(i),ty(i),184,168)) hit=i;
     if(hit<0){ int k=kb_at(x,y); if(k==KB_SOM) continue; if(k>=0){ kb_tap(k); if(want_pin) break; } continue; }
