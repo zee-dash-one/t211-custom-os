@@ -89,21 +89,27 @@ static void testa_formatos(void) {
     CHECA(zhome_fmt_pct(b, sizeof b, -1) > 0 && strcmp(b, "--") == 0);
     CHECA(zhome_fmt_pct(b, sizeof b, 28) > 0 && strcmp(b, "28%") == 0);
     CHECA(zhome_fmt_pct(b, sizeof b, 100) > 0 && strcmp(b, "100%") == 0);
-    CHECA(zhome_fmt_bytes(b, sizeof b, 1536) > 0 && strcmp(b, "1.50 KB") == 0);
+    CHECA(zhome_fmt_bytes(b, sizeof b, 1536) > 0 && strcmp(b, "1.54 KB") == 0);
     CHECA(zhome_fmt_bytes(b, sizeof b, 0) > 0 && strcmp(b, "0.00 B") == 0);
-    CHECA(zhome_fmt_bytes(b, sizeof b, ULLONG_MAX) > 0 && strcmp(b, "16777216 TB") == 0);
+    CHECA(zhome_fmt_bytes(b, sizeof b, ULLONG_MAX) > 0 && strcmp(b, "18446744 TB") == 0);
+    CHECA(zhome_fmt_bytes(b, sizeof b, 1000000000ULL) > 0 && strcmp(b, "1.00 GB") == 0);
     CHECA(zhome_fmt_ligado(b, sizeof b, -1) == -1);
     CHECA(zhome_fmt_ligado(b, sizeof b, 59) > 0 && strcmp(b, "0min") == 0);
     CHECA(zhome_fmt_ligado(b, sizeof b, 3700) > 0 && strcmp(b, "1h 1min") == 0);
     CHECA(zhome_fmt_ligado(b, sizeof b, 90061) > 0 && strcmp(b, "1d 1h") == 0);
     CHECA(zhome_fmt_rede(b, sizeof b, 4280000000ULL, 1370000000ULL) > 0);
-    CHECA(strcmp(b, "↓ 3.99 GB ↑ 1.28 GB") == 0);
+    CHECA(strcmp(b, "↓ 4.28 GB ↑ 1.37 GB") == 0);
     /* a rede em TB, no pior caso, ainda cabe na caixa do cartao (187 px de texto) em 9 px */
     CHECA(zhome_fmt_rede(b, sizeof b, ULLONG_MAX, ULLONG_MAX) > 0);
+    CHECA(strcmp(b, "↓ 18446744 TB ↑ 18446744 TB") == 0);
     CHECA(zfont_text_w(9, b) <= 187);
     CHECA(zfont_text_w(13, b) <= 187 || zfont_text_w(12, b) <= 187 || zfont_text_w(11, b) <= 187);
+    CHECA(zhome_fmt_temp(b, sizeof b, 396) > 0 && strcmp(b, "39 °C") == 0);   /* trunca, nao arredonda */
+    CHECA(zhome_fmt_temp(b, sizeof b, 405) > 0 && strcmp(b, "40 °C") == 0);
+    CHECA(zhome_fmt_temp(b, sizeof b, -1) > 0 && strcmp(b, "--") == 0);
     /* buffer pequeno: nao escreve estouro, devolve erro */
     CHECA(zhome_fmt_rede(b, 4, 1, 1) == -1);
+    CHECA(zhome_fmt_bytes(b, sizeof b, 999) > 0 && strcmp(b, "999 B") == 0);
 }
 
 /* ---------- redesenho parcial ---------- */
@@ -275,6 +281,152 @@ static void testa_extremos(void) {
     zui_close();
 }
 
+
+/* ---------- quadro x fb: o fb recebe o quadro inteiro quando tudo=1 ---------- */
+
+static unsigned char FB[4096 * H];
+
+static int fb_igual_quadro(void) {
+    int diff = 0;
+    for (int y = 0; y < H; y++)
+        for (int x = 0; x < W; x++) {
+            uint32_t c = zui_get(x, y);
+            const unsigned char *p = FB + y * 4096 + x * 4;
+            if (p[0] != (c & 0xff) || p[1] != ((c >> 8) & 0xff) || p[2] != ((c >> 16) & 0xff)) diff++;
+        }
+    return diff;
+}
+
+static void testa_fb(void) {
+    zsys z = normal(), z2;
+    zhome_extra e = extra_ok();
+    memset(FB, 0x55, sizeof FB);
+    zui_open_fake(W, H, FB, 4096);
+    zhome_extra_set(&e);
+    zhome_desenha(&z, &LIM, 1);
+    CHECA(fb_igual_quadro() == 0);           /* abas, topo, painel e logo chegam ao fb */
+    z2 = z;
+    z2.cpu = 55;
+    zhome_desenha(&z2, &LIM, 0);
+    CHECA(fb_igual_quadro() == 0);           /* parcial: so o cartao da CPU */
+    zhome_desenha(&z2, &LIM, 1);
+    CHECA(fb_igual_quadro() == 0);
+    zui_close();
+}
+
+/* ---------- pilula e arco por cartao (cor, palavra e posicao) ---------- */
+
+#define COR_OK 0x34d39au
+#define COR_ATENC 0xf5cc2fu
+#define COR_PERIGO 0xd93526u
+#define COR_TRILHO 0x2a2c3au
+
+/* a borda da pilula e a cor do nivel com alfa 0,33 sobre o painel: compara a mistura exata (+-3) */
+static int mistura_igual(uint32_t pixel, uint32_t bg, uint32_t cor) {
+    for (int sh = 0; sh < 24; sh += 8) {
+        int b = (int)((bg >> sh) & 255), c = (int)((cor >> sh) & 255), p = (int)((pixel >> sh) & 255);
+        int esp = b + (int)(0.33 * (c - b) + (c >= b ? 0.5 : -0.5));
+        if (p < esp - 3 || p > esp + 3) return 0;
+    }
+    return 1;
+}
+
+/* geometria do medidor i (mesma de zhome.c: svg 230 escalado para 236) */
+static void geo(int i, double *cx, double *cy, double *R) {
+    double s = 236.0 / 230.0;
+    *cx = CARTOES[C_CPU + i].x + 115 * s;
+    *cy = 111 + 120 * s;
+    *R = 90 * s;
+}
+
+static uint32_t ponto(int i, double graus) {
+    double cx, cy, R, rad = graus * 3.14159265358979 / 180;
+    geo(i, &cx, &cy, &R);
+    return zui_get((int)(cx + R * cos(rad)), (int)(cy - R * sin(rad)));
+}
+
+/* o arco de v% (de 180 graus ate 180 - 1,8 v) tem a cor do nivel no meio e trilho depois do fim */
+static void checa_arco(int i, int v, uint32_t cor) {
+    if (v > 0) CHECA(ponto(i, 180.0 - 0.9 * v) == cor);
+    if (v < 95) CHECA(ponto(i, 180.0 - 1.8 * v - 8) == COR_TRILHO);
+}
+
+/* pilula: largura = texto "simbolo palavra" + 18, borda na cor do nivel (nao so proxima) */
+static void checa_pilula(int i, const char *est, uint32_t cor_esperada) {
+    const zrect r = CARTOES[C_CPU + i];
+    int row = r.y + 161 + 10, x0 = -1, x1 = -1;
+    uint32_t bg = zui_get(r.x + 2, row);
+    for (int x = r.x; x < r.x + r.w; x++)
+        if (zui_get(x, row) != bg) { x0 = x; break; }
+    for (int x = r.x + r.w - 1; x >= r.x; x--)
+        if (zui_get(x, row) != bg) { x1 = x; break; }
+    CHECA(x0 >= 0 && x1 > x0);
+    if (x0 < 0 || x1 <= x0) return;
+    CHECA(x1 - x0 + 1 == zfont_text_w(12, est) + 18);
+    CHECA(mistura_igual(zui_get(x0, row), bg, cor_esperada));
+}
+
+static void testa_pilulas_e_arcos(void) {
+    zsys z = normal();
+    zhome_extra e = extra_ok();
+    zui_open_mem(W, H);
+    zhome_extra_set(&e);
+    /* normal: CPU 28, RAM 61, DISCO 47, BATERIA 76 (todos OK) */
+    zhome_desenha(&z, &LIM, 1);
+    checa_pilula(0, "✓ OK", COR_OK);
+    checa_pilula(1, "✓ OK", COR_OK);
+    checa_pilula(2, "✓ OK", COR_OK);
+    checa_pilula(3, "✓ OK", COR_OK);
+    checa_arco(0, 28, COR_OK);
+    checa_arco(1, 61, COR_OK);          /* RAM nao invertida: 61% cheio, nao 39% */
+    checa_arco(2, 47, COR_OK);
+    checa_arco(3, 76, COR_OK);          /* bateria cheia e verde */
+    /* alerta: CPU 74 atencao, RAM 93 perigo, DISCO 85 atencao, BATERIA 9 perigo */
+    z.cpu = 74; z.ram = 93; z.disco = 85; z.bateria = 9;
+    zhome_desenha(&z, &LIM, 0);
+    checa_pilula(0, "△ Atenção", COR_ATENC);
+    checa_pilula(1, "× Perigo", COR_PERIGO);
+    checa_pilula(2, "△ Atenção", COR_ATENC);
+    checa_pilula(3, "× Perigo", COR_PERIGO);
+    checa_arco(0, 74, COR_ATENC);
+    checa_arco(1, 93, COR_PERIGO);
+    checa_arco(3, 9, COR_PERIGO);
+    /* 0% e 100%: sem progresso e progresso cheio */
+    z.cpu = 0; z.ram = 100; z.disco = -1; z.bateria = 100;
+    zhome_desenha(&z, &LIM, 0);
+    CHECA(ponto(0, 90) == COR_TRILHO);
+    CHECA(ponto(1, 1) == COR_PERIGO);  /* RAM 100% e perigo, o progresso e vermelho */
+    CHECA(ponto(3, 90) == COR_OK);
+    /* sem dado: pilula neutra e nenhum progresso */
+    checa_pilula(2, "-- sem dado", 0x858196u);
+    CHECA(ponto(2, 90) == COR_TRILHO);
+    zui_close();
+}
+
+/* bateria carregando e na tomada: texto pequeno ao lado de BATERIA (muda so esse cartao) */
+static void testa_bateria_estado(void) {
+    zsys a = normal(), b;
+    zhome_extra e = extra_ok();
+    int total = 0;
+    zui_open_mem(W, H);
+    zhome_extra_set(&e);
+    zhome_desenha(&a, &LIM, 1);
+    tira(snap_a);
+    b = a;
+    b.carregando = 1;
+    zhome_desenha(&b, &LIM, 0);
+    tira(snap_b);
+    CHECA(mudou_so_em(snap_a, snap_b, &CARTOES[C_BAT], 1, &total) == 0);
+    CHECA(total > 0);
+    b = a;
+    b.na_tomada = 1;
+    zhome_desenha(&b, &LIM, 0);
+    tira(snap_c);
+    CHECA(mudou_so_em(snap_a, snap_c, &CARTOES[C_BAT], 1, &total) == 0);
+    CHECA(total > 0);
+    zui_close();
+}
+
 int main(void) {
     carrega_fontes();
     testa_formatos();
@@ -283,6 +435,9 @@ int main(void) {
     testa_sem_dado();
     testa_toque();
     testa_extremos();
+    testa_fb();
+    testa_pilulas_e_arcos();
+    testa_bateria_estado();
     zfont_close();
     printf("zhome: %d checagens, %d falhas\n", checks_n, fails_n);
     return fails_n ? 1 : 0;

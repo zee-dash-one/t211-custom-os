@@ -23,7 +23,9 @@ typedef struct zhome_extra {
 } zhome_extra;
 
 void zhome_extra_set(const zhome_extra *e);
-/* Desenha a tela. tudo=1 repinta o quadro inteiro; tudo=0 repinta so os cartoes que mudaram. */
+/* Desenha a tela. tudo=1 repinta o quadro inteiro e copia a tela toda para o fb; tudo=0 repinta so os
+ * cartoes que mudaram. O zwatcher DEVE chamar tudo=1 ao voltar de qualquer outra tela (terminal, Config,
+ * tela de PIN, tela apagada): o fb guarda o que o outro programa desenhou por cima. */
 void zhome_desenha(const zsys *z, const zlimiar *l, int tudo);
 /* Que alvo esta em (x,y): TERMINAL (aba), CONFIG (engrenagem, 44x44), ou nada. Abas apagadas nao respondem. */
 zhome_alvo zhome_toque(int x, int y);
@@ -32,6 +34,7 @@ zhome_alvo zhome_toque(int x, int y);
 int zhome_fmt_bytes(char *dst, size_t n, unsigned long long b);
 int zhome_fmt_ligado(char *dst, size_t n, long long s);
 int zhome_fmt_rede(char *dst, size_t n, unsigned long long rx, unsigned long long tx);
+int zhome_fmt_temp(char *dst, size_t n, int decimos_c);   /* "NN °C" truncado, ou "--" */
 /* "NN%" ou "--" (sem dado). */
 int zhome_fmt_pct(char *dst, size_t n, int v);
 

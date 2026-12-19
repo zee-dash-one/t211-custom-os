@@ -93,13 +93,21 @@ int zhome_fmt_pct(char *dst, size_t n, int v) {
     return (k < 0 || (size_t)k >= n) ? -1 : k;
 }
 
+/* base 1000 (como o rotulo do mockup e das operadoras): 1 KB = 1000 B */
 int zhome_fmt_bytes(char *dst, size_t n, unsigned long long b) {
     static const char *const UN[] = {"B", "KB", "MB", "GB", "TB"};
     double v = (double)b;
     int i = 0, prec, k;
-    while (v >= 1024.0 && i < 4) { v /= 1024.0; i++; }
+    while (v >= 1000.0 && i < 4) { v /= 1000.0; i++; }
     prec = v < 10 ? 2 : v < 100 ? 1 : 0;
     k = snprintf(dst, n, "%.*f %s", prec, v, UN[i]);
+    return (k < 0 || (size_t)k >= n) ? -1 : k;
+}
+
+int zhome_fmt_temp(char *dst, size_t n, int decimos_c) {
+    int k;
+    if (decimos_c < 0) k = snprintf(dst, n, "--");
+    else k = snprintf(dst, n, "%d °C", decimos_c / 10);   /* trunca: 39,6 vira 39 */
     return (k < 0 || (size_t)k >= n) ? -1 : k;
 }
 
@@ -527,6 +535,8 @@ static void monta(const zsys *z, const zlimiar *l, const zhome_extra *e, zh_st s
 
     s[CD_BAT].valor = z->bateria; s[CD_BAT].nivel = zsys_avalia(z, l, ZI_BATERIA);
     zhome_fmt_pct(s[CD_BAT].txt[0], 40, z->bateria);
+    if (z->carregando) snprintf(s[CD_BAT].txt[1], 40, "carregando");
+    else if (z->na_tomada) snprintf(s[CD_BAT].txt[1], 40, "na tomada");
 
     if (z->rede_ok && zhome_fmt_rede(s[CD_REDE].txt[0], 40, z->rx, z->tx) >= 0) {
         s[CD_REDE].nivel = ZN_OK;
@@ -538,10 +548,8 @@ static void monta(const zsys *z, const zlimiar *l, const zhome_extra *e, zh_st s
         s[CD_LIGADO].neutro = 1;
     } else snprintf(s[CD_LIGADO].txt[0], 40, "--");
 
-    if (z->temp_bat >= 0) {
-        snprintf(s[CD_TEMP].txt[0], 40, "%d °C", (z->temp_bat + 5) / 10);
-        s[CD_TEMP].nivel = zsys_avalia(z, l, ZI_TEMP);
-    } else snprintf(s[CD_TEMP].txt[0], 40, "--");
+    zhome_fmt_temp(s[CD_TEMP].txt[0], 40, z->temp_bat);
+    s[CD_TEMP].nivel = zsys_avalia(z, l, ZI_TEMP);
 
     if (e->tailnet == 1) {
         snprintf(s[CD_TAILNET].txt[0], 40, "✓");
@@ -558,6 +566,7 @@ void zhome_desenha(const zsys *z, const zlimiar *l, int tudo) {
     zui_lote_inicio();
     if (tudo) {
         pinta_fixo();
+        zui_flush((zrect){0, 0, 1024, 600});   /* o fb recebe a tela toda, nao so os cartoes */
         for (int i = 0; i < CD_N; i++) cache_ok[i] = 0;
     }
     for (int i = 0; i < CD_N; i++) {
