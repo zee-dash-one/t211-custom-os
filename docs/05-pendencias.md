@@ -225,3 +225,10 @@ popup cortado e lento (I2: um quadro só, build com o FPU); trava por inatividad
 - Toque no exato momento em que a trava por inatividade dispara pode cair na tela do PIN; se cair no ESC, o terminal e o shell são encerrados. Janela curta, achado por leitura, não reproduzido. Contorno: `travar_min=0`. Correção prevista: não travar com toque pendente e ignorar o dedo que já estava na tela.
 - Na trava, falha de toque ou `/etc/zterm` sem escrita encerra o terminal só com linha no log, sem aviso na tela.
 - A ligação da trava dentro do `zterm.c` não tem teste no servidor (só as funções de `ztrava.c`).
+
+### Revisão final da tela Dispositivo (19/12): liberou o reinício, corrigir antes do merge
+
+- Se o toque não abrir ou o PIN não puder ser lido, a tela de PIN fica num laço que não lê o Power (só SSH: `sh /root/boot-antigo/voltar.sh`).
+- Se o `zwatcher` cair com a tela apagada, a luz acende por 1 a 3 s sobre o último quadro, antes de o bloqueio ser redesenhado.
+- Na tela de PIN, segurar o Power para desligar leva cerca de 5 s em vez de 2 (causa não isolada).
+- Não há vigia de travamento: `zwatcher` travado sem cair deixa o Power sem efeito (o desligamento forçado do aparelho continua).
