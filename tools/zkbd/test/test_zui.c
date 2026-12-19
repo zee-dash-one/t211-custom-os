@@ -184,9 +184,31 @@ static void test_lote(void)
     zui_open_mem(W, H);
 }
 
+/* zui_mudo (zterm oculto): nenhum caminho ao fb (flush simples, lote e fim de lote) copia com mudo ligado */
+static void test_mudo(void)
+{
+    static unsigned char fbt[W * H * 4];
+    zrect r = {10, 10, 40, 30};
+    memset(fbt, 0, sizeof fbt);
+    zui_open_fake(W, H, fbt, W * 4);
+    zui_mudo(1);
+    zui_fill(r, 0xff0000u);
+    zui_flush(r);
+    zui_lote_inicio();
+    zui_flush(r);
+    zui_lote_fim();
+    CHECK(fbt[(12 * W + 12) * 4] == 0 && fbt[(12 * W + 12) * 4 + 2] == 0);   /* o fb continua zero */
+    zui_mudo(0);
+    zui_flush(r);
+    CHECK(fbt[(12 * W + 12) * 4 + 2] == 0xff);                               /* com mudo desligado, copia */
+    zui_mudo(0);
+    zui_open_mem(W, H);
+}
+
 int main(void)
 {
     zui_open_mem(W, H);
+    test_mudo();
     test_rrect_igual();
     test_rrect_furo();
     test_lote();

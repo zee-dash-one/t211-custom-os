@@ -45,7 +45,7 @@ typedef enum {
     ZV_POWER_APERTA,    /* event1 valor 1. Repeticao com o botao ja apertado nao muda nada. */
     ZV_POWER_SOLTA,     /* event1 valor 0. Sem aperto visto (boot com o botao apertado) e ignorado. */
     ZV_TICK,            /* relogio periodico: desligar de 2000 ms enquanto apertado, e ocioso. */
-    ZV_TERM_ATIVIDADE,  /* tecla ou saida de dado do terminal. Atividade so com o terminal na tela. */
+    ZV_TERM_ATIVIDADE,  /* toque aceito no terminal (Ruling 8: SO toque; saida do shell nao e atividade). So com o terminal na tela. */
     ZV_TERM_SAIDA,      /* shell saiu sozinho (exit). NAO e atividade. */
     ZV_CFG_SAIU,        /* Config saiu sozinha, ou foi morta (confirmacao). */
     ZV_CFG_TROCA_PIN,   /* Config pediu troca de PIN: mata a Config e vai a tela de PIN em modo troca. */

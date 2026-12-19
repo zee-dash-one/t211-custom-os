@@ -13,7 +13,6 @@ int zf_cmd(zf_st *s, int c)
         int a = ZF_A_O;
         if (s->visivel) a |= ZF_A_OCULTA;
         s->visivel = 0;
-        s->ignora = 0;
         return a;
     }
     return 0;
@@ -23,30 +22,18 @@ int zf_voltar(zf_st *s)
 {
     if (!s->visivel) return 0;
     s->visivel = 0;
-    s->ignora = 0;
     return ZF_A_OCULTA | ZF_A_V;
 }
 
-void zf_mostrou(zf_st *s, int dedo)
+void zf_mostrou(zf_st *s)
 {
     s->visivel = 1;
-    s->ignora = dedo ? 1 : 0;
 }
 
-void zf_falhou(zf_st *s)
+int zf_falhou(zf_st *s)
 {
     s->visivel = 0;
-    s->ignora = 0;
-}
-
-int zf_toque_passa(zf_st *s, int down)
-{
-    if (!s->visivel) return 0;
-    if (s->ignora) {
-        if (down == 0) s->ignora = 0;   /* soltou o toque antigo: a partir daqui o toque e novo */
-        return 0;
-    }
-    return 1;
+    return ZF_A_X;
 }
 
 int zf_atividade(zf_st *s, long long now_ms)

@@ -1651,29 +1651,64 @@ static int start_shell(const char *shell)
 }
 
 /* ---- modo --filho (Tela Dispositivo): o zwatcher e o dono do aparelho. Sem PIN, sem trava: o zwatcher bloqueia.
-   Nasce oculto (nada desenhado, toque solto). Protocolo em zfilho.h. Os dois fds sao herdados do zwatcher: pipes
-   validados (S_ISFIFO, sentido certo, sem 0/1/2) e marcados CLOEXEC; child_exec fecha os demais fds no shell. */
+   Nasce oculto (nada desenhado, toque solto, fb intocado; o fb so e aberto no primeiro 'M'). Protocolo em zfilho.h.
+   Os dois fds sao herdados do zwatcher: pipes validados (S_ISFIFO, sentido certo) e marcados CLOEXEC; os demais
+   fds (3..1023) sao fechados antes de tudo; child_exec fecha tudo no shell. */
 static zf_st zf;
 static int fd_evt = -1;
+static int quadro_aberto;         /* o fb so e aberto no primeiro 'M' (nascer oculto nao toca no fb) */
+static int filho_eof;             /* EOF/erro no fd_cmd: pinta de preto antes de sair (so se visivel) */
+
+#ifdef ZTERM_TEST
+/* teste de host: fb em memoria; SIGUSR1 despeja o fb em ZTERM_TESTE_FB_OUT (e no fim, se houver) */
+static unsigned char fb_teste[FB_W * FB_H * 4];
+static volatile sig_atomic_t dump_pedido;
+static void on_dump(int sig) { (void)sig; dump_pedido = 1; }
+static void dump_fb(void)
+{
+    const char *p = getenv("ZTERM_TESTE_FB_OUT");
+    FILE *f = p ? fopen(p, "wb") : NULL;
+    if (!f) return;
+    fwrite(fb_teste, 1, sizeof fb_teste, f);
+    fclose(f);
+}
+#endif
 
 static void evt_envia(char c)
 {
-    /* sem SIGPIPE (ignorado no main): zwatcher que sumiu aparece como EOF no fd_cmd; aqui so se perde o byte */
-    if (write(fd_evt, &c, 1) < 0) { /* o zwatcher vera o fim do pipe pelo fd_cmd */ }
+    /* fd de evento sem bloqueio: zwatcher que nao le nao trava o zterm (o byte se perde); o fim do pipe aparece
+       como EOF no fd_cmd */
+    if (write(fd_evt, &c, 1) < 0) { /* o zwatcher vera o fim pelo fd_cmd */ }
 }
 
-/* mostra: abre o toque (grab), redesenha a tela inteira. Sem toque no aparelho, segue oculto (nada e desenhado) */
+/* abre o toque (grab exigido). 1 = ok. Teste de host: ZTERM_TESTE_SEM_TOQUE finge o toque (sem /dev/input) */
+static int abre_toque(void)
+{
+#ifdef ZTERM_TEST
+    if (getenv("ZTERM_TESTE_SEM_TOQUE")) return 1;
+#endif
+    return zinput_open2(1, 1) == 0;
+}
+
+/* mostra: abre o fb (primeira vez), o toque (grab) e redesenha a tela inteira. Sem toque: 'x' e segue oculto */
 static void filho_mostra(void)
 {
-    int dedo;
-    if (zinput_open(1)) {
+    if (!quadro_aberto) {
+#ifdef ZTERM_TEST
+        if (getenv("ZTERM_TESTE_FB_MEM")) zui_open_fake(FB_W, FB_H, fb_teste, FB_W * 4);
+        else
+#endif
+        zui_open();
+        quadro_aberto = 1;
+    }
+    if (!abre_toque()) {
         zlog_falha("--filho: sem toque ao mostrar: segue oculto");
+        evt_envia(ZF_EVT_NAO_MOSTROU);
         zf_falhou(&zf);
         return;
     }
-    dedo = zinput_tem_dedo();
     zui_mudo(0);
-    zf_mostrou(&zf, dedo);
+    zf_mostrou(&zf);
     tela_inteira();
     zui_flush((zrect){0, 0, FB_W, FB_H});
     last_draw = zinput_now_ms();
@@ -1686,6 +1721,13 @@ static void filho_aplica(int acoes)
         fecha_tudo();
         zinput_close();          /* solta o grab: o toque volta ao zwatcher */
         zui_mudo(1);             /* nada mais chega ao fb */
+#ifdef ZTERM_TEST
+        /* costura de teste: desenha uma marca depois de mudo; se o fb mudar, a mudez falhou */
+        if (getenv("ZTERM_TESTE_DESENHA_OCULTO")) {
+            zui_fill((zrect){0, 0, 100, 100}, 0xff0000u);
+            zui_flush((zrect){0, 0, 100, 100});
+        }
+#endif
     }
     if (acoes & ZF_A_MOSTRA) filho_mostra();
     if (acoes & ZF_A_O) evt_envia(ZF_EVT_OCULTO);
@@ -1701,22 +1743,15 @@ static int filho_comandos(int fd_cmd)
     int i;
     for (;;) {
         n = read(fd_cmd, b, sizeof b);
-        if (n == 0) return -1;
+        if (n == 0) { filho_eof = 1; return -1; }
         if (n < 0) {
             if (errno == EINTR) continue;
-            return errno == EAGAIN ? 0 : -1;
+            if (errno == EAGAIN) return 0;
+            filho_eof = 1;
+            return -1;
         }
         for (i = 0; i < (int)n; i++) filho_aplica(zf_cmd(&zf, (unsigned char)b[i]));   /* outro byte = 0 */
     }
-}
-
-/* teste de host: fb em memoria (o aparelho sempre tem /dev/fb0) */
-static void abre_quadro(void)
-{
-#ifdef ZTERM_TEST
-    if (getenv("ZTERM_TESTE_FB_MEM")) { zui_open_mem(FB_W, FB_H); return; }
-#endif
-    zui_open();
 }
 
 /* 0 = saiu por EOF no fd_cmd ou sinal; 1 = falha. O shell e morto antes de sair (nada fica na tela). */
@@ -1735,11 +1770,10 @@ static int filho_run(const char *shell, int fd_cmd)
     ch = zfont_line_h(TPX);
     if (cw < 1) cw = 1;
     if (ch < 1) ch = 1;
-    abre_quadro();
     zui_mudo(1);                     /* nasce oculto: nada no fb ate o 'M' */
     zkbd_init(&kst);
     if (start_shell(shell)) {
-        zui_close(); zfont_close();
+        zfont_close();
         return 1;
     }
     zf_init(&zf);
@@ -1749,7 +1783,10 @@ static int filho_run(const char *shell, int fd_cmd)
         long now;
         int zr;
         if (stop_flag) break;
-        if (filho_comandos(fd_cmd) < 0) break;   /* EOF: o zwatcher caiu, sai sem deixar nada na tela */
+#ifdef ZTERM_TEST
+        if (dump_pedido) { dump_pedido = 0; dump_fb(); }
+#endif
+        if (filho_comandos(fd_cmd) < 0) break;   /* EOF: o zwatcher caiu */
         if (child_gone()) break;
         if (zf.visivel) {
             zr = zinput_wait(&ev, master);       /* o tique de 100 ms tambem olha o fd_cmd */
@@ -1757,9 +1794,8 @@ static int filho_run(const char *shell, int fd_cmd)
             if (zr == 0 && zinput_back_tomou()) {
                 filho_aplica(zf_voltar(&zf));
             } else if (zr == 0 && ev.down != -1) {
-                int passa = zf_toque_passa(&zf, ev.down);
-                if (passa && ev.down == 1) filho_aplica(zf_atividade(&zf, zinput_now_ms()));
-                if (passa) on_touch(&ev);
+                if (ev.down == 1) filho_aplica(zf_atividade(&zf, ztrava_agora_ms()));
+                on_touch(&ev);
             } else if (zr == 1) {
                 if (read_master() < 0) break;
             }
@@ -1787,20 +1823,28 @@ static int filho_run(const char *shell, int fd_cmd)
         }
         flush_out();
     }
+    if (filho_eof && zf.visivel) {   /* o zwatcher caiu com o terminal na tela: nada de quadro antigo */
+        zui_fill((zrect){0, 0, FB_W, FB_H}, 0);
+        zui_flush((zrect){0, 0, FB_W, FB_H});
+    }
+#ifdef ZTERM_TEST
+    dump_fb();
+#endif
     zinput_close();
     end_child();
     if (master >= 0) close(master);
-    zui_close();
+    if (quadro_aberto) zui_close();
     zfont_close();
     vterm_free(vt);
     return rc;
 }
 
 /* valida os argumentos do --filho antes de qualquer abertura: fds inteiros, distintos, pipes (S_ISFIFO),
-   sentido certo (cmd so leitura, evt so escrita). Marca os dois CLOEXEC. 0 = ok; senao o motivo no stderr. */
+   sentido certo (cmd so leitura, evt so escrita). Marca os dois CLOEXEC e fecha os demais fds (3..1023).
+   0 = ok; senao o motivo no stderr. */
 static int filho_fds(const char *sc, const char *se, int *fd_cmd_out)
 {
-    int c, e, fl;
+    int c, e, fl, i;
     struct stat st;
     if (!zf_parse_fd(sc, &c) || !zf_parse_fd(se, &e) || !zf_fds_distintos(c, e)) {
         fprintf(stderr, "%s: --filho: fds invalidos\n", LOG_NAME);
@@ -1820,6 +1864,8 @@ static int filho_fds(const char *sc, const char *se, int *fd_cmd_out)
         fprintf(stderr, "%s: --filho: fd de evento sem escrita\n", LOG_NAME);
         return 1;
     }
+    for (i = 3; i < 1024; i++)
+        if (i != c && i != e) close(i);          /* fds herdados desconhecidos: fora */
     fcntl(c, F_SETFD, FD_CLOEXEC);
     fcntl(e, F_SETFD, FD_CLOEXEC);
     fcntl(c, F_SETFL, fcntl(c, F_GETFL) | O_NONBLOCK);
@@ -1877,6 +1923,11 @@ int main(int argc, char **argv)
 
     if (fc) {                         /* --filho: o zwatcher e o dono; sem PIN nem trava (ver filho_run) */
         int fd_cmd;
+#ifdef ZTERM_TEST
+        memset(&sa, 0, sizeof sa);   /* sigaction, nao signal(): o handler nao pode virar SIG_DFL na 1a vez */
+        sa.sa_handler = on_dump;
+        sigaction(SIGUSR1, &sa, NULL);
+#endif
         if (trocar || secs || !grab || trace) { usage(); return 2; }
         if (filho_fds(fc, fe, &fd_cmd)) return 2;
         return filho_run(shell, fd_cmd);

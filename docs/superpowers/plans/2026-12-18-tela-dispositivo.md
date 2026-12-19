@@ -58,8 +58,9 @@ título de alerta opcional e saída por evento externo (Power, ocioso).
 
 ### Task 5: Terminal como filho — `zterm.c`
 `zterm --filho <fd_cmd> <fd_evt>`: comandos `M` mostrar, `O` ocultar (responde `o` depois de parar de desenhar e soltar o
-toque); eventos `v` (Voltar: já ocultou), `a` (atividade, ≤1/s). Sem gate e sem trava nesse modo; EOF no `fd_cmd` encerra o
-shell. `ztrava` e `travar_min` saem.
+toque); eventos `v` (Voltar: já ocultou), `a` (atividade = só toque aceito, ≤1/s; Ruling 8: saída do shell não é
+atividade), `x` (não consegui mostrar: sem toque/grab; segue oculto, sem desenhar). `M` nasce oculto; o fb só é aberto no
+primeiro `M`. Sem gate e sem trava nesse modo; EOF no `fd_cmd` pinta a tela de preto (se visível) e encerra o shell.
 - [ ] Testes: protocolo (função pura); oculto não faz flush e continua lendo o pty; ao mostrar, tela inteira.
 
 ### Task 6: `zwatcher.c` + Config

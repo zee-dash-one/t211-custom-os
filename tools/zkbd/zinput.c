@@ -185,7 +185,17 @@ static int loadcal(double a[3], double b[3])
 
 /* Posicao atual de cada slot segundo o kernel (EVIOCGMTSLOTS). Sem isso, um toque novo que nao
    reenvia o Y (igual ao ultimo toque, p. ex. o ENTER antes do terminal abrir) sairia com Y = 0.
-   O id de rastreio tambem vem do kernel: um dedo ja posto nao gera TRACKING_ID novo no fd recem-aberto. */
+   O id de rastreio tambem vem do kernel: um dedo ja posto nao gera TRACKING_ID novo no fd recem-aberto.
+   O driver pode ter menos de 10 slots (BT532: 5): os que ele nao preenche ficam como estavam no vetor, por isso
+   o vetor de ids comeca em -1 (zero seria um dedo falso no slot 5..9). */
+/* ids de rastreio semeados: vals = n valores do kernel; slots que o driver nao preenche ficam -1 (parte pura, testada) */
+void zin_seed_ids(zin_state *s, const int *vals, int n)
+{
+    int i;
+    for (i = 0; i < 10; i++)
+        s->id[i] = i < n ? vals[i] : -1;
+}
+
 static void seed_slots(void)
 {
     static const int codes[3] = {ABS_MT_POSITION_X, ABS_MT_POSITION_Y, ABS_MT_TRACKING_ID};
@@ -196,20 +206,15 @@ static void seed_slots(void)
         v[0] = codes[k];
         if (ioctl(g.fd, EVIOCGMTSLOTS(sizeof v), v) < 0)
             return;                  /* sem o ioctl: fica como antes (zero) */
+        if (k == 2) {
+            zin_seed_ids(&g.z, v + 1, 10);
+            continue;
+        }
         for (i = 0; i < 10; i++) {
             if (k == 0) g.z.rx[i] = v[1 + i];
-            else if (k == 1) g.z.ry[i] = v[1 + i];
-            else g.z.id[i] = v[1 + i];
+            else g.z.ry[i] = v[1 + i];
         }
     }
-}
-
-int zinput_tem_dedo(void)
-{
-    int i;
-    for (i = 0; i < 10; i++)
-        if (g.z.id[i] >= 0) return 1;
-    return 0;
 }
 
 void zinput_voltar_on(int on)
@@ -227,6 +232,11 @@ int zinput_back_tomou(void)
 
 int zinput_open(int grab)
 {
+    return zinput_open2(grab, 0);
+}
+
+int zinput_open2(int grab, int exige)
+{
     double a[3], b[3];
 
     if (loadcal(a, b))
@@ -234,8 +244,11 @@ int zinput_open(int grab)
     g.fd = open(DEV, O_RDONLY | O_NONBLOCK);
     if (g.fd < 0)
         return -1;
-    if (grab)
-        ioctl(g.fd, EVIOCGRAB, 1);
+    if (grab && ioctl(g.fd, EVIOCGRAB, 1) < 0 && exige) {
+        close(g.fd);
+        g.fd = -1;
+        return -1;
+    }
     zin_init(&g.z, a, b);
     seed_slots();
     g.next_tick = zinput_now_ms();
@@ -299,6 +312,15 @@ int zinput_wait(ztouch *out, int xfd)
             return 0;
         }
         now = zinput_now_ms();
+        if (g.fd < 0) {                 /* sem aparelho (so teste de host): so o pty e o tique de 100 ms */
+            fd_set xs;
+            struct timeval t = {0, TICK_MS * 1000L};
+            FD_ZERO(&xs);
+            FD_SET(xfd, &xs);
+            if (select(xfd + 1, &xs, NULL, NULL, &t) > 0) return 1;
+            put(out, -1, 0, 0, zinput_now_ms());
+            return 0;
+        }
         if (zin_tick_due(now, g.next_tick, touch_ready()))
             return tick_now(now, out);
         FD_ZERO(&rs);

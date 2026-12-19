@@ -271,8 +271,10 @@ void zui_lote_inicio(void) {
     if (lote_n++ == 0) lote_tem = 0;
 }
 
+static int mudo;                 /* zui_mudo: 1 = nada chega ao fb (zterm oculto). Todo caminho ao fb passa por copia() */
+
 static void copia(zrect r) {
-    if (!fbmem || r.w <= 0 || r.h <= 0) return;
+    if (!fbmem || mudo || r.w <= 0 || r.h <= 0) return;
     for (int y = r.y; y < r.y + r.h; y++)
         memcpy(fbmem + (size_t)y * fbstride + r.x * 4, canvas + y * CW + r.x, (size_t)r.w * 4);
 }
@@ -285,12 +287,11 @@ void zui_lote_fim(void) {
     }
 }
 
-static int mudo;                 /* zui_mudo: 1 = nada chega ao fb (zterm oculto) */
 void zui_mudo(int on) { mudo = on ? 1 : 0; }
 
 void zui_flush(zrect r) {
     clip(&r);
-    if (mudo || r.w <= 0 || r.h <= 0) return;
+    if (r.w <= 0 || r.h <= 0) return;
     if (lote_n > 0) {
         if (!lote_tem) { lx0 = r.x; ly0 = r.y; lx1 = r.x + r.w; ly1 = r.y + r.h; lote_tem = 1; }
         else {

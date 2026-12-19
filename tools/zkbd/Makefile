@@ -87,9 +87,9 @@ build/test_zui: test/test_zui.c $(ZFONT_SRC) zfont.h zui.h vendor/stb_truetype.h
 	@mkdir -p build
 	$(CC) $(CFLAGS) $(SANFLAGS) -o $@ test/test_zui.c $(ZFONT_SRC) -lm
 
-build/test_zfilho: test/test_zfilho.c zfilho.c zfilho.h
+build/test_zfilho: test/test_zfilho.c zfilho.c zfilho.h ztrava.c ztrava.h zconf.c zconf.h
 	@mkdir -p build
-	$(CC) $(CFLAGS) $(SANFLAGS) -o $@ test/test_zfilho.c zfilho.c
+	$(CC) $(CFLAGS) $(SANFLAGS) -o $@ test/test_zfilho.c zfilho.c ztrava.c zconf.c
 
 build/test_ztrava: test/test_ztrava.c ztrava.c ztrava.h zconf.c zconf.h
 	@mkdir -p build

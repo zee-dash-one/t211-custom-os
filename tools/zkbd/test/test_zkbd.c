@@ -423,6 +423,23 @@ static int test_pin_sem_popup(void)
     return 0;
 }
 
+/* ids de rastreio semeados ao abrir (EVIOCGMTSLOTS): o driver com 5 slots deixa 5..9 sem preencher; esses
+   nao podem virar dedo (id 0 seria um toque falso) */
+static int test_seed_ids(void)
+{
+    zin_state z;
+    int vals[5] = {-1, 7, -1, -1, -1};
+    int i;
+    double a[3] = {1, 0, 0}, b[3] = {0, 1, 0};
+    zin_init(&z, a, b);
+    zin_seed_ids(&z, vals, 5);
+    CHECK(z.id[1] == 7 && z.id[0] == -1);
+    for (i = 5; i < 10; i++) CHECK(z.id[i] == -1);   /* slots que o driver nao tem: livres */
+    zin_seed_ids(&z, vals, 0);
+    for (i = 0; i < 10; i++) CHECK(z.id[i] == -1);
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 2 || zvar_load(argv[1]) != 0) {     /* variantes: popup de fn + toque (test_zkbd_cases) */
@@ -434,6 +451,7 @@ int main(int argc, char **argv)
     if (test_zkbd_real_path()) return 1;
     if (test_zkbd_cases()) return 1;
     if (test_pin_sem_popup()) return 1;
+    if (test_seed_ids()) return 1;
     printf("test_zkbd: %d checagens ok\n", n_ok);
     return 0;
 }
