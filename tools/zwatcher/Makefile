@@ -9,10 +9,10 @@ SANFLAGS = -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omi
 
 .PHONY: test arm shots clean
 
-test: build/test_zsys build/test_cabecalhos build/test_zestado build/test_zhome
-	./build/test_cabecalhos && ./build/test_zsys && ./build/test_zestado && ./build/test_zhome && echo "todos os testes passaram"
+test: build/test_zsys build/test_cabecalhos build/test_zestado build/test_zhome build/test_zpingate
+	./build/test_cabecalhos && ./build/test_zsys && ./build/test_zestado && ./build/test_zhome && ./build/test_zpingate && echo "todos os testes passaram"
 
-arm: build/arm/zsys.o build/arm/zconf.o build/arm/zestado.o build/arm/zhome.o
+arm: build/arm/zsys.o build/arm/zconf.o build/arm/zestado.o build/arm/zhome.o build/arm/zpingate.o
 
 # telas de exemplo para revisao (PNG em build/shots); roda no host
 shots: build/zhome_shot
@@ -54,6 +54,16 @@ build/arm/zhome.o: zhome.c zhome.h zsys.h ../zkbd/zui.h ../zkbd/zfont.h
 build/arm/zconf.o: ../zkbd/zconf.c ../zkbd/zconf.h
 	@mkdir -p build/arm
 	$(ARM) $(ARMFLAGS) -c -o $@ ../zkbd/zconf.c
+
+# zpingate: nucleo + E/S do PIN (zpin, zinput, zkbd, zui); o teste linka o mesmo conjunto do zkbd
+PG_SRC = ../zkbd/zpin.c ../zkbd/zinput.c ../zkbd/zkbd.c ../zkbd/zgest.c ../zkbd/zvar.c ../zkbd/zvib.c ../zkbd/zkbd_draw.c ../zkbd/zui.c ../zkbd/zfont.c
+build/test_zpingate: test/test_zpingate.c zpingate.c zpingate.h $(PG_SRC) ../zkbd/zpin.h ../zkbd/zinput.h ../zkbd/zkbd.h ../zkbd/zui.h ../zkbd/zfont.h
+	@mkdir -p build
+	$(CC) $(CFLAGS) $(SANFLAGS) -o $@ test/test_zpingate.c zpingate.c $(PG_SRC) -lm
+
+build/arm/zpingate.o: zpingate.c zpingate.h ../zkbd/zpin.h ../zkbd/zinput.h ../zkbd/zkbd.h ../zkbd/zui.h
+	@mkdir -p build/arm
+	$(ARM) $(ARMFLAGS) -c -o $@ zpingate.c
 
 clean:
 	rm -rf build

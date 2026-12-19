@@ -1,0 +1,457 @@
+/* Teste do nucleo zpingate (sem aparelho): E/S do PIN falsa com a semantica do zpin.
+ * Cada caso confere valores literais. Mutacoes: ver o relatorio da tarefa 4. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "zpingate.h"
+
+static int falhas;
+#define CHECK(c) do { if (!(c)) { fprintf(stderr, "FALHOU %s:%d: %s\n", __FILE__, __LINE__, #c); falhas++; } } while (0)
+
+/* ---- PIN falso (semantica do zpin_check/zpin_set/state/lock/fails) ---- */
+static struct {
+    int st;                 /* 0 ok, 1 sem PIN, 2 corrompido, 3 bloqueado */
+    char pin[13];
+    int fails, left;
+    int check_nowrite;      /* 1: zpin_check devolve -2 */
+    int set_fail;           /* 1: zpin_set falha */
+    int calls_set, calls_check;
+    char ultimo[13];        /* ultimo PIN enviado a check/set (so o teste ve) */
+} F;
+
+static int f_check(void *c, const char *p)
+{
+    (void)c;
+    F.calls_check++;
+    snprintf(F.ultimo, sizeof F.ultimo, "%s", p);
+    if (F.check_nowrite) return -2;
+    if (F.st == 3) return 3;
+    if (F.st == 1 || F.st == 2) return F.st;
+    if (strcmp(p, F.pin) == 0) { F.fails = 0; return 0; }
+    F.fails++;
+    if (F.fails >= 5) { F.st = 3; F.left = 30; }
+    return -1;
+}
+static int f_set(void *c, const char *p)
+{
+    (void)c;
+    F.calls_set++;
+    if (F.set_fail) return -1;
+    snprintf(F.pin, sizeof F.pin, "%s", p);
+    F.st = 0;
+    F.fails = 0;
+    return 0;
+}
+static int f_state(void *c) { (void)c; return F.st; }
+static int f_left(void *c) { (void)c; return F.st == 3 ? F.left : 0; }
+static int f_fails(void *c) { (void)c; return F.fails; }
+
+static const zpg_pin_ops OPS = {f_check, f_set, f_state, f_left, f_fails, NULL};
+
+static void reset_fake(int st, const char *pin)
+{
+    memset(&F, 0, sizeof F);
+    F.st = st;
+    if (pin) snprintf(F.pin, sizeof F.pin, "%s", pin);
+}
+
+/* ---- teclas ---- */
+static zkey dig(char c)
+{
+    zkey k;
+    memset(&k, 0, sizeof k);
+    k.cp = (unsigned char)c;
+    return k;
+}
+static zkey spec(int sp)
+{
+    zkey k;
+    memset(&k, 0, sizeof k);
+    k.special = sp;
+    return k;
+}
+static void digita(zpg_st *s, const char *t)
+{
+    for (; *t; t++) { zkey k = dig(*t); zpg_tecla(s, &k); }
+}
+static void enter(zpg_st *s) { zkey k = spec(ZS_ENTER); zpg_tecla(s, &k); }
+
+static zpingate_cfg cfg_base(zpg_modo m, int exige)
+{
+    zpingate_cfg c;
+    memset(&c, 0, sizeof c);
+    c.modo = m;
+    c.exige_pin = exige;
+    c.ext_fd = -1;
+    return c;
+}
+
+static void t_desbloquear_ok(void)
+{
+    zpg_st s;
+    zpingate_cfg c = cfg_base(ZPG_DESBLOQUEAR, 1);
+    reset_fake(0, "1234");
+    zpg_init(&s, &c, &OPS);
+    CHECK(!zpg_fim(&s));
+    digita(&s, "123");
+    enter(&s);                        /* 3 digitos: recado, limpa, sem enviar */
+    CHECK(!zpg_fim(&s));
+    CHECK(F.calls_check == 0);
+    CHECK(s.len == 0);
+    digita(&s, "1234");
+    enter(&s);
+    CHECK(zpg_fim(&s));
+    CHECK(s.res == ZPG_OK);
+    CHECK(F.calls_check == 1);
+    CHECK(strcmp(F.ultimo, "1234") == 0);
+    CHECK(F.calls_set == 0);
+}
+
+static void t_erros_e_bloqueio(void)
+{
+    zpg_st s;
+    zpg_view v;
+    int i;
+    zpingate_cfg c = cfg_base(ZPG_DESBLOQUEAR, 1);
+    reset_fake(0, "1234");
+    zpg_init(&s, &c, &OPS);
+    for (i = 0; i < 4; i++) { digita(&s, "0000"); enter(&s); }
+    CHECK(!zpg_fim(&s));
+    zpg_ver(&s, &v);
+    CHECK(strcmp(v.linha, "Erros: 4 de 5") == 0);
+    CHECK(strcmp(v.msg, "PIN errado") == 0);
+    digita(&s, "0000"); enter(&s);     /* 5o erro: bloqueia */
+    CHECK(!zpg_fim(&s));
+    zpg_ver(&s, &v);
+    CHECK(v.bloqueado == 1);
+    CHECK(strcmp(v.linha, "Bloqueado: aguarde 30 s") == 0);
+    digita(&s, "1234"); enter(&s);     /* bloqueado: o campo nao aceita nada */
+    CHECK(s.len == 0);
+    CHECK(F.calls_check == 5);
+    F.left = 0;                        /* acabou o bloqueio: volta a pedir (com o PIN certo) */
+    F.st = 0;
+    zpg_tique(&s);
+    zpg_ver(&s, &v);
+    CHECK(v.bloqueado == 0);
+    CHECK(strcmp(v.titulo, "Digite o PIN") == 0);
+    digita(&s, "1234"); enter(&s);
+    CHECK(zpg_fim(&s) && s.res == ZPG_OK);
+}
+
+static void t_sem_pin_exige_fecha(void)
+{
+    zpg_st s;
+    zpingate_cfg c = cfg_base(ZPG_DESBLOQUEAR, 1);
+    reset_fake(1, NULL);
+    zpg_init(&s, &c, &OPS);
+    CHECK(zpg_fim(&s));
+    CHECK(s.res == ZPG_FECHA);
+    CHECK(F.calls_set == 0);
+    CHECK(zpg_motivo(s.res) != NULL);
+}
+
+/* PIN apagado com a tela de desbloquear aberta: nunca vira criacao (exige_pin) */
+static void t_apagado_no_envio_fecha(void)
+{
+    zpg_st s;
+    zpingate_cfg c = cfg_base(ZPG_DESBLOQUEAR, 1);
+    reset_fake(0, "1234");
+    zpg_init(&s, &c, &OPS);
+    F.st = 1;                          /* o arquivo sumiu */
+    digita(&s, "1234"); enter(&s);
+    CHECK(zpg_fim(&s));
+    CHECK(s.res == ZPG_FECHA);
+    CHECK(F.calls_set == 0);
+    CHECK(s.tela != ZPG_T_CRIAR);
+}
+
+/* mesmo caso, mas com o bloqueio expirando e o PIN corrompido */
+static void t_apagado_no_bloqueio_fecha(void)
+{
+    zpg_st s;
+    zpingate_cfg c = cfg_base(ZPG_DESBLOQUEAR, 1);
+    reset_fake(3, "1234");
+    F.left = 1;
+    zpg_init(&s, &c, &OPS);
+    CHECK(!zpg_fim(&s));
+    F.left = 0;
+    F.st = 2;                          /* corrompido quando o bloqueio acaba */
+    zpg_tique(&s);
+    CHECK(zpg_fim(&s));
+    CHECK(s.res == ZPG_FECHA);
+    CHECK(F.calls_set == 0);
+}
+
+static void t_boot_sem_pin_cria(void)
+{
+    zpg_st s;
+    zpingate_cfg c = cfg_base(ZPG_DESBLOQUEAR, 0);
+    reset_fake(1, NULL);
+    zpg_init(&s, &c, &OPS);
+    CHECK(!zpg_fim(&s));
+    CHECK(s.tela == ZPG_T_CRIAR);
+    digita(&s, "5678"); enter(&s);
+    CHECK(!zpg_fim(&s));
+    digita(&s, "5678"); enter(&s);
+    CHECK(zpg_fim(&s) && s.res == ZPG_OK);
+    CHECK(F.calls_set == 1);
+    CHECK(strcmp(F.pin, "5678") == 0);
+}
+
+static void t_criar_confere_e_refaz(void)
+{
+    zpg_st s;
+    zpg_view v;
+    zpingate_cfg c = cfg_base(ZPG_CRIAR, 0);
+    reset_fake(1, NULL);
+    zpg_init(&s, &c, &OPS);
+    digita(&s, "1111"); enter(&s);
+    zpg_ver(&s, &v);
+    CHECK(strcmp(v.titulo, "Repita o PIN") == 0);
+    digita(&s, "1112"); enter(&s);
+    CHECK(!zpg_fim(&s));
+    CHECK(F.calls_set == 0);
+    zpg_ver(&s, &v);
+    CHECK(strcmp(v.msg, "Nao confere: comece de novo") == 0);
+    CHECK(strcmp(v.titulo, "Crie um PIN") == 0);
+    digita(&s, "2222"); enter(&s);
+    digita(&s, "2222"); enter(&s);
+    CHECK(s.res == ZPG_OK);
+    CHECK(strcmp(F.pin, "2222") == 0);
+}
+
+static void t_criar_com_pin_nao_sobrescreve(void)
+{
+    zpg_st s;
+    zpingate_cfg c = cfg_base(ZPG_CRIAR, 0);
+    reset_fake(0, "1234");
+    zpg_init(&s, &c, &OPS);
+    CHECK(s.tela == ZPG_T_PEDIR);      /* criar com PIN existente: pede o atual, nao grava */
+    CHECK(F.calls_set == 0);
+}
+
+static void t_gravar_falha(void)
+{
+    zpg_st s;
+    zpingate_cfg c = cfg_base(ZPG_CRIAR, 0);
+    reset_fake(1, NULL);
+    F.set_fail = 1;
+    zpg_init(&s, &c, &OPS);
+    digita(&s, "3333"); enter(&s);
+    digita(&s, "3333"); enter(&s);
+    CHECK(zpg_fim(&s) && s.res == ZPG_GRAVAR);
+    CHECK(zpg_motivo(s.res) != NULL);
+}
+
+static void t_sem_escrita(void)
+{
+    zpg_st s;
+    zpingate_cfg c = cfg_base(ZPG_DESBLOQUEAR, 1);
+    reset_fake(0, "1234");
+    F.check_nowrite = 1;
+    zpg_init(&s, &c, &OPS);
+    digita(&s, "1234"); enter(&s);
+    CHECK(zpg_fim(&s) && s.res == ZPG_SEMESCRITA);
+}
+
+static void t_esc(void)
+{
+    zpg_st s;
+    zpingate_cfg c = cfg_base(ZPG_DESBLOQUEAR, 1);
+    zkey esc = spec(ZS_ESC);
+    reset_fake(0, "1234");
+    zpg_init(&s, &c, &OPS);
+    zpg_tecla(&s, &esc);
+    CHECK(!zpg_fim(&s));               /* desbloquear: ESC nao sai */
+    c.esc_sai = 1;
+    zpg_init(&s, &c, &OPS);
+    zpg_tecla(&s, &esc);
+    CHECK(zpg_fim(&s) && s.res == ZPG_CANCEL);
+    c = cfg_base(ZPG_TROCAR, 0);
+    zpg_init(&s, &c, &OPS);
+    zpg_tecla(&s, &esc);
+    CHECK(zpg_fim(&s) && s.res == ZPG_CANCEL);
+    CHECK(strcmp(F.pin, "1234") == 0 && F.calls_set == 0);
+}
+
+static void t_trocar(void)
+{
+    zpg_st s;
+    zpg_view v;
+    zpingate_cfg c = cfg_base(ZPG_TROCAR, 0);
+    reset_fake(0, "1234");
+    zpg_init(&s, &c, &OPS);
+    digita(&s, "0000"); enter(&s);     /* PIN atual errado: segue na tela */
+    CHECK(!zpg_fim(&s) && F.calls_set == 0);
+    digita(&s, "1234"); enter(&s);     /* certo: pede o novo */
+    zpg_ver(&s, &v);
+    CHECK(strcmp(v.msg, "PIN atual certo: digite o novo") == 0);
+    CHECK(s.tela == ZPG_T_CRIAR);
+    digita(&s, "7777"); enter(&s);
+    digita(&s, "7777"); enter(&s);
+    CHECK(zpg_fim(&s) && s.res == ZPG_OK);
+    CHECK(strcmp(F.pin, "7777") == 0);
+}
+
+static void t_trocar_cancelar_mantem(void)
+{
+    zpg_st s;
+    zpingate_cfg c = cfg_base(ZPG_TROCAR, 0);
+    reset_fake(0, "1234");
+    zpg_init(&s, &c, &OPS);
+    digita(&s, "1234"); enter(&s);
+    digita(&s, "9999"); enter(&s);     /* novo gravado so depois de repetir */
+    CHECK(!zpg_fim(&s) && F.calls_set == 0);
+    zpg_sinal(&s, ZPG_SINAL_OCIOSO);
+    CHECK(zpg_fim(&s) && s.res == ZPG_OCIOSO);
+    CHECK(strcmp(F.pin, "1234") == 0);
+}
+
+static void t_teclas(void)
+{
+    zpg_st s;
+    zpg_view v;
+    zkey ok = spec(ZS_OK), bk = spec(ZS_BKSP), a = dig('a');
+    zpingate_cfg c = cfg_base(ZPG_DESBLOQUEAR, 1);
+    int i;
+    reset_fake(0, "1234");
+    zpg_init(&s, &c, &OPS);
+    zpg_tecla(&s, &a);                 /* letra: nada */
+    CHECK(s.len == 0);
+    digita(&s, "12");
+    zpg_tecla(&s, &bk);                /* "1" */
+    CHECK(s.len == 1);
+    digita(&s, "234");                 /* "1234" */
+    zpg_ver(&s, &v);
+    CHECK(v.pontos == 4);
+    zpg_tecla(&s, &ok);                /* ✓ OK = Enter */
+    CHECK(zpg_fim(&s) && s.res == ZPG_OK);
+    reset_fake(0, "123456789012");
+    zpg_init(&s, &c, &OPS);
+    for (i = 0; i < 20; i++) { zkey k = dig('1'); zpg_tecla(&s, &k); }
+    zpg_ver(&s, &v);
+    CHECK(v.pontos == ZPG_PIN_MAX);    /* 12 digitos no maximo */
+}
+
+static void t_toque_ignorado(void)
+{
+    zpg_st s;
+    zpingate_cfg c = cfg_base(ZPG_DESBLOQUEAR, 1);
+    reset_fake(0, "1234");
+    c.ignora_ate_soltar = 1;
+    zpg_init(&s, &c, &OPS);
+    CHECK(zpg_filtra_toque(&s, 1) == 1);   /* ainda preso: ignora */
+    CHECK(zpg_filtra_toque(&s, 1) == 1);
+    CHECK(zpg_filtra_toque(&s, 0) == 1);   /* soltou: ignora o soltar e libera */
+    CHECK(zpg_filtra_toque(&s, 1) == 0);   /* toque novo passa */
+    CHECK(zpg_filtra_toque(&s, 0) == 0);
+    c.ignora_ate_soltar = 0;
+    zpg_init(&s, &c, &OPS);
+    CHECK(zpg_filtra_toque(&s, 1) == 0);
+}
+
+static void t_sinais(void)
+{
+    zpg_st s;
+    zpingate_cfg c = cfg_base(ZPG_DESBLOQUEAR, 1);
+    reset_fake(0, "1234");
+    zpg_init(&s, &c, &OPS);
+    zpg_sinal(&s, ZPG_SINAL_EXTERNO);
+    CHECK(zpg_fim(&s) && s.res == ZPG_INTERROMPIDO);
+    zpg_init(&s, &c, &OPS);
+    zpg_sinal(&s, ZPG_SINAL_IO);
+    CHECK(zpg_fim(&s) && s.res == ZPG_IO);
+    CHECK(zpg_motivo(s.res) != NULL);
+    zpg_init(&s, &c, &OPS);
+    zpg_sinal(&s, ZPG_SINAL_LIMITE);
+    CHECK(zpg_fim(&s) && s.res == ZPG_CANCEL);
+}
+
+static void t_redesenha_so_mudanca(void)
+{
+    zpg_st s;
+    zpingate_cfg c = cfg_base(ZPG_DESBLOQUEAR, 1);
+    zkey k = dig('5');
+    reset_fake(0, "1234");
+    zpg_init(&s, &c, &OPS);
+    CHECK(zpg_mudou(&s, 0) == 1);      /* primeira tela */
+    CHECK(zpg_mudou(&s, 0) == 0);      /* nada mudou */
+    zpg_tique(&s);
+    CHECK(zpg_mudou(&s, 0) == 0);
+    zpg_tecla(&s, &k);
+    CHECK(zpg_mudou(&s, 0) == 1);      /* um digito a mais */
+    CHECK(zpg_mudou(&s, 0) == 0);
+    CHECK(zpg_mudou(&s, 1) == 1);      /* teclado (layer/popup) mudou */
+    CHECK(zpg_mudou(&s, 0) == 0);
+    digita(&s, "234"); enter(&s);      /* 4 digitos: envia, errado */
+    CHECK(zpg_mudou(&s, 0) == 1);
+}
+
+static void t_bloqueio_redesenha(void)
+{
+    zpg_st s;
+    zpingate_cfg c = cfg_base(ZPG_DESBLOQUEAR, 1);
+    reset_fake(3, "1234");
+    F.left = 30;
+    zpg_init(&s, &c, &OPS);
+    CHECK(zpg_mudou(&s, 0) == 1);
+    F.left = 29;
+    zpg_tique(&s);
+    CHECK(zpg_mudou(&s, 0) == 1);      /* o contador mudou: redesenha */
+    zpg_tique(&s);
+    CHECK(zpg_mudou(&s, 0) == 0);
+}
+
+static void t_alerta(void)
+{
+    zpg_st s;
+    zpg_view v;
+    zpingate_cfg c = cfg_base(ZPG_DESBLOQUEAR, 1);
+    reset_fake(0, "1234");
+    c.alerta = "Bateria baixa";
+    zpg_init(&s, &c, &OPS);
+    zpg_ver(&s, &v);
+    CHECK(v.alerta != NULL && strcmp(v.alerta, "Bateria baixa") == 0);
+    CHECK(strcmp(v.titulo, "Digite o PIN") == 0);
+}
+
+static void t_pin_fora_do_texto(void)
+{
+    zpg_st s;
+    zpg_view v;
+    zpingate_cfg c = cfg_base(ZPG_DESBLOQUEAR, 1);
+    reset_fake(0, "1234");
+    zpg_init(&s, &c, &OPS);
+    digita(&s, "9876"); enter(&s);     /* errado */
+    zpg_ver(&s, &v);
+    CHECK(strstr(v.msg, "9876") == NULL);
+    CHECK(strstr(v.linha, "9876") == NULL);
+    CHECK(strstr(s.msg, "9876") == NULL);
+}
+
+int main(void)
+{
+    t_desbloquear_ok();
+    t_erros_e_bloqueio();
+    t_sem_pin_exige_fecha();
+    t_apagado_no_envio_fecha();
+    t_apagado_no_bloqueio_fecha();
+    t_boot_sem_pin_cria();
+    t_criar_confere_e_refaz();
+    t_criar_com_pin_nao_sobrescreve();
+    t_gravar_falha();
+    t_sem_escrita();
+    t_esc();
+    t_trocar();
+    t_trocar_cancelar_mantem();
+    t_teclas();
+    t_toque_ignorado();
+    t_sinais();
+    t_redesenha_so_mudanca();
+    t_bloqueio_redesenha();
+    t_alerta();
+    t_pin_fora_do_texto();
+    if (falhas) { fprintf(stderr, "%d falha(s)\n", falhas); return 1; }
+    printf("test_zpingate: ok\n");
+    return 0;
+}
