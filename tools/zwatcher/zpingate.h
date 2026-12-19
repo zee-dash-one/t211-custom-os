@@ -17,6 +17,8 @@ enum {
     ZPG_FECHA = 7,         /* sem PIN (ou corrompido) e sem pode_criar: erro, nunca cria */
     ZPG_LEITURA = 8        /* o PIN nao pode ser lido (ou o diretorio do PIN): erro proprio, nunca oferece criar */
 };
+/* codigos de saida do zterm (zcfg --aviso): 0..4 como o zpin.h; trava fecha = 100; leitura = 5 */
+enum { ZPG_COD_TRAVA_FECHA = 100, ZPG_COD_LEITURA = 5 };
 enum { ZPG_SINAL_OCIOSO = 1, ZPG_SINAL_LIMITE, ZPG_SINAL_EXTERNO, ZPG_SINAL_IO };
 
 typedef struct {
@@ -92,6 +94,8 @@ int zpg_mudou(zpg_st *s, int teclado_mudou);
 const char *zpg_motivo(int res);
 /* cfg do zterm: boot cria (sem trava); a trava (shell vivo) nunca cria; --trocar-pin cria o novo */
 void zpg_cfg_zterm(zpingate_cfg *c, int trocar, int retrava);
+/* codigo do zterm para um resultado do gate (ZPG_FECHA -> 100, ZPG_LEITURA -> 5, demais iguais) */
+int zpg_codigo_zterm(int res);
 /* fd externo do cfg: -1 se nao ha (cfg zerado) */
 int zpg_fd_externo(const zpingate_cfg *c);
 /* diretorio do PIN (NULL = /etc/zterm): 0 ok; ZPG_LEITURA se o caminho nao serve */

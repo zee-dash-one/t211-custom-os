@@ -127,6 +127,7 @@ static void kb_aviso(int code){
   else if(code==2) snprintf(kmsg,sizeof kmsg,"PIN não foi trocado: tempo esgotado");
   else if(code==3) snprintf(kmsg,sizeof kmsg,"PIN não foi trocado: não gravei o novo");
   else if(code==4) snprintf(kmsg,sizeof kmsg,"PIN não foi trocado: sem escrita");
+  else if(code==5) snprintf(kmsg,sizeof kmsg,"PIN não foi trocado: não consegui ler o PIN");
   else snprintf(kmsg,sizeof kmsg,"PIN não foi trocado (código %d)",code);
   kmsg_on=1;
 }

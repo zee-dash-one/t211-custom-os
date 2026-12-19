@@ -691,6 +691,38 @@ static void t_leitura_real(void)
     zpin_test_faults(0, 0);
 }
 
+/* segunda leitura do PIN dentro de zpin_check (a primeira e a de zpin_state): so ela falha */
+static void t_zpin_segunda_leitura(void)
+{
+    mkdir("build", 0700);
+    mkdir("build/zpg_pin", 0700);
+    unlink("build/zpg_pin/pin");
+    unlink("build/zpg_pin/pin.lock");
+    CHECK(zpin_init("build/zpg_pin") == 0);
+    zpin_hooks(clk_fake, bid_fake);
+    zpin_test_faults(0, 0);
+    CHECK(zpin_set("1234") == 0);
+    zpin_test_pin_fault(2, 3);                 /* erro de leitura na 2a: nao e corrompido */
+    CHECK(zpin_check("1234") == 4);
+    zpin_test_pin_fault(2, 1);                 /* sumiu entre as duas leituras: sem PIN */
+    CHECK(zpin_check("1234") == 1);
+    zpin_test_pin_fault(0, 0);
+    CHECK(zpin_check("1234") == 0);            /* o PIN do dono nao foi sobrescrito */
+}
+
+/* codigo de saida do zterm para cada resultado do gate (zcfg --aviso: 0..4 ja usados) */
+static void t_codigo_zterm(void)
+{
+    CHECK(zpg_codigo_zterm(ZPG_OK) == 0);
+    CHECK(zpg_codigo_zterm(ZPG_CANCEL) == 1);
+    CHECK(zpg_codigo_zterm(ZPG_OCIOSO) == 2);
+    CHECK(zpg_codigo_zterm(ZPG_GRAVAR) == 3);
+    CHECK(zpg_codigo_zterm(ZPG_SEMESCRITA) == 4);
+    CHECK(zpg_codigo_zterm(ZPG_FECHA) == 100);
+    CHECK(zpg_codigo_zterm(ZPG_LEITURA) == 5);
+    CHECK(ZPG_COD_LEITURA == 5 && ZPG_COD_TRAVA_FECHA == 100);
+}
+
 int main(void)
 {
     t_desbloquear_ok();
@@ -721,6 +753,8 @@ int main(void)
     t_dir();
     t_apaga_em_toda_saida();
     t_leitura_real();
+    t_zpin_segunda_leitura();
+    t_codigo_zterm();
     if (falhas) { fprintf(stderr, "%d falha(s)\n", falhas); return 1; }
     printf("test_zpingate: ok\n");
     return 0;

@@ -268,6 +268,13 @@ void zpg_cfg_zterm(zpingate_cfg *c, int trocar, int retrava)
     c->ext_fd_on = 0;
 }
 
+int zpg_codigo_zterm(int res)
+{
+    if (res == ZPG_FECHA) return ZPG_COD_TRAVA_FECHA;
+    if (res == ZPG_LEITURA) return ZPG_COD_LEITURA;
+    return res;
+}
+
 int zpg_fd_externo(const zpingate_cfg *c) { return c->ext_fd_on ? c->ext_fd : -1; }
 
 int zpg_dir(const char *dir) { return zpin_init(dir) == 0 ? 0 : ZPG_LEITURA; }
