@@ -168,6 +168,12 @@ int zpg_filtra_toque(zpg_st *s, int down)
     return 1;
 }
 
+void zpg_teclado_pin(zkbd_state *k)
+{
+    zkbd_set_layer(k, 1);          /* 123: digitos */
+    zkbd_set_popups(k, 0);         /* PIN: sem popup nem arrasto */
+}
+
 void zpg_tecla(zpg_st *s, const zkey *k)
 {
     if (s->fim) return;
@@ -190,11 +196,14 @@ void zpg_tique(zpg_st *s)
 {
     int left;
     if (s->fim) return;
-    s->fails = s->ops->fails(s->ops->ctx);
     if (s->tela != ZPG_T_BLOQUEADO) return;
     left = s->ops->lock_left(s->ops->ctx);
-    if (left == 0) entra(s, s->ops->state(s->ops->ctx));   /* acabou o bloqueio: volta a pedir */
-    else s->left = left;
+    if (left == 0) {                                        /* acabou o bloqueio: volta a pedir */
+        s->fails = s->ops->fails(s->ops->ctx);
+        entra(s, s->ops->state(s->ops->ctx));
+    } else {
+        s->left = left;
+    }
 }
 
 void zpg_sinal(zpg_st *s, int sinal)
@@ -311,8 +320,7 @@ int zpingate_run(const zpingate_cfg *cfg)
     if (cfg->dir) zpin_init(cfg->dir);
     zpg_init(&s, cfg, &zpg_ops_zpin);
     zkbd_init(&kst);
-    zkbd_set_layer(&kst, 1);          /* 123: digitos */
-    zkbd_set_popups(&kst, 0);         /* PIN: sem popup nem arrasto */
+    zpg_teclado_pin(&kst);
     if (!zpg_fim(&s)) { zpg_mudou(&s, 0); draw(&s, &kst); }
     t0 = zinput_now_ms();
     ult = t0;

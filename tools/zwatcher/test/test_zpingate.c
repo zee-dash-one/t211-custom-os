@@ -3,7 +3,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
 #include "zpingate.h"
+#include "zpin.h"
 
 static int falhas;
 #define CHECK(c) do { if (!(c)) { fprintf(stderr, "FALHOU %s:%d: %s\n", __FILE__, __LINE__, #c); falhas++; } } while (0)
@@ -342,6 +345,7 @@ static void t_toque_ignorado(void)
     zpg_init(&s, &c, &OPS);
     CHECK(zpg_filtra_toque(&s, 1) == 1);   /* ainda preso: ignora */
     CHECK(zpg_filtra_toque(&s, 1) == 1);
+    CHECK(zpg_filtra_toque(&s, -1) == 1);  /* tique sem dedo nao libera */
     CHECK(zpg_filtra_toque(&s, 0) == 1);   /* soltou: ignora o soltar e libera */
     CHECK(zpg_filtra_toque(&s, 1) == 0);   /* toque novo passa */
     CHECK(zpg_filtra_toque(&s, 0) == 0);
@@ -429,6 +433,142 @@ static void t_pin_fora_do_texto(void)
     CHECK(strstr(s.msg, "9876") == NULL);
 }
 
+
+/* ---- PIN real (zpin) em diretorio de teste: /etc/zterm nunca e tocado ---- */
+static long long fake_now = 1000000;
+static const char *fake_boot = "boot-zpg-teste";
+static long long clk_fake(void) { return fake_now; }
+static const char *bid_fake(void) { return fake_boot; }
+
+static void t_zpin_real(void)
+{
+    const char *dir = "build/zpg_pin";
+    zpg_st s;
+    zpg_view v;
+    zpingate_cfg c;
+    mkdir("build", 0700);
+    mkdir(dir, 0700);
+    unlink("build/zpg_pin/pin");
+    unlink("build/zpg_pin/pin.lock");
+    CHECK(zpin_init(dir) == 0);
+    zpin_hooks(clk_fake, bid_fake);
+    zpin_test_faults(0, 0);
+    CHECK(zpin_set("1234") == 0);
+    c = cfg_base(ZPG_DESBLOQUEAR, 1);
+    zpg_init(&s, &c, &zpg_ops_zpin);
+    CHECK(s.tela == ZPG_T_PEDIR);
+    /* o PIN do dono continua valendo: certo abre */
+    digita(&s, "0000"); enter(&s);
+    CHECK(zpin_fails() == 1);
+    zpg_ver(&s, &v);
+    CHECK(strcmp(v.linha, "Erros: 1 de 5") == 0);
+    digita(&s, "1111"); enter(&s); digita(&s, "2222"); enter(&s);
+    digita(&s, "3333"); enter(&s); digita(&s, "4444"); enter(&s);
+    CHECK(s.tela == ZPG_T_BLOQUEADO);
+    zpg_ver(&s, &v);
+    CHECK(strcmp(v.linha, "Bloqueado: aguarde 30 s") == 0);
+    CHECK(zpin_fails() == 5);
+    fake_now += 29999;
+    zpg_tique(&s);
+    zpg_ver(&s, &v);
+    CHECK(s.tela == ZPG_T_BLOQUEADO);
+    CHECK(strcmp(v.linha, "Bloqueado: aguarde 1 s") == 0);
+    fake_now += 1;
+    zpg_tique(&s);
+    zpg_ver(&s, &v);
+    CHECK(s.tela == ZPG_T_PEDIR);
+    CHECK(strcmp(v.titulo, "Digite o PIN") == 0);
+    digita(&s, "1234"); enter(&s);
+    CHECK(zpg_fim(&s) && s.res == ZPG_OK);
+    /* falha de E/S real: contador nao zera -> SEMESCRITA; nada abre */
+    zpg_init(&s, &c, &zpg_ops_zpin);
+    zpin_test_faults(0, 1);
+    digita(&s, "1234"); enter(&s);
+    CHECK(zpg_fim(&s) && s.res == ZPG_SEMESCRITA);
+    zpin_test_faults(0, 0);
+    /* sem PIN com exige_pin: fecha, nunca cria */
+    unlink("build/zpg_pin/pin");
+    zpg_init(&s, &c, &zpg_ops_zpin);
+    CHECK(zpg_fim(&s) && s.res == ZPG_FECHA);
+    /* criar: gravar falha -> GRAVAR; depois grava de verdade */
+    c = cfg_base(ZPG_DESBLOQUEAR, 0);
+    zpin_test_faults(1, 0);
+    zpg_init(&s, &c, &zpg_ops_zpin);
+    CHECK(s.tela == ZPG_T_CRIAR);
+    digita(&s, "2468"); enter(&s); digita(&s, "2468"); enter(&s);
+    CHECK(zpg_fim(&s) && s.res == ZPG_GRAVAR);
+    zpin_test_faults(0, 0);
+    zpg_init(&s, &c, &zpg_ops_zpin);
+    digita(&s, "2468"); enter(&s); digita(&s, "2468"); enter(&s);
+    CHECK(zpg_fim(&s) && s.res == ZPG_OK);
+    CHECK(zpin_check("2468") == 0);
+}
+
+/* ---- teclado do PIN com o zkbd real: sem popup; toque longo parado digita 1; arrasto sobre o digito cancela ---- */
+static int conta_teclas(zkey *out, int n, int *nd, int *nout)
+{
+    int i;
+    for (i = 0; i < n; i++) {
+        if (out[i].special == 0 && out[i].cp == '5') (*nd)++;
+        else (*nout)++;
+    }
+    return n;
+}
+
+static void teclado_gesto(int longo, int arrasto, int *nd, int *nout, int *popup)
+{
+    zkbd_state k;
+    zkbd_view v;
+    ztouch ev;
+    zkey out[8];
+    int i, n, t, x = 0, y = 0;
+    *nd = 0;
+    *nout = 0;
+    for (i = 0; i < ZK_NKEYS; i++)
+        if (ZK_KEYS[i].layer == 1 && !strcmp(ZK_KEYS[i].label, "5")) {
+            x = ZK_KEYS[i].r.x + ZK_KEYS[i].r.w / 2;
+            y = ZK_KEYS[i].r.y + ZK_KEYS[i].r.h / 2;
+            break;
+        }
+    zkbd_init(&k);
+    zpg_teclado_pin(&k);
+    CHECK(k.popups == 0);
+    ev.down = 1; ev.x = x; ev.y = y; ev.ms = 0;
+    n = zkbd_touch(&k, &ev, out, 8);
+    conta_teclas(out, n, nd, nout);
+    if (longo)
+        for (t = 100; t <= 1200; t += 100) {
+            ev.down = -1; ev.x = x; ev.y = y; ev.ms = t;
+            n = zkbd_touch(&k, &ev, out, 8);
+            conta_teclas(out, n, nd, nout);
+        }
+    if (arrasto) {
+        ev.down = 1; ev.x = x + arrasto; ev.y = y; ev.ms = 1300;
+        n = zkbd_touch(&k, &ev, out, 8);
+        conta_teclas(out, n, nd, nout);
+    }
+    ev.down = 0; ev.x = x + arrasto; ev.y = y; ev.ms = 1400;
+    n = zkbd_touch(&k, &ev, out, 8);
+    conta_teclas(out, n, nd, nout);
+    zkbd_view_of(&k, &v);
+    *popup = v.popup_open;
+}
+
+static void t_teclado_sem_popup(void)
+{
+    int nd, nout, popup;
+    teclado_gesto(1, 0, &nd, &nout, &popup);     /* toque longo parado: um digito, sem popup */
+    CHECK(popup == 0);
+    CHECK(nd == 1);
+    CHECK(nout == 0);
+    teclado_gesto(0, 0, &nd, &nout, &popup);     /* toque curto */
+    CHECK(popup == 0 && nd == 1 && nout == 0);
+    teclado_gesto(1, 150, &nd, &nout, &popup);   /* toque longo e arrasto: cancela, sem popup nem outra tecla */
+    CHECK(popup == 0);
+    CHECK(nd == 0);
+    CHECK(nout == 0);
+}
+
 int main(void)
 {
     t_desbloquear_ok();
@@ -451,6 +591,8 @@ int main(void)
     t_bloqueio_redesenha();
     t_alerta();
     t_pin_fora_do_texto();
+    t_zpin_real();
+    t_teclado_sem_popup();
     if (falhas) { fprintf(stderr, "%d falha(s)\n", falhas); return 1; }
     printf("test_zpingate: ok\n");
     return 0;

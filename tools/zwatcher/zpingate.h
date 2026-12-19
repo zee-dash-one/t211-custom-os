@@ -90,6 +90,9 @@ const char *zpg_motivo(int res);
 /* PIN real (zpin.h) para o nucleo */
 extern const zpg_pin_ops zpg_ops_zpin;
 
+/* teclado do PIN: camada 123, sem popup nem arrasto (zterm e zpingate_run usam este) */
+void zpg_teclado_pin(zkbd_state *s);
+
 /* ---- E/S: tela e toque do aparelho (o chamador abre zinput e zui) ---- */
 int zpingate_run(const zpingate_cfg *cfg);
 
