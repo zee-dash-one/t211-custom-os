@@ -63,3 +63,5 @@ toques simulados e capturas; reinício, Power, Voltar e consumo de bateria com a
 
 ## Fica a critério de quem implementa
 Disposição fina dos textos, formato do arquivo de estado dos alertas, intervalos das coletas lentas.
+
+Cores de estado (pedido do Hil, 18/12): OK verde levemente azulado `#34d39a`, atenção amarelo `#f5cc2f`, perigo vermelho `#d93526`.

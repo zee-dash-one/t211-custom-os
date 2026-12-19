@@ -19,8 +19,8 @@
 #define HC_TEXTO3  0x858196u
 #define HC_LAV     0xb6a4ecu
 #define HC_LAVFUN  0x262246u
-#define HC_OK      0x75c4b7u
-#define HC_ATENC   0xd2af5fu
+#define HC_OK      0x34d39au
+#define HC_ATENC   0xf5cc2fu
 #define HC_PERIGO  0xd93526u
 #define HC_TRILHO  0x2a2c3au
 #define HC_GEO     0x77738du

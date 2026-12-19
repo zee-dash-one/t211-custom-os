@@ -194,12 +194,12 @@ static void testa_sem_dado(void) {
     zhome_desenha(&z, &LIM, 1);
     tira(snap_a);
     verde_cpu = zui_get(px, py);
-    CHECA(verde_cpu != 0x75c4b7u);       /* sem dado: nada de cor de saude no anel */
+    CHECA(verde_cpu != 0x34d39au);       /* sem dado: nada de cor de saude no anel */
 
     /* SEM_DADO -> OK -> SEM_DADO: a troca repinta o cartao e volta igual */
     z = normal();
     zhome_desenha(&z, &LIM, 0);
-    CHECA(zui_get(px, py) == 0x75c4b7u); /* com dado (28%): progresso na cor de saude */
+    CHECA(zui_get(px, py) == 0x34d39au); /* com dado (28%): progresso na cor de saude */
     zsys sem;
     memset(&sem, 0, sizeof sem);
     sem.cpu = sem.ram = sem.disco = sem.bateria = sem.temp_bat = -1;
