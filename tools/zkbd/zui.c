@@ -157,6 +157,8 @@ static void rrect_core(zrect r, int radius, uint32_t rgb, double alpha, const zr
 
 void zui_rrect(zrect r, int radius, uint32_t rgb, double alpha) { rrect_core(r, radius, rgb, alpha, NULL, 0); }
 
+void zui_pixel(int x, int y, uint32_t rgb, double alpha) { put(x, y, rgb, alpha); }
+
 void zui_rrect_fura(zrect r, int radius, uint32_t rgb, double alpha, const zrect *furos, int n) {
     if (n > 4) n = 4;
     rrect_core(r, radius, rgb, alpha, furos, n < 0 ? 0 : n);

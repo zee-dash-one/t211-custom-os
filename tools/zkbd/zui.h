@@ -16,6 +16,7 @@ void zui_fill(zrect r, uint32_t rgb);
 void zui_clip(zrect r);                   /* so desenha dentro de r (recortado ao quadro) */
 void zui_clip_reset(void);                /* volta ao quadro inteiro */
 void zui_rrect(zrect r, int radius, uint32_t rgb, double alpha); /* borda suave (antialias) */
+void zui_pixel(int x, int y, uint32_t rgb, double alpha);        /* um pixel mesclado com alfa, dentro do recorte */
 /* igual a zui_rrect, mas nao toca os pixels dentro dos furos (ate 4): para camadas que algo opaco cobre depois */
 void zui_rrect_fura(zrect r, int radius, uint32_t rgb, double alpha, const zrect *furos, int n);
 void zui_text(int px, int x, int y, uint32_t rgb, const char *utf8);
