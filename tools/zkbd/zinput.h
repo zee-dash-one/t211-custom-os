@@ -44,6 +44,12 @@ int zinput_wait(ztouch *out, int xfd);
 int zin_tick_due(long now, long next_tick, int touch_ready);
 /* 1 se ha toque pronto (sem esperar). */
 int zinput_pending(void);
+/* KEY_BACK (158) no event0, so com zinput_voltar_on(1) (zterm --filho). Quando chega, zinput_wait devolve 0 com
+   out.down = -1 e zinput_back_tomou() devolve 1 uma vez (le e limpa). Sem o modo, a tecla e ignorada como antes. */
+void zinput_voltar_on(int on);
+int zinput_back_tomou(void);
+/* 1 se algum dedo ja estava na tela quando o aparelho foi aberto (zinput_open): o chamador ignora ate soltar */
+int zinput_tem_dedo(void);
 long zinput_now_ms(void);
 
 #endif

@@ -19,6 +19,7 @@ static struct {
     long next_tick;
     ztouch q[2];
     int qn, qi;
+    int voltar_on, back;        /* KEY_BACK: modo ligado e tecla pendente */
 } g = { .fd = -1 };
 
 static int clampi(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
@@ -183,22 +184,45 @@ static int loadcal(double a[3], double b[3])
 }
 
 /* Posicao atual de cada slot segundo o kernel (EVIOCGMTSLOTS). Sem isso, um toque novo que nao
-   reenvia o Y (igual ao ultimo toque, p. ex. o ENTER antes do terminal abrir) sairia com Y = 0. */
+   reenvia o Y (igual ao ultimo toque, p. ex. o ENTER antes do terminal abrir) sairia com Y = 0.
+   O id de rastreio tambem vem do kernel: um dedo ja posto nao gera TRACKING_ID novo no fd recem-aberto. */
 static void seed_slots(void)
 {
-    static const int codes[2] = {ABS_MT_POSITION_X, ABS_MT_POSITION_Y};
+    static const int codes[3] = {ABS_MT_POSITION_X, ABS_MT_POSITION_Y, ABS_MT_TRACKING_ID};
     int k, i, v[11];
 
-    for (k = 0; k < 2; k++) {
+    for (k = 0; k < 3; k++) {
         memset(v, 0, sizeof v);
         v[0] = codes[k];
         if (ioctl(g.fd, EVIOCGMTSLOTS(sizeof v), v) < 0)
             return;                  /* sem o ioctl: fica como antes (zero) */
         for (i = 0; i < 10; i++) {
             if (k == 0) g.z.rx[i] = v[1 + i];
-            else g.z.ry[i] = v[1 + i];
+            else if (k == 1) g.z.ry[i] = v[1 + i];
+            else g.z.id[i] = v[1 + i];
         }
     }
+}
+
+int zinput_tem_dedo(void)
+{
+    int i;
+    for (i = 0; i < 10; i++)
+        if (g.z.id[i] >= 0) return 1;
+    return 0;
+}
+
+void zinput_voltar_on(int on)
+{
+    g.voltar_on = on ? 1 : 0;
+    g.back = 0;
+}
+
+int zinput_back_tomou(void)
+{
+    int b = g.back;
+    g.back = 0;
+    return b;
 }
 
 int zinput_open(int grab)
@@ -301,6 +325,12 @@ int zinput_wait(ztouch *out, int xfd)
             continue;
         if (n != (int)sizeof ev)          /* 0 ou erro (ENODEV: o aparelho sumiu) */
             return -1;
+        if (ev.type == EV_KEY && ev.code == KEY_BACK && ev.value == 1 && g.voltar_on) {
+            g.back = 1;
+            put(out, -1, 0, 0, zinput_now_ms());   /* tique: quem chama confere zinput_back_tomou() */
+            return 0;
+        }
+        if (ev.type == EV_KEY) continue;        /* teclas do event0 que nao sao de toque */
         if (ev.type == EV_SYN && ev.code == SYN_DROPPED) {
             /* reconciliacao: o kernel perdeu eventos; pergunta o estado do slot agora */
             zin_feed(&g.z, ev.type, ev.code, ev.value, zinput_now_ms(), fila);

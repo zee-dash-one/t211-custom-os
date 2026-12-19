@@ -285,9 +285,12 @@ void zui_lote_fim(void) {
     }
 }
 
+static int mudo;                 /* zui_mudo: 1 = nada chega ao fb (zterm oculto) */
+void zui_mudo(int on) { mudo = on ? 1 : 0; }
+
 void zui_flush(zrect r) {
     clip(&r);
-    if (r.w <= 0 || r.h <= 0) return;
+    if (mudo || r.w <= 0 || r.h <= 0) return;
     if (lote_n > 0) {
         if (!lote_tem) { lx0 = r.x; ly0 = r.y; lx1 = r.x + r.w; ly1 = r.y + r.h; lote_tem = 1; }
         else {
