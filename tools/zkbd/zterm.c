@@ -18,6 +18,7 @@
 #include <vterm.h>
 #include "keymap.h"
 #include "zkbd.h"
+#include "zpingate.h"
 #include "zinput.h"
 #include "zui.h"
 #include "zfont.h"
@@ -81,7 +82,6 @@ static int trocar;                /* --trocar-pin (ruling 36): so confere o PIN 
 static int idle_fd = -1;          /* temporizador de ociosidade do gate no modo troca (ruling 37) */
 #define TROCA_IDLE_S 120          /* telas de PIN no modo troca: sem toque por 120 s = sai mantendo o PIN antigo */
 #define TROCA_AVISO_S 3           /* resultado da troca fica na tela ate tocar ou 3 s */
-static int pin_fail = ZG_CANCEL;  /* motivo do fim do gate (ZG_*), devolvido por gate_run */
 /* trava por inatividade (Ruling 38): fins do gate que so existem com o shell vivo */
 #define ZG_TRAVA_FECHA 100        /* PIN apagado/corrompido (ou estado ruim) na trava: fecha, nunca cria PIN */
 #define ZG_TRAVA_SHELL 101        /* o shell saiu enquanto travado */
@@ -1249,41 +1249,15 @@ static void on_touch(const ztouch *ev)
     if (!pan_on) kbd_refresh(0);
 }
 
-/* ---- PIN: tela antes de qualquer pty/shell. Nada de fork ate zpin_check/zpin_set dar certo ---- */
-enum { PM_ASK, PM_CREATE, PM_LOCK };
+/* ---- PIN: tela antes de qualquer pty/shell. Regras e estado no zpingate (zpg_*); aqui so o E/S do zterm ---- */
 #define PIN_MAXD 12
-#define PIN_MIND 4
 #define C_PIN_TXT 0xb0adbfu
 #define C_PIN_ERR 0xd93526u
 
-static char pin_buf[PIN_MAXD + 1];       /* o que foi digitado no campo (nunca desenhado) */
-static int pin_len;
-static char pin_first[PIN_MAXD + 1];     /* 1a digitacao na criacao, esperando a repeticao */
-static int pin_first_len;
-static int pin_mode, pin_confirm;
-static char pin_msg[120];
-static long pin_last_left = -1;
-
-static void wipe_mem(void *p, size_t n) { volatile unsigned char *q = p; while (n--) *q++ = 0; }
-
-static void pin_clear(void) { wipe_mem(pin_buf, sizeof pin_buf); pin_len = 0; }
-
-/* estado do zpin -> modo da tela; entrada sem PIN nunca vira "abrir" */
-static void pin_enter_state(int st)
-{
-    pin_clear();
-    wipe_mem(pin_first, sizeof pin_first);
-    pin_first_len = 0;
-    pin_confirm = 0;
-    pin_msg[0] = 0;
-    if (st == 0) pin_mode = PM_ASK;
-    else if (st == 1) { pin_mode = PM_CREATE; snprintf(pin_msg, sizeof pin_msg, "Nenhum PIN criado: crie um agora"); }
-    else if (st == 2) { pin_mode = PM_CREATE; snprintf(pin_msg, sizeof pin_msg, "PIN corrompido: crie um novo"); }
-    else pin_mode = PM_LOCK;
-}
+static zpg_st pgate;              /* estado do gate: entrada, PIN digitado e resultado (zpingate.h) */
+static int gate_io_fail;          /* o zinput falhou durante o PIN */
 
 /* falhas do PIN/toque: motivo fixo (nunca PIN nem o que foi digitado) em /var/log/zterm.log; sem o arquivo, so o log some */
-static int gate_io_fail;          /* o zinput falhou durante o PIN */
 static void zlog_falha(const char *m)
 {
     char b[160];
@@ -1313,109 +1287,21 @@ static int view_mudou(const zkbd_view *a, const zkbd_view *b)
 
 static void gate_draw(void)
 {
-    zkbd_view v;
-    char t[96], dots[PIN_MAXD * 3 + 1];
-    const char *title;
-    int i, left;
+    zpg_view v;
+    zkbd_view kv;
+    char dots[PIN_MAXD * 3 + 1];
+    int i;
+    zpg_ver(&pgate, &v);
     zui_fill((zrect){0, 0, FB_W, DRAWER_H}, C_BG);
-    if (pin_mode == PM_ASK) title = "Digite o PIN";
-    else if (pin_mode == PM_CREATE) title = pin_confirm ? "Repita o PIN" : "Crie um PIN";
-    else title = "Terminal bloqueado";
-    zui_text(40, 60, 40, C_FG, title);
+    zui_text(40, 60, 40, C_FG, v.titulo);
     dots[0] = 0;
-    for (i = 0; i < pin_len; i++) strcat(dots, "\xe2\x80\xa2");   /* so pontos */
+    for (i = 0; i < v.pontos; i++) strcat(dots, "\xe2\x80\xa2");   /* so pontos */
     zui_text(40, 60, 120, C_FG, dots);
-    if (pin_mode == PM_LOCK) {
-        left = zpin_lock_left();
-        snprintf(t, sizeof t, "Bloqueado: aguarde %d s", left);
-        zui_text(24, 60, 200, C_PIN_ERR, t);
-    } else {
-        snprintf(t, sizeof t, "Erros: %d de 5", zpin_fails());
-        zui_text(24, 60, 200, C_PIN_TXT, t);
-    }
-    if (pin_msg[0]) zui_text(24, 60, 260, C_PIN_TXT, pin_msg);
-    zkbd_view_of(&kst, &v);
-    zkbd_draw(ZK_DRAWER, &v);
+    zui_text(24, 60, 200, v.bloqueado ? C_PIN_ERR : C_PIN_TXT, v.linha);
+    if (v.msg[0]) zui_text(24, 60, 260, C_PIN_TXT, v.msg);
+    zkbd_view_of(&kst, &kv);
+    zkbd_draw(ZK_DRAWER, &kv);
     zui_flush((zrect){0, 0, FB_W, FB_H});
-}
-
-/* 0 = PIN verificado ou criado (pode abrir); 1 = sair sem shell; 2 = segue na tela */
-static int pin_submit(void)
-{
-    int r;
-    if (pin_mode == PM_ASK) {
-        if (pin_len < PIN_MIND) {
-            snprintf(pin_msg, sizeof pin_msg, "O PIN tem de 4 a 12 digitos");
-            pin_clear();
-            return 2;
-        }
-        r = zpin_check(pin_buf);
-        pin_clear();
-        if (r == 0) {
-            if (!trocar) return 0;
-            pin_enter_state(1);            /* modo troca: PIN atual certo -> pede o novo (duas vezes) */
-            snprintf(pin_msg, sizeof pin_msg, "PIN atual certo: digite o novo");
-            return 2;
-        }
-        if (r == -2) {                 /* sem escrita em /etc/zterm: nada abre */
-            snprintf(pin_msg, sizeof pin_msg, "Sem escrita em /etc/zterm: nada aberto");
-            pin_fail = ZG_SEMESCRITA;
-            return 1;
-        }
-        if (r == -1) {
-            snprintf(pin_msg, sizeof pin_msg, "PIN errado");
-            if (zpin_state() == 3) pin_enter_state(3);
-        } else {
-            pin_enter_state(r);        /* 1 sem PIN, 2 corrompido: criar; 3 bloqueado */
-        }
-        return 2;
-    }
-    if (pin_mode == PM_CREATE) {
-        if (pin_len < PIN_MIND) {
-            snprintf(pin_msg, sizeof pin_msg, "O PIN tem de 4 a 12 digitos");
-            pin_clear();
-            return 2;
-        }
-        if (!pin_confirm) {
-            memcpy(pin_first, pin_buf, (size_t)pin_len + 1);
-            pin_first_len = pin_len;
-            pin_confirm = 1;
-            pin_msg[0] = 0;
-            pin_clear();
-            return 2;
-        }
-        if (pin_len != pin_first_len || memcmp(pin_buf, pin_first, (size_t)pin_len) != 0) {
-            snprintf(pin_msg, sizeof pin_msg, "Nao confere: comece de novo");
-            wipe_mem(pin_first, sizeof pin_first);
-            pin_first_len = 0;
-            pin_confirm = 0;
-            pin_clear();
-            return 2;
-        }
-        r = zpin_set(pin_buf);
-        wipe_mem(pin_first, sizeof pin_first);
-        pin_clear();
-        if (r == 0) return 0;          /* na troca: 0 = novo gravado, sai sem shell */
-        snprintf(pin_msg, sizeof pin_msg, "Nao gravei o PIN em /etc/zterm: nada aberto");
-        pin_fail = ZG_GRAVAR;
-        return 1;
-    }
-    return 2;                          /* bloqueado: ignora o campo */
-}
-
-static int gate_key(const zkey *k)
-{
-    if (k->special == ZS_ESC) { pin_fail = ZG_CANCEL; return 1; }
-    if (k->special == ZS_ENTER || k->special == ZS_OK) return pin_submit();   /* ✓ OK = Enter no PIN (I1) */
-    if (k->special == ZS_BKSP) {
-        if (pin_mode != PM_LOCK && pin_len > 0) { pin_buf[--pin_len] = 0; }
-        return 2;
-    }
-    if (!k->special && k->cp >= '0' && k->cp <= '9' && pin_mode != PM_LOCK && pin_len < PIN_MAXD) {
-        pin_buf[pin_len++] = (char)k->cp;
-        pin_buf[pin_len] = 0;
-    }
-    return 2;
 }
 
 static void idle_arm(int secs)
@@ -1455,36 +1341,45 @@ static int child_gone(void);
 /* retrava = 1: o shell esta vivo. A saida do pty continua sendo lida (nada e desenhado) e as respostas
    automaticas do libvterm seguem (flush_out); toque nenhum vira byte para o shell. PIN sem arquivo ou
    corrompido nunca vira "crie um PIN": fecha (ZG_TRAVA_FECHA). */
+/* fim do gate -> codigo do zterm (ZG_OK..ZG_SEMESCRITA sao os do zpingate; fechar na trava = ZG_TRAVA_FECHA) */
+static int gate_res(void)
+{
+    if (pgate.res == ZPG_FECHA) return ZG_TRAVA_FECHA;
+    return pgate.res;
+}
+
+/* retrava = 1: o shell esta vivo. A saida do pty continua sendo lida (nada e desenhado) e as respostas
+   automaticas do libvterm seguem (flush_out); toque nenhum vira byte para o shell. PIN sem arquivo ou
+   corrompido nunca vira "crie um PIN": fecha (ZG_TRAVA_FECHA). */
 static int gate_run(int secs, long t0, int retrava)
 {
     ztouch ev;
     zkey keys[8];
     zkbd_view vb, va;
-    int n, i, r, zr;
-    pin_fail = ZG_CANCEL;
-    r = zpin_state();
-    if (retrava && ztrava_estado(r) == ZT_FECHA) return ZG_TRAVA_FECHA;
-    pin_enter_state(r);
+    zpingate_cfg c;
+    int n, i, zr;
+    if (retrava && ztrava_estado(zpin_state()) == ZT_FECHA) return ZG_TRAVA_FECHA;
+    memset(&c, 0, sizeof c);
+    c.modo = trocar ? ZPG_TROCAR : ZPG_DESBLOQUEAR;   /* boot: sem PIN = cria (exige_pin 0) */
+    c.exige_pin = retrava;
+    c.esc_sai = 1;                    /* ESC sai sem shell (ruling 36) */
+    c.ext_fd = -1;
+    zpg_init(&pgate, &c, &zpg_ops_zpin);
     zkbd_init(&kst);
     zkbd_set_layer(&kst, 1);          /* 123: digitos (o layout final do PIN vem na Tarefa 9) */
     zkbd_set_popups(&kst, 0);         /* PIN: sem popup (segurar/deslizar nao abre nada escondido) */
     kv_valid = 0;
+    if (zpg_fim(&pgate)) return gate_res();
+    zpg_mudou(&pgate, 0);
     gate_draw();
     if (trocar) idle_arm(TROCA_IDLE_S);      /* prazo de ociosidade: so reinicia com toque (ticks nao contam) */
     for (;;) {
         if (stop_flag) return ZG_CANCEL;
         if (secs && zinput_now_ms() - t0 >= secs * 1000L) return ZG_CANCEL;
         if (retrava && child_gone()) return ZG_TRAVA_SHELL;
-        if (pin_mode == PM_LOCK) {
-            int left = zpin_lock_left();
-            if (left == 0) {           /* acabou o bloqueio: volta a pedir */
-                pin_enter_state(zpin_state());
-                if (retrava && pin_mode == PM_CREATE) return ZG_TRAVA_FECHA;
-                gate_draw();
-                continue;
-            }
-            if (left != pin_last_left) { pin_last_left = left; gate_draw(); }
-        }
+        zpg_tique(&pgate);                       /* bloqueio: conta e volta a pedir ao zerar */
+        if (zpg_fim(&pgate)) return gate_res();
+        if (zpg_mudou(&pgate, 0)) gate_draw();   /* so o que se ve (o contador do bloqueio, inclusive) */
         zr = zinput_wait(&ev, retrava ? master : idle_fd);
         if (zr < 0) { gate_io_fail = 1; return ZG_CANCEL; }
         if (zr == 1 && retrava) {            /* saida do shell: le (o libvterm guarda), nao desenha */
@@ -1498,12 +1393,14 @@ static int gate_run(int secs, long t0, int retrava)
         zkbd_view_of(&kst, &va);
         if (trocar && (n > 0 || ev.down == 1)) idle_arm(TROCA_IDLE_S);   /* toque reinicia o prazo */
         for (i = 0; i < n; i++) {
-            r = gate_key(&keys[i]);
-            if (r != 2) return r == 0 ? ZG_OK : pin_fail;
-            if (retrava && pin_mode == PM_CREATE) return ZG_TRAVA_FECHA;   /* PIN sumiu/corrompeu na trava */
+            zpg_tecla(&pgate, &keys[i]);
+            if (zpg_fim(&pgate)) return gate_res();
         }
         if (retrava) flush_out();
-        if (n > 0 || view_mudou(&vb, &va)) gate_draw();   /* tecla ou estado visivel; nunca a cada evento de dedo */
+        {
+            int mudou = zpg_mudou(&pgate, view_mudou(&vb, &va));
+            if (n > 0 || mudou) gate_draw();   /* tecla ou estado visivel; nunca a cada evento de dedo */
+        }
     }
 }
 
