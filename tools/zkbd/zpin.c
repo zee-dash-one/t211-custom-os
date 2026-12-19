@@ -27,6 +27,7 @@
 
 static char dir_path[PATH_CAP] = "/etc/zterm";
 static int fault_write, fault_clear;          /* so testes: falha ao gravar / ao zerar o contador */
+static int fault_pin_n, fault_pin_ret, pin_calls;   /* so testes: a n-esima leitura do PIN devolve ret */
 static long long (*clock_fn)(void);
 static const char *(*boot_fn)(void);
 
@@ -60,6 +61,13 @@ int zpin_init(const char *dir)
     if (n == 0 || n > PATH_CAP - 24) return -1;
     memcpy(dir_path, dir, n + 1);
     return 0;
+}
+
+void zpin_test_pin_fault(int n, int ret)
+{
+    fault_pin_n = n;
+    fault_pin_ret = ret;
+    pin_calls = 0;
 }
 
 void zpin_test_faults(int write_fail, int clear_fail)
@@ -276,6 +284,7 @@ static int pin_load(struct pinrec *R)
     long long it;
     char path[PATH_CAP + 16];
     int r;
+    if (fault_pin_n && ++pin_calls == fault_pin_n) return fault_pin_ret;
     if (mkpath(path, sizeof path, "pin")) return 3;
     r = read_all(path, buf, sizeof buf - 1, &len);
     if (r == 1) return 1;
@@ -435,6 +444,8 @@ int zpin_check(const char *pin)
     st = zpin_state();
     if (st) return st;
     p = pin_load(&R);
+    if (p == 3) { wipe(&R, sizeof R); return 4; }     /* erro de leitura: nunca corrompido */
+    if (p == 1) { wipe(&R, sizeof R); return 1; }     /* sumiu entre as leituras: ausente */
     if (p != 0) { wipe(&R, sizeof R); return 2; }
     /* sem escrita no diretorio o contador nao persiste: nunca abre, nem o PIN certo (fecha) */
     if (access(dir_path, W_OK) != 0) { wipe(&R, sizeof R); return -2; }

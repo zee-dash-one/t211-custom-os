@@ -13,6 +13,7 @@ void zpin_hooks(long long (*clock_ms)(void), const char *(*boot_id)(void)); /* N
 int zpin_set(const char *pin);                  /* 0 ok; PIN de 4 a 12 digitos */
 int zpin_check(const char *pin);
 int zpin_state(void);
+void zpin_test_pin_fault(int n, int ret); /* SO TESTES: a n-esima leitura do PIN (pin_load) devolve ret (0 = sem falha) */
 void zpin_test_faults(int write_fail, int clear_fail); /* SO TESTES: falha simulada ao gravar/zerar o contador */
 int zpin_fails(void);                        /* erros seguidos persistidos (0..5) */
 int zpin_lock_left(void);                       /* segundos restantes do bloqueio (0 se nao bloqueado) */
