@@ -188,10 +188,10 @@ static int read_all(const char *path, char *buf, size_t cap, size_t *len)
 {
     int fd = open(path, O_RDONLY);
     size_t n = 0;
-    if (fd < 0) return errno == ENOENT ? 1 : 2;
+    if (fd < 0) return errno == ENOENT ? 1 : 3;
     while (n < cap) {
         ssize_t r = read(fd, buf + n, cap - n);
-        if (r < 0) { if (errno == EINTR) continue; close(fd); return 2; }
+        if (r < 0) { if (errno == EINTR) continue; close(fd); return 3; }
         if (r == 0) break;
         n += (size_t)r;
     }
@@ -267,7 +267,7 @@ static const char *parse_dec(const char *p, int maxd, long long *v)
 }
 
 
-/* 0 ok (formato valido); 1 ausente; 2 ruim (ilegivel, formato, versao, faixa de iteracoes) */
+/* 0 ok (formato valido); 1 ausente; 2 ruim (formato, versao, faixa de iteracoes); 3 erro de leitura (open/read, nao ENOENT) */
 static int pin_load(struct pinrec *R)
 {
     char buf[160];
@@ -276,10 +276,10 @@ static int pin_load(struct pinrec *R)
     long long it;
     char path[PATH_CAP + 16];
     int r;
-    if (mkpath(path, sizeof path, "pin")) return 2;
+    if (mkpath(path, sizeof path, "pin")) return 3;
     r = read_all(path, buf, sizeof buf - 1, &len);
     if (r == 1) return 1;
-    if (r != 0) return 2;
+    if (r != 0) return 3;
     buf[len] = 0;
     /* linha exata: "ZPIN1 <iter> <32 hex> <64 hex>\n" e nada depois */
     if (len < 7 || memcmp(buf, "ZPIN1 ", 6) != 0) return 2;
@@ -404,6 +404,7 @@ int zpin_state(void)
     wipe(&R, sizeof R);
     if (p == 1) return 1;
     if (p == 2) return 2;
+    if (p == 3) return 4;
     return lock_refresh(&left) ? 3 : 0;
 }
 
