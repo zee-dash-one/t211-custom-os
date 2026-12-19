@@ -4,6 +4,7 @@
 # e a gravacao, sem shell) e a Config volta com o resultado (--aviso N: 0 trocado, 1 cancelado, outro = motivo).
 # Um so desenhador por vez: o painel fica parado enquanto a Config roda.
 PANEL=/etc/init.d/S90panel
+[ -x "$PANEL" ] || PANEL=/root/boot-antigo/S90panel   # plano B: o S90zwatcher tirou o painel do boot
 LOG=/var/log/ztest.log
 loops() { ps 2>/dev/null | grep '[{]S90panel}' | awk '{print $1}'; }
 # para o painel e derruba qualquer laco (o stop so mira o pid file)

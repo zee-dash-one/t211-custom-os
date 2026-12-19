@@ -14,6 +14,7 @@ esac
 LOCK=/var/run/zterm-run.lock
 ZTERM=/usr/bin/zterm
 PANEL=/etc/init.d/S90panel
+[ -x "$PANEL" ] || PANEL=/root/boot-antigo/S90panel   # plano B: o S90zwatcher tirou o painel do boot
 PANEL_PID=/var/run/panel.pid
 
 # um por vez. Lock sem pid: outra instancia pode estar entre o mkdir e o echo; espera 1 s e relê.
