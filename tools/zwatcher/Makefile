@@ -9,14 +9,19 @@ SANFLAGS = -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omi
 
 .PHONY: test arm clean
 
-test: build/test_zsys
-	./build/test_zsys && echo "todos os testes passaram"
+test: build/test_zsys build/test_cabecalhos
+	./build/test_cabecalhos && ./build/test_zsys && echo "todos os testes passaram"
 
 arm: build/arm/zsys.o build/arm/zconf.o
 
 build/test_zsys: test/test_zsys.c zsys.c zsys.h ../zkbd/zconf.c ../zkbd/zconf.h
 	@mkdir -p build
 	$(CC) $(CFLAGS) $(SANFLAGS) -o $@ test/test_zsys.c zsys.c ../zkbd/zconf.c
+
+# compila junto com o zkbd.h (zsys.h nao pode colidir com os nomes dele)
+build/test_cabecalhos: test/test_cabecalhos.c zsys.h ../zkbd/zkbd.h
+	@mkdir -p build
+	$(CC) $(CFLAGS) -o $@ test/test_cabecalhos.c
 
 build/arm/zsys.o: zsys.c zsys.h ../zkbd/zconf.h
 	@mkdir -p build/arm

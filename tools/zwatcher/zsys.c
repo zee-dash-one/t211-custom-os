@@ -145,6 +145,8 @@ static int le_ram(const char *raiz)
     if (!f)
         return -1;
     while (fgets(linha, sizeof linha, f)) {
+        if (!strchr(linha, '\n'))               /* linha truncada */
+            continue;
         for (k = 0; k < 4; k++) {
             size_t len = strlen(nomes[k]);
             if (strncmp(linha, nomes[k], len) == 0) {
@@ -161,19 +163,46 @@ static int le_ram(const char *raiz)
     sobra = val[0];
     for (k = 1; k < 4; k++)
         sobra = val[k] >= sobra ? 0 : sobra - val[k];
-    return pct(val[0] - sobra, val[0]);
+    return pct(sobra, val[0]);                   /* sobra = total-livre-buffers-cache = usada */
 }
 
-static int le_disco(const char *raiz, const char *rel)
+int zsys_pct_disco(unsigned long long blocos, unsigned long long livres, unsigned long long disponiveis)
+{
+    unsigned long long usado = blocos >= livres ? blocos - livres : 0;
+    return pct(usado, usado + disponiveis);
+}
+
+/* o ponto de montagem aparece em raiz/proc/mounts (segundo campo) */
+static int montado(const char *raiz, const char *ponto)
+{
+    char p[256], linha[512];
+    FILE *f;
+    int achou = 0;
+    size_t n = strlen(ponto);
+    caminho(p, sizeof p, raiz, "/proc/mounts");
+    f = fopen(p, "r");
+    if (!f)
+        return 0;
+    while (!achou && fgets(linha, sizeof linha, f)) {
+        const char *s = strchr(linha, ' ');
+        if (s && strncmp(s + 1, ponto, n) == 0 && s[1 + n] == ' ')
+            achou = 1;
+    }
+    fclose(f);
+    return achou;
+}
+
+/* exige_montagem: o ponto tem de estar montado; senao e sem dado (nao repete a raiz) */
+static int le_disco(const char *raiz, const char *rel, int exige_montagem)
 {
     char p[256];
     struct statvfs st;
-    unsigned long long usado;
     caminho(p, sizeof p, raiz, rel);
+    if (exige_montagem && !montado(raiz, rel))
+        return -1;
     if (statvfs(p, &st) != 0)
         return -1;
-    usado = st.f_blocks >= st.f_bfree ? st.f_blocks - st.f_bfree : 0;
-    return pct(usado, usado + st.f_bavail);
+    return zsys_pct_disco(st.f_blocks, st.f_bfree, st.f_bavail);
 }
 
 static void le_bateria(zsys *z, const char *raiz)
@@ -183,6 +212,7 @@ static void le_bateria(zsys *z, const char *raiz)
 
     z->bateria = -1;
     z->carregando = 0;
+    z->na_tomada = 0;
     z->temp_bat = -1;
     caminho(p, sizeof p, raiz, "/sys/class/power_supply/battery/capacity");
     if (le_linha(p, linha, sizeof linha) == 0 && inteiro(linha, 0, 100, &v) == 0)
@@ -192,8 +222,8 @@ static void le_bateria(zsys *z, const char *raiz)
         (strncmp(linha, "Charging\n", 9) == 0 || strncmp(linha, "Full\n", 5) == 0))
         z->carregando = 1;
     caminho(p, sizeof p, raiz, "/sys/class/power_supply/ac/online");
-    if (le_linha(p, linha, sizeof linha) == 0 && inteiro(linha, 0, 1, &v) == 0 && v == 1)
-        z->carregando = 1;
+    if (le_linha(p, linha, sizeof linha) == 0 && inteiro(linha, 0, 1, &v) == 0)
+        z->na_tomada = (int)v;
     caminho(p, sizeof p, raiz, "/sys/class/power_supply/battery/temp");
     if (le_linha(p, linha, sizeof linha) == 0 && inteiro(linha, 0, 1000, &v) == 0)
         z->temp_bat = (int)v;
@@ -214,6 +244,8 @@ static void le_rede(zsys *z, const char *raiz)
     if (!f)
         return;
     while (fgets(linha, sizeof linha, f)) {
+        if (!strchr(linha, '\n'))               /* linha truncada */
+            continue;
         s = linha;
         pula(&s);
         if (strncmp(s, "wlan0:", 6) != 0)
@@ -238,8 +270,8 @@ int zsys_le(zsys *z, const char *raiz)
 {
     le_cpu(z, raiz);
     z->ram = le_ram(raiz);
-    z->disco = le_disco(raiz, "/");
-    z->disco_dados = le_disco(raiz, "/mnt/android-data");
+    z->disco = le_disco(raiz, "/", 0);
+    z->disco_dados = le_disco(raiz, "/mnt/android-data", 1);
     le_bateria(z, raiz);
     le_rede(z, raiz);
     return 0;
@@ -249,7 +281,7 @@ zsys_nivel zsys_avalia(const zsys *z, const zlimiar *l, int item)
 {
     int v, esc = 1, at, pe;
     if (item < 0 || item >= ZI_N)
-        return ZS_SEM_DADO;
+        return ZN_SEM_DADO;
     switch (item) {
     case ZI_CPU: v = z->cpu; break;
     case ZI_RAM: v = z->ram; break;
@@ -258,19 +290,19 @@ zsys_nivel zsys_avalia(const zsys *z, const zlimiar *l, int item)
     default: v = z->temp_bat; esc = 10; break;   /* limiar em graus, leitura em decimos */
     }
     if (v < 0)
-        return ZS_SEM_DADO;
+        return ZN_SEM_DADO;
     at = l->atencao[item];
     pe = l->perigo[item];
     if (item == ZI_BATERIA) {                    /* bateria: menor e pior; carregando nunca e perigo */
         if (z->carregando)
-            return ZS_OK;
+            return ZN_OK;
         if (v <= pe)
-            return ZS_PERIGO;
-        return v <= at ? ZS_ATENCAO : ZS_OK;
+            return ZN_PERIGO;
+        return v <= at ? ZN_ATENCAO : ZN_OK;
     }
     if (v >= pe * esc)
-        return ZS_PERIGO;
-    return v >= at * esc ? ZS_ATENCAO : ZS_OK;
+        return ZN_PERIGO;
+    return v >= at * esc ? ZN_ATENCAO : ZN_OK;
 }
 
 unsigned long long zsys_rede_delta(unsigned long long antes, unsigned long long agora)
