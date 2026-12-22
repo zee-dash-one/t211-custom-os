@@ -152,8 +152,10 @@ static void vista_atual(Vista *v, size_t linhas)
     v->cols = cols;
     v->lin = lin < 3 ? 3 : lin;
     v->R = v->lin - 1;
-    v->numeros = opt_numeros;
+    /* o numero (e o espaco depois) so entra se couber: senao some e o texto usa a largura toda */
     v->gw = opt_numeros ? zvm_digitos(linhas) + 1 : 0;
+    v->numeros = v->gw > 0 && v->gw < cols;
+    if (!v->numeros) v->gw = 0;
     v->W = cols > v->gw ? cols - v->gw : 1;
 }
 
@@ -545,7 +547,7 @@ static void quadro(const Leitor *ld)
     zvm_buf_str(&f, pos);
     if (ld->digitando) {
         zvm_buf_str(&f, "/");
-        usado = 1 + corta(&f, ld->busca, ld->nbusca, cols - 2);
+        usado = 1 + corta(&f, ld->busca, ld->nbusca, cols > 2 ? cols - 2 : 0);
     } else {
         /* a mensagem vai na frente do nome: se o caminho for longo, o corte pega o fim, nao o aviso */
         zvm_buf rot = {0, 0, 0, 0};

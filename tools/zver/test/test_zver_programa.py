@@ -597,6 +597,32 @@ def sinais_de_falha_restauram_e_repropagam(pasta):
             s.fecha()
 
 
+@teste
+@com_pasta
+def coluna_estreita_esconde_numeros(pasta):
+    f = arquivo(pasta, "curto.txt", b"x = 1\n")
+    s = Sessao([f], colunas=2)  # o numero de linha (2 colunas) nao cabe: some
+    try:
+        checa(s.termina() == 0, "sai com 0 numa coluna estreita")
+        checa(b"38;5;240" not in s.saida, "numeros escondidos quando nao cabem")
+    finally:
+        s.fecha()
+
+
+@teste
+@com_pasta
+def leitor_em_uma_coluna_nao_quebra(pasta):
+    s = Sessao([arquivo(pasta, "muitas.py", py_longo(60))], colunas=1)
+    try:
+        s.espera(b"\x1b[?1049h", 3.0)
+        s.envia(b"/ab\r")
+        s.drena(0.2)
+        s.envia(b"q")
+        checa(s.termina() == 0, "leitor em 1 coluna sai normal")
+    finally:
+        s.fecha()
+
+
 def main():
     if not BIN or not os.access(BIN, os.X_OK):
         print("uso: test_zver_programa.py <binario-zver>", file=sys.stderr)
