@@ -248,3 +248,8 @@ popup cortado e lento (I2: um quadro só, build com o FPU); trava por inatividad
   EINTR), e o stop esperava os 3 s dele até o `kill -9`. Agora um auto-pipe do sinal entra no fd que interrompe o PIN.
   Conferir no aparelho que o desligar segurando o Power leva ~2 s.
 - Não há vigia de travamento: `zwatcher` travado sem cair deixa o Power sem efeito (o desligamento forçado do aparelho continua).
+
+### Revisão da tela sempre ligada (22/12): aceitos
+- Na tela de PIN pedida, digitar não renova o relógio: quem demora mais de 30 s e erra volta aos medidores (incômodo, sem acesso).
+- Se a Config for morta por prazo e `tela_ligada` mudar com o PIN já pedido, a tela de PIN trancada pode apagar depois pelo ocioso normal (inofensivo).
+- A fase 9b do roteiro (queda com tela apagada, pin-reset com terminal vivo, Power na tela de PIN) ainda não rodou no tablet; `/sys/class/graphics/fb0/stride` e `virtual_size` precisam existir para o preto antes de acender.
