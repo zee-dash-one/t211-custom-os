@@ -671,8 +671,11 @@ static void tela_pin(void)
     c.ext_fd_on = pin_ep >= 0;
     c.ext_fd = pin_ep;
     c.dir = pin_dir;
-    /* toque acumulado na fila (antes de apagar/acender) nunca digita: reabre o dispositivo */
-    if (input_on) { zinput_close(); input_on = 0; }
+    /* o toque passa a tela de PIN: a maquina solta o dedo (TOQUE_SOBE em input_fecha), senao o dedo que tocou
+     * TERMINAL na trancada ficaria preso e engoliria o primeiro toque ao voltar. O dedo que ainda esta na tela e
+     * ignorado pelo teclado do PIN ate sair. Reabrir descarta o toque acumulado (antes de apagar/acender). */
+    c.ignora_ate_soltar = E.dedo;
+    input_fecha();
     input_abre();
     if (!input_on) { espera_fds(1000); evento(ZV_TICK); return; }
     r = zpingate_run(&c);

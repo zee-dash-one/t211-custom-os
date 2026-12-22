@@ -683,7 +683,7 @@ static void teste_trancado_terminal_pede_pin(void)
     CHECK(ze_pede(&e) == ZE_TERMINAL);
     CHECK(ze_troca(&e) == 0);
     CHECK(ze_toque_ignorado(&e) == 1);                       /* o dedo do botao nao digita no PIN */
-    NADA(ze_evento(&e, ZV_TOQUE_SOBE, 400100));
+    NADA(ze_evento(&e, ZV_TOQUE_SOBE, 400100));             /* o executor entrega o toque a tela de PIN */
     ACOES(ze_evento(&e, ZV_PIN_OK, 410000), ZW_ABRE_TERMINAL);
     CHECK(ze_atual(&e) == ZE_TERMINAL);
     CHECK(ze_pede(&e) == -1);
@@ -899,6 +899,25 @@ static void teste_ligada_power_2000_desliga_trancado(void)
     ACOES(ze_evento(&e, ZV_TICK, 402000), ZW_DESLIGA);
 }
 
+/* como o executor faz: DESCE, BOTAO, e o TOQUE_SOBE da entrega do toque a tela de PIN (o dedo vira do teclado).
+ * Ao voltar (ESC ou 30 s), o proximo toque no TERMINAL vale: nada de dedo preso engolindo o toque. */
+static void teste_trancado_volta_sem_dedo_preso(void)
+{
+    trancado();
+    NADA(ze_evento(&e, ZV_TOQUE_DESCE, 400000));
+    ACOES(ze_evento(&e, ZV_BOTAO_TERMINAL, 400000), ZW_DESENHA_BLOQUEIO);
+    NADA(ze_evento(&e, ZV_TOQUE_SOBE, 400001));             /* entrega (input_fecha) */
+    ACOES(ze_evento(&e, ZV_PIN_DESISTE, 405000), ZW_DESENHA_TRANCADO);
+    CHECK(ze_toque_ignorado(&e) == 0);
+    NADA(ze_evento(&e, ZV_TOQUE_DESCE, 406000));
+    ACOES(ze_evento(&e, ZV_BOTAO_TERMINAL, 406000), ZW_DESENHA_BLOQUEIO);
+    NADA(ze_evento(&e, ZV_TOQUE_SOBE, 406001));
+    ACOES(ze_evento(&e, ZV_TICK, 436000), ZW_DESENHA_TRANCADO);   /* 30 s parado */
+    CHECK(ze_toque_ignorado(&e) == 0);
+    NADA(ze_evento(&e, ZV_TOQUE_DESCE, 437000));
+    ACOES(ze_evento(&e, ZV_BOTAO_CONFIG, 437000), ZW_DESENHA_BLOQUEIO);
+}
+
 int main(void)
 {
     teste_boot();
@@ -972,6 +991,7 @@ int main(void)
     teste_trancado_dedo_que_tranca_nao_aperta();
     teste_trancado_desligado_volta_a_apagar();
     teste_ligada_power_2000_desliga_trancado();
+    teste_trancado_volta_sem_dedo_preso();
     if (falhas) {
         fprintf(stderr, "%d falha(s)\n", falhas);
         return 1;

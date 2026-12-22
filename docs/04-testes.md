@@ -214,7 +214,7 @@ Resultado (19/12/2026): **passou** (3 rodadas; a 3ª com a troca de PIN) (ver n�
 ### Tela sempre ligada (22/12/2026, branch `feature/tela-sempre-ligada`)
 No servidor (passou): `make -j4 -C tools/zkbd test` e `make -j4 -C tools/zwatcher test` em paralelo ("todos os testes
 passaram"); `make -C tools/zwatcher arm` e `zterm`/`zcfg` do `tools/zkbd` sem avisos.
-- Máquina: 20 testes de sequência exata da tela trancada; fuzzer de 60 s fora do repo (~570 milhões de passos, sombra
+- Máquina: 21 testes de sequência exata da tela trancada (um deles com o dedo entregue à tela de PIN, como o executor faz); fuzzer de 60 s fora do repo (~570 milhões de passos, sombra
   "PIN desde o último trancamento" calculada só de eventos e ações, sem violação); 7 mutações, 6 mortas pelos testes
   (zerar o destino ao acender é equivalente: já zera ao apagar).
 - Renders no host: `make -C tools/zwatcher shots` (`trancado.png`, `trancado_perigo.png`) e `make -C tools/zkbd cfg-shots`
@@ -228,7 +228,7 @@ passaram"); `make -C tools/zwatcher arm` e `zterm`/`zcfg` do `tools/zkbd` sem av
 
 | No servidor | No aparelho | md5 |
 |---|---|---|
-| `tools/zwatcher/build/arm/zwatcher` | `/usr/bin/zwatcher` | `2fcd98e2fee8ff23ac14df7aef2790ef` |
+| `tools/zwatcher/build/arm/zwatcher` | `/usr/bin/zwatcher` | `3ee0384d241a2735780e1425674f3936` |
 | `tools/zkbd/build/arm/zterm` | `/usr/bin/zterm` | `14ec3ca2087338193b1e881a6fa23c25` |
 | `tools/zkbd/build/arm/zcfg` | `/usr/bin/zcfg` | `aed0854960826b765e1b99d9d50eb033` |
 | `overlay/etc/init.d/S90zwatcher` | `/etc/init.d/S90zwatcher` | `224d82957ffcb7d3886442ca599c10cd` |

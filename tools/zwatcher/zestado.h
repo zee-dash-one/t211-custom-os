@@ -26,6 +26,7 @@
  *
  * Toque em curso: qualquer troca de estado com o dedo baixo liga "ignora" ate ZV_TOQUE_SOBE. Enquanto ignora
  * estiver ligado, ZV_BOTAO_* nao faz nada. ze_toque_ignorado() diz ao teclado do PIN para descartar.
+ * Ao entregar o toque a tela de PIN, o executor manda ZV_TOQUE_SOBE (o dedo passa a ser do teclado do PIN).
  *
  * Tela sempre ligada (tela_ligada=1, uso como monitor): o ocioso nunca apaga. Depois de tela_min minutos
  * (0 = 5) sem atividade, INICIO, TERMINAL (oculta antes, mesma espera) e BLOQUEADO vao a TRANCADO: a tela
