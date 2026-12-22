@@ -581,6 +581,22 @@ def seta_partida_em_duas_leituras(pasta):
         s.fecha()
 
 
+@teste
+@com_pasta
+def sinais_de_falha_restauram_e_repropagam(pasta):
+    for sig in (signal.SIGSEGV, signal.SIGABRT, signal.SIGBUS):
+        s = sessao_leitor(pasta)
+        try:
+            s.espera_barra("1/200")
+            s.p.send_signal(sig)
+            rc = s.termina()
+            checa(rc == -sig, "%s: sai pelo mesmo sinal (%s)" % (signal.Signals(sig).name, rc))
+            checa(b"\x1b[?1049l" in s.saida, "%s restaura tela normal" % signal.Signals(sig).name)
+            checa(termios.tcgetattr(s.escravo) == s.original, "%s restaura termios" % signal.Signals(sig).name)
+        finally:
+            s.fecha()
+
+
 def main():
     if not BIN or not os.access(BIN, os.X_OK):
         print("uso: test_zver_programa.py <binario-zver>", file=sys.stderr)

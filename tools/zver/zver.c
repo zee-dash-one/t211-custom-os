@@ -858,7 +858,8 @@ static int prepara_terminal(void)
     struct termios t;
     struct sigaction sa;
     sigset_t winch;
-    int sinais[] = {SIGINT, SIGTERM, SIGHUP, SIGQUIT};
+    /* falhas fatais tambem restauram o terminal antes de sair pelo mesmo sinal */
+    int sinais[] = {SIGINT, SIGTERM, SIGHUP, SIGQUIT, SIGSEGV, SIGABRT, SIGBUS};
     size_t i;
 
     if (tcgetattr(keyfd, &original) < 0) return 0;
@@ -894,8 +895,8 @@ static void pagina(Doc *d)
     memset(&ld, 0, sizeof ld);
     ld.d = d;
     atualiza_vista(&ld);
+    em_tela = 1;  /* antes do TELA_ALT: se um sinal chegar agora, a tela normal ainda e restaurada */
     escreve_bruto(TELA_ALT, strlen(TELA_ALT));
-    em_tela = 1;
     quadro(&ld);
     for (;;) {
         int k = proxima_tecla();
