@@ -722,11 +722,15 @@ static int proxima_tecla(void)
     if (b < 0) return K_EOF;
     if (b != 0x1b) return b;
     b2 = le_byte(50);
-    if (b2 == -1 || b2 == -3) return b2 == -1 ? K_ESC : K_NADA;
+    if (b2 == -1) return K_ESC;
+    if (b2 == -3) return K_NADA;
     if (b2 == -2) return K_EOF;
-    if (b2 != '[' && b2 != 'O') return K_NADA;
+    if (b2 != '[' && b2 != 'O') {
+        kpos--;             /* ESC sozinho: sai, e o byte seguinte vai para a leitura normal */
+        return K_ESC;
+    }
     for (;;) {
-        c = le_byte(50);
+        c = le_byte(150);   /* o resto da sequencia pode chegar em pedacos */
         if (c == -2) return K_EOF;
         if (c < 0) return K_NADA;
         if (c >= 0x40 && c <= 0x7e) {

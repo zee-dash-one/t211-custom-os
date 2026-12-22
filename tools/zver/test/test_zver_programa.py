@@ -550,6 +550,37 @@ def busca_parte_do_topo_depois_de_rolar(pasta):
         s.fecha()
 
 
+@teste
+@com_pasta
+def esc_seguido_de_letra_sai_e_reprocessa(pasta):
+    s = sessao_leitor(pasta)
+    try:
+        s.espera_barra("1/200")
+        s.envia(b"\x1bj")  # ESC + j sem sequencia: ESC sai, e o j nao e engolido
+        checa(s.termina() == 0, "ESC sai mesmo com byte seguinte")
+        checa(termios.tcgetattr(s.escravo) == s.original, "termios voltou")
+    finally:
+        s.fecha()
+
+
+@teste
+@com_pasta
+def seta_partida_em_duas_leituras(pasta):
+    s = sessao_leitor(pasta)
+    try:
+        s.espera_barra("1/200")
+        s.envia(b"j")
+        s.espera_barra("2/200")
+        s.envia(b"\x1b[")
+        s.drena(0.1)  # 100 ms: mais que os 50 ms de ESC sozinho, menos que o limite de sequencia
+        s.envia(b"B")
+        s.espera_barra("3/200", 2.0)
+        s.envia(b"q")
+        checa(s.termina() == 0, "sai normal")
+    finally:
+        s.fecha()
+
+
 def main():
     if not BIN or not os.access(BIN, os.X_OK):
         print("uso: test_zver_programa.py <binario-zver>", file=sys.stderr)
