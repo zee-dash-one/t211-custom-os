@@ -228,7 +228,7 @@ passaram"); `make -C tools/zwatcher arm` e `zterm`/`zcfg` do `tools/zkbd` sem av
 
 | No servidor | No aparelho | md5 |
 |---|---|---|
-| `tools/zwatcher/build/arm/zwatcher` | `/usr/bin/zwatcher` | `3ee0384d241a2735780e1425674f3936` |
+| `tools/zwatcher/build/arm/zwatcher` | `/usr/bin/zwatcher` | `c4b5eacd19b6bfe42f85729ac8d1c523` |
 | `tools/zkbd/build/arm/zterm` | `/usr/bin/zterm` | `14ec3ca2087338193b1e881a6fa23c25` |
 | `tools/zkbd/build/arm/zcfg` | `/usr/bin/zcfg` | `aed0854960826b765e1b99d9d50eb033` |
 | `overlay/etc/init.d/S90zwatcher` | `/etc/init.d/S90zwatcher` | `224d82957ffcb7d3886442ca599c10cd` |
