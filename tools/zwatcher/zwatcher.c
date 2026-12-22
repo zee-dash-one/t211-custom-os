@@ -6,6 +6,9 @@
  * Produto: sem argumentos, caminhos fixos. Build de teste (-DZWATCHER_TEST, zwatcher-test): opcoes para PIN em
  * outro diretorio, raiz falsa da coleta, comando de desligar inofensivo etc. O PIN nunca e logado nem impresso.
  *
+ * Tela sempre ligada (tela_ligada no conf, relido ao sair da Config): o ocioso tranca na tela Dispositivo em vez de
+ * apagar (zestado, ZE_TRANCADO). SIGTERM chega por um auto-pipe, que tambem interrompe a tela de PIN.
+ *
  * Seguranca: falha fecha. Erro lendo o PIN fica na tela de PIN. Se o zwatcher cair, o zterm ve EOF no pipe de
  * comando, pinta a tela de preto e encerra; a Config morre junto (PDEATHSIG). O S90zwatcher religa. */
 #define _GNU_SOURCE
@@ -65,9 +68,12 @@ static zsys Z;
 static zlimiar L;
 static zhome_extra X;
 static int tela_min = 5;
+static int tela_ligada;              /* 1 = o ocioso tranca a tela (monitor) em vez de apagar */
 static int ja_desbloqueou;           /* depois do 1o PIN certo, PIN sumido nunca vira criacao */
 static int input_on;
 static int ev1 = -1, epfd = -1;
+static int pin_ep = -1;              /* so Power e sinal: o que interrompe a tela de PIN */
+static int sig_r = -1, sig_w = -1;   /* auto-pipe: SIGTERM acorda quem espera (tela de PIN inclusive) */
 static int brilho_salvo = -1;
 static volatile sig_atomic_t parar;
 
@@ -155,6 +161,13 @@ static void apaga_painel(void)
     escreve_int(brilho_path, 0);
 }
 
+/* quadro preto: antes de acender sem desenho proprio, o fb nao mostra o quadro antigo */
+static void pinta_preto(void)
+{
+    zui_fill((zrect){0, 0, FB_W, FB_H}, 0x000000u);
+    zui_flush((zrect){0, 0, FB_W, FB_H});
+}
+
 static void acende_painel(void)
 {
     escreve_int(brilho_path, zw_brilho_acende(brilho_salvo, le_int(brilho_max_path)));
@@ -193,6 +206,7 @@ static void extra_relogio(void)
 static void desenha_inicio(int tudo)
 {
     long long t0 = agora();
+    zhome_trancado(ze_atual(&E) == ZE_TRANCADO);
     extra_relogio();
     zhome_extra_set(&X);
     zhome_desenha(&Z, &L, tudo);
@@ -207,6 +221,21 @@ static void desenha_bloqueio(void)
     zui_text(40, 60, 40, 0x55f0a0u, "Digite o PIN");
     if (al) zui_text(24, 60, 160, 0xd93526u, al);
     zui_flush((zrect){0, 0, FB_W, FB_H});
+}
+
+/* /etc/zwatcher.conf: na partida e ao sair da Config (que grava tela_ligada) */
+static void le_conf(void)
+{
+    zlimiar_carrega(&L, conf_path);
+    tela_min = zw_tela_min(conf_path);
+    tela_ligada = zw_tela_ligada(conf_path);
+}
+
+static void rele_conf(void)
+{
+    le_conf();
+    ze_ajusta(&E, tela_min, tela_ligada);
+    zlog("conf relida: tela_min=%d tela_ligada=%d", tela_min, tela_ligada);
 }
 
 /* ---- filhos ---- */
@@ -336,6 +365,9 @@ static void cfg_abre(void)
         prctl(PR_SET_PDEATHSIG, SIGKILL);
         stdio_filho("/var/log/ztest.log");
         fecha_resto(-1, -1);
+#ifdef ZWATCHER_TEST
+        setenv("ZCFG_ZWCONF", conf_path, 1);   /* teste: a Config grava o conf de teste, nunca o do aparelho */
+#endif
         execl(zcfg_bin, "zcfg", (char *)NULL);
         _exit(127);
     }
@@ -353,6 +385,7 @@ static void cfg_mata(void)
     while (waitpid(cpid, &st, 0) < 0 && errno == EINTR) ;
     zlog("zcfg %d morto", (int)cpid);
     cpid = 0;
+    rele_conf();
     empurra(ZV_CFG_SAIU);
 }
 
@@ -462,6 +495,7 @@ static void executa(ze_acoes r)
             zlog("tela apagada");
             break;
         case ZW_DESENHA_INICIO:
+        case ZW_DESENHA_TRANCADO:
             input_abre();
             desenha_inicio(1);
             prox_coleta = agora();   /* dados frescos logo */
@@ -524,6 +558,7 @@ static void colhe(void)
             int code = WIFEXITED(st) ? WEXITSTATUS(st) : -1;
             cpid = 0;
             zlog("zcfg %d saiu (%d)", (int)p, code);
+            rele_conf();
             if (code == 3) empurra(ZV_CFG_TROCA_PIN);
             empurra(ZV_CFG_SAIU);
         } else if (p == kpid) {
@@ -577,6 +612,7 @@ static void trata_fds(void)
     for (i = 0; i < n; i++) {
         int fd = evs[i].data.fd;
         if (fd == ev1) le_power();
+        else if (fd == sig_r) { char b[16]; while (read(sig_r, b, sizeof b) > 0) ; }
         else if (fd == tevt && tevt >= 0) le_terminal();
         else if (fd == kfd && kfd >= 0) coletor_le();
     }
@@ -597,7 +633,7 @@ static void coleta(void)
             executa(r);
         }
         st = ze_atual(&E);
-        if (st == ZE_INICIO && !E.espera) desenha_inicio(0);
+        if ((st == ZE_INICIO || st == ZE_TRANCADO) && !E.espera) desenha_inicio(0);
         prox_coleta = t + zw_intervalo_coleta(st);
     }
     ie = zw_intervalo_extra(st);
@@ -608,45 +644,63 @@ static void coleta(void)
     if (kpid > 0 && t - k_ms > K_PRAZO_MS) coletor_fim(0);
 }
 
-/* tela de PIN (bloqueia ate um resultado). Coleta pausada aqui; Power interrompe pelo event1. */
+/* espera ate ms pelo Power, sinal, terminal ou coletor e trata o que chegou (tela de PIN sem toque ou com erro:
+ * o Power continua valendo) */
+static void espera_fds(int ms)
+{
+    struct pollfd pf;
+    pf.fd = epfd;
+    pf.events = POLLIN;
+    if (poll(&pf, 1, ms) > 0) trata_fds();
+}
+
+/* tela de PIN (bloqueia ate um resultado). Coleta pausada aqui; Power e sinal interrompem (pin_ep). */
 static void tela_pin(void)
 {
     zpingate_cfg c;
+    zw_pin_plano p;
     ze_tipo ev = ZV_TICK;
-    int r, a, troca = ze_troca(&E);
+    int r, a;
+    zw_pin_plano_de(&E, ja_desbloqueou, &p);
     memset(&c, 0, sizeof c);
-    c.modo = troca ? ZPG_TROCAR : ZPG_DESBLOQUEAR;
-    c.pode_criar = troca || !ja_desbloqueou;
-    c.esc_sai = troca;
-    c.alerta = troca ? NULL : zw_alerta_titulo(ze_alerta_titulo(&E));
-    c.ocioso_s = tela_min * 60;
-    c.ext_fd_on = ev1 >= 0;
-    c.ext_fd = ev1;
+    c.modo = p.troca ? ZPG_TROCAR : ZPG_DESBLOQUEAR;
+    c.pode_criar = p.pode_criar;
+    c.esc_sai = p.esc_sai;
+    c.alerta = p.troca ? NULL : zw_alerta_titulo(ze_alerta_titulo(&E));
+    c.ocioso_s = p.ocioso_s;
+    c.ext_fd_on = pin_ep >= 0;
+    c.ext_fd = pin_ep;
     c.dir = pin_dir;
     /* toque acumulado na fila (antes de apagar/acender) nunca digita: reabre o dispositivo */
     if (input_on) { zinput_close(); input_on = 0; }
     input_abre();
-    if (!input_on) { sleep(1); return; }
+    if (!input_on) { espera_fds(1000); evento(ZV_TICK); return; }
     r = zpingate_run(&c);
-    a = zw_pin_resultado(r, troca, &ev);
-    zlog("tela de PIN: resultado %d%s", r, troca ? " (troca)" : "");
+    a = zw_pin_resultado(r, p.troca, p.pede, &ev);
+    zlog("tela de PIN: resultado %d%s%s", r, p.troca ? " (troca)" : "", p.pede ? " (pedida da trancada)" : "");
     switch (a) {
     case ZW_PIN_EVENTO:
         if (ev == ZV_PIN_OK) ja_desbloqueou = 1;
         evento(ev);
         break;
-    case ZW_PIN_POWER: le_power(); break;
+    case ZW_PIN_POWER: trata_fds(); break;
     case ZW_PIN_OCIOSO: evento(ZV_TICK); break;
     default:
-        if (r == ZPG_IO) { zinput_close(); input_on = 0; sleep(1); }
+        /* erro (toque, leitura do PIN): fica bloqueado, mas le o Power e o sinal antes de pedir de novo */
+        if (r == ZPG_IO) { zinput_close(); input_on = 0; }
+        espera_fds(1000);
+        evento(ZV_TICK);
         break;
     }
 }
 
 static void on_sinal(int s)
 {
+    int e = errno;
     (void)s;
     parar = 1;
+    if (sig_w >= 0 && write(sig_w, "s", 1) < 0) { /* pipe cheio: ja ha um aviso pendente */ }
+    errno = e;
 }
 
 static void encerra(void)
@@ -662,7 +716,10 @@ static void encerra(void)
     }
     if (cpid > 0) { kill(-cpid, SIGKILL); kill(cpid, SIGKILL); waitpid(cpid, &st, 0); }
     if (kpid > 0) { kill(-kpid, SIGKILL); kill(kpid, SIGKILL); waitpid(kpid, &st, 0); }
-    if (le_int(brilho_path) == 0) acende_painel();   /* nunca deixa a tela escura para quem vier depois */
+    if (le_int(brilho_path) == 0) {                  /* nunca deixa a tela escura para quem vier depois, */
+        pinta_preto();                               /* nem acende sobre o ultimo quadro */
+        acende_painel();
+    }
     if (input_on) zinput_close();
     zui_close();
     zfont_close();
@@ -710,6 +767,10 @@ int main(int argc, char **argv)
             int n = open("/dev/null", O_RDWR);
             if (n > 2) close(n);
         }
+    {
+        int sp[2];
+        if (pipe2(sp, O_CLOEXEC | O_NONBLOCK) == 0) { sig_r = sp[0]; sig_w = sp[1]; }
+    }
     memset(&sa, 0, sizeof sa);
     sa.sa_handler = on_sinal;
     sigaction(SIGTERM, &sa, NULL);
@@ -725,12 +786,12 @@ int main(int argc, char **argv)
 
     if (zfont_init(FONTES, 3) == 0) zlog("nenhuma fonte abriu (so tofu)");
     zui_open();
-    zlimiar_carrega(&L, conf_path);
-    tela_min = zw_tela_min(conf_path);
+    le_conf();
     b = le_int(brilho_path);
     if (b > 0) brilho_salvo = b;
     else {
-        brilho_salvo = le_int(brilho_guarda);   /* caiu com a tela apagada: volta acesa */
+        brilho_salvo = le_int(brilho_guarda);   /* caiu com a tela apagada: volta acesa, sem o quadro antigo */
+        pinta_preto();
         acende_painel();
     }
     memset(&X, 0, sizeof X);
@@ -743,9 +804,23 @@ int main(int argc, char **argv)
     ev1 = open(ev1_path, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
     if (ev1 < 0) zlog("sem %s: Power nao funciona", ev1_path);
     else ep_add(ev1);
-    zlog("tela_min=%d", tela_min);
+    if (sig_r >= 0) ep_add(sig_r);
+    pin_ep = epoll_create1(EPOLL_CLOEXEC);
+    if (pin_ep >= 0) {
+        int fds[2] = {ev1, sig_r}, k;
+        for (k = 0; k < 2; k++) {
+            struct epoll_event pe;
+            if (fds[k] < 0) continue;
+            memset(&pe, 0, sizeof pe);
+            pe.events = EPOLLIN;
+            pe.data.fd = fds[k];
+            if (epoll_ctl(pin_ep, EPOLL_CTL_ADD, fds[k], &pe) < 0) zlog("epoll do PIN: %s", strerror(errno));
+        }
+    }
+    zlog("tela_min=%d tela_ligada=%d", tela_min, tela_ligada);
 
     executa(ze_init(&E, tela_min, agora()));
+    ze_ajusta(&E, tela_min, tela_ligada);
     prox_coleta = agora() + 2000;
     while (!parar) {
         ze_estado st;
@@ -755,13 +830,13 @@ int main(int argc, char **argv)
         coleta();
         processa_fila();
         st = ze_atual(&E);
-        if (st == ZE_INICIO && !E.espera && !input_on) input_abre();   /* toque caiu: tenta de novo */
+        if ((st == ZE_INICIO || st == ZE_TRANCADO) && !E.espera && !input_on) input_abre();   /* toque caiu */
         if (st == ZE_BLOQUEADO && !E.espera && !E.apertado) {
             tela_pin();
             processa_fila();
             continue;
         }
-        if (input_on && st == ZE_INICIO && !E.espera) {
+        if (input_on && (st == ZE_INICIO || st == ZE_TRANCADO) && !E.espera) {
             int zr = zinput_wait(&tv, epfd);
             if (zr < 0) {
                 zlog("erro de toque: reabrindo");
@@ -774,7 +849,7 @@ int main(int argc, char **argv)
             } else if (tv.down == 1) {
                 zhome_alvo alvo;
                 evento(ZV_TOQUE_DESCE);
-                if (!ze_toque_ignorado(&E) && ze_atual(&E) == ZE_INICIO) {
+                if (!ze_toque_ignorado(&E) && (ze_atual(&E) == ZE_INICIO || ze_atual(&E) == ZE_TRANCADO)) {
                     alvo = zhome_toque(tv.x, tv.y);
                     if (alvo == ZH_TERMINAL) evento(ZV_BOTAO_TERMINAL);
                     else if (alvo == ZH_CONFIG) evento(ZV_BOTAO_CONFIG);

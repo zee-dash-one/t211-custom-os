@@ -79,10 +79,12 @@ typedef struct {
 } zh_st;
 
 static zhome_extra extra = { .tailnet = -1, .bt = -1, .wifi = -1, .ligado_s = -1 };
+static int trancado;   /* 1 = tela trancada (cadeado; TERMINAL e Config pedem o PIN) */
 static zh_st cache[CD_N];
 static int cache_ok[CD_N];
 
 void zhome_extra_set(const zhome_extra *e) { extra = *e; }
+void zhome_trancado(int on) { trancado = on ? 1 : 0; }
 
 /* ---------- formatos ---------- */
 
@@ -295,6 +297,41 @@ static void icone(int tipo, double cx, double cy, double s, uint32_t c) {
     }
 }
 
+/* cadeado: corpo cheio e arco em cima. (cx, cy) = centro do corpo; s = altura total */
+static void cadeado(double cx, double cy, double s, uint32_t c, uint32_t fundo) {
+    double w = s * 0.72, h = s * 0.52, r = s * 0.24, th = s * 0.11 < 1.4 ? 1.4 : s * 0.11;
+    double ay = cy - h / 2;                               /* topo do corpo: base do arco */
+    for (int i = 0; i < 16; i++) {
+        double a0 = PI_D * i / 16, a1 = PI_D * (i + 1) / 16;
+        seg(cx + r * cos(a0), ay - r * sin(a0), cx + r * cos(a1), ay - r * sin(a1), th, c);
+    }
+    seg(cx - r, ay, cx - r, ay + 1, th, c);
+    seg(cx + r, ay, cx + r, ay + 1, th, c);
+    zui_rrect((zrect){(int)(cx - w / 2), (int)ay, (int)w, (int)h}, 2, c, 1);
+    zui_disc(cx, cy - h * 0.05, s * 0.07 < 1 ? 1 : s * 0.07, fundo, 1);   /* buraco da chave */
+}
+
+/* marcas da tela trancada: pilula BLOQUEADO na faixa do subtitulo, cadeado na engrenagem e na aba TERMINAL.
+ * Nada de rede (IP, SSID) aparece em lugar nenhum da tela, trancada ou nao. */
+static void pinta_trancado(void) {
+    static const char *const ROT = "BLOQUEADO";
+    static const char *const DICA = "TERMINAL e Config pedem o PIN";
+    int py = 64, ph = 28, wr = larg_esp(13, ROT, 1), wd = larg(12, DICA);
+    int pw = 14 + 18 + 6 + wr + 14, px = 1008 - pw, ty;
+    /* dica a esquerda da pilula, em texto secundario */
+    escreve(12, px - 12 - wd, centro_y(12, py, ph), HC_TEXTO2, DICA);
+    zui_rrect((zrect){px, py, pw, ph}, 9, HC_LAV, 1);
+    zui_rrect((zrect){px + 1, py + 1, pw - 2, ph - 2}, 8, HC_LAVFUN, 1);
+    cadeado(px + 14 + 9, py + ph / 2.0 + 3, 18, HC_LAV, HC_LAVFUN);
+    ty = centro_y(13, py, ph);
+    escreve_esp(13, px + 14 + 18 + 6, ty, HC_TEXTO, ROT, 1);
+    /* engrenagem: cadeado pequeno no canto de baixo */
+    zui_disc(934, 41, 8, HC_FUNDO, 1);
+    cadeado(934, 43, 11, HC_LAV, HC_FUNDO);
+    /* aba TERMINAL: cadeado no canto direito */
+    cadeado(990, 537, 14, HC_LAV, HC_SUPERF);
+}
+
 /* ---------- painel e medidor ---------- */
 
 /* fundo do painel (chanfro, gradiente e borda) dentro de a. Chamado com o recorte do cartao. */
@@ -495,6 +532,7 @@ static void pinta_fixo(void) {
     escreve(13, 18 + larg_esp(14, "DISPOSITIVO", 1) + 10, centro_y(13, 68, 21), HC_TEXTO3, "· T211 (SO Z-Watcher)");
     painel_fundo((zrect){PN_X, PN_Y, PN_W, PN_H});
     pinta_abas();
+    if (trancado) pinta_trancado();
 }
 
 /* ---------- estado dos cartoes ---------- */

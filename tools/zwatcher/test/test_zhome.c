@@ -427,6 +427,46 @@ static void testa_bateria_estado(void) {
     zui_close();
 }
 
+/* trancada: cadeado so na faixa do subtitulo, na engrenagem e na aba TERMINAL; cartoes e toque iguais */
+static void testa_trancado(void) {
+    static const zrect PERM[3] = {{560, 60, 450, 36}, {897, 6, 44, 44}, {816, 510, 192, 50}};
+    zsys a = normal(), b = a;
+    zhome_extra e = extra_ok();
+    int total = 0;
+    zui_open_mem(W, H);
+    zhome_extra_set(&e);
+    zhome_trancado(0);
+    zhome_desenha(&a, &LIM, 1);
+    tira(snap_a);
+    zhome_trancado(1);
+    zhome_desenha(&a, &LIM, 1);
+    tira(snap_b);
+    CHECA(mudou_so_em(snap_a, snap_b, PERM, 3, &total) == 0);
+    CHECA(total > 500);                              /* o cadeado aparece */
+    for (int i = 0; i < 3; i++) {                    /* nas tres marcas */
+        int n = 0;
+        for (int y = PERM[i].y; y < PERM[i].y + PERM[i].h; y++)
+            for (int x = PERM[i].x; x < PERM[i].x + PERM[i].w; x++) n += snap_a[y * W + x] != snap_b[y * W + x];
+        CHECA(n > 20);
+    }
+    CHECA(zhome_toque(919, 28) == ZH_CONFIG);        /* os alvos nao mudam */
+    CHECA(zhome_toque(900, 535) == ZH_TERMINAL);
+    /* parcial na trancada: so o cartao muda e o cadeado fica */
+    b.cpu = 81;
+    zhome_desenha(&b, &LIM, 0);
+    tira(snap_c);
+    CHECA(mudou_so_em(snap_b, snap_c, &CARTOES[C_CPU], 1, &total) == 0);
+    zhome_desenha(&b, &LIM, 1);
+    tira(snap_b);
+    CHECA(iguais(snap_b, snap_c));
+    /* destrancar volta ao quadro de sempre */
+    zhome_trancado(0);
+    zhome_desenha(&a, &LIM, 1);
+    tira(snap_b);
+    CHECA(iguais(snap_a, snap_b));
+    zui_close();
+}
+
 int main(void) {
     carrega_fontes();
     testa_formatos();
@@ -438,6 +478,7 @@ int main(void) {
     testa_fb();
     testa_pilulas_e_arcos();
     testa_bateria_estado();
+    testa_trancado();
     zfont_close();
     printf("zhome: %d checagens, %d falhas\n", checks_n, fails_n);
     return fails_n ? 1 : 0;

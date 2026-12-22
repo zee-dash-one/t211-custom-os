@@ -1,10 +1,9 @@
-/* zwpuro: ver zwpuro.h. Sem E/S, exceto zw_tela_min (le o arquivo de configuracao). */
+/* zwpuro: ver zwpuro.h. Sem E/S (a leitura do zwatcher.conf fica em zwconf). */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "zwpuro.h"
 #include "zpingate.h"
-#include "zconf.h"
 
 int zw_evt_terminal(int byte)
 {
@@ -17,13 +16,17 @@ int zw_evt_terminal(int byte)
     }
 }
 
-int zw_pin_resultado(int res, int troca, ze_tipo *ev)
+int zw_pin_resultado(int res, int troca, int pede, ze_tipo *ev)
 {
     switch (res) {
     case ZPG_OK:
         *ev = ZV_PIN_OK;
         return ZW_PIN_EVENTO;
     case ZPG_CANCEL:
+        if (pede) {                         /* PIN pedido da trancada: ESC volta a ela */
+            *ev = ZV_PIN_DESISTE;
+            return ZW_PIN_EVENTO;
+        }
         if (!troca) return ZW_PIN_REPETE;   /* nada atras do bloqueio */
         *ev = ZV_TROCA_CANCELADA;
         return ZW_PIN_EVENTO;
@@ -73,16 +76,25 @@ int zw_extra_parse(const char *linha, zhome_extra *x)
     return achou ? 0 : -1;
 }
 
+void zw_pin_plano_de(const zestado *e, int ja_desbloqueou, zw_pin_plano *p)
+{
+    p->troca = ze_troca(e) ? 1 : 0;
+    p->pede = ze_pede(e) >= 0;
+    p->pode_criar = p->troca || !ja_desbloqueou;
+    p->esc_sai = p->troca || p->pede;
+    p->ocioso_s = (int)(ze_prazo_ocioso(e) / 1000);
+}
+
 long long zw_intervalo_coleta(ze_estado e)
 {
-    if (e == ZE_INICIO) return 2000;
+    if (e == ZE_INICIO || e == ZE_TRANCADO) return 2000;
     if (e == ZE_APAGADO) return 60000;
     return 15000;
 }
 
 long long zw_intervalo_extra(ze_estado e)
 {
-    return e == ZE_INICIO ? 30000 : 0;
+    return (e == ZE_INICIO || e == ZE_TRANCADO) ? 30000 : 0;
 }
 
 int zw_brilho_acende(int guardado, int max)
@@ -100,42 +112,6 @@ const char *zw_alerta_titulo(int item)
     case ZI_DISCO: return "Disco quase cheio";
     default: return NULL;
     }
-}
-
-/* 1 a 3 digitos, 0..120 */
-static int tela_min_valida(const char *v, int *out)
-{
-    size_t i, n = strlen(v);
-    int x = 0;
-    if (n == 0 || n > 3) return -1;
-    for (i = 0; i < n; i++) {
-        if (v[i] < '0' || v[i] > '9') return -1;
-        x = x * 10 + (v[i] - '0');
-    }
-    if (x > 120) return -1;
-    *out = x;
-    return 0;
-}
-
-int zw_tela_min(const char *conf)
-{
-    char linha[ZCONF_LINE];
-    char *k, *v;
-    int r = 5, t;
-    FILE *f = fopen(conf, "r");
-    if (!f) return 5;
-    while (fgets(linha, sizeof linha, f)) {
-        if (!strchr(linha, '\n') && !feof(f)) {
-            int c;
-            while ((c = fgetc(f)) != EOF && c != '\n')
-                ;
-            continue;
-        }
-        if (!zconf_line(linha, &k, &v) || strcmp(k, "tela_min") != 0) continue;
-        r = tela_min_valida(v, &t) == 0 ? t : 5;   /* a ultima linha vale */
-    }
-    fclose(f);
-    return r;
 }
 
 int zw_hora_ok(int ano)

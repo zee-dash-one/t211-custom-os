@@ -103,6 +103,27 @@ static void test_unwritable_dir_fails(void)
     CHECK(zconf_set(p, "vibrar", "1") == -1);
 }
 
+/* leitura: a ultima linha com a chave vale; comentario e linha grande ficam de fora */
+static void test_get(void)
+{
+    char p[512], v[64], big[1200];
+    path_of(p, sizeof p, "get.conf");
+    CHECK(write_file(p, "# tela_ligada=1\ntela_ligada = 0\nfoo=bar\ntela_ligada=1 \n"));
+    CHECK(zconf_get(p, "tela_ligada", v, sizeof v) == 1 && strcmp(v, "1") == 0);
+    CHECK(zconf_get(p, "foo", v, sizeof v) == 1 && strcmp(v, "bar") == 0);
+    CHECK(zconf_get(p, "nada", v, sizeof v) == 0 && v[0] == 0);
+    memset(big, 'x', sizeof big);
+    memcpy(big, "foo=", 4);
+    big[sizeof big - 2] = '\n';
+    big[sizeof big - 1] = 0;
+    CHECK(write_file(p, big));
+    CHECK(zconf_get(p, "foo", v, sizeof v) == 0);          /* linha maior que ZCONF_LINE: ignorada inteira */
+    CHECK(write_file(p, "foo=abcdefghij\n"));
+    CHECK(zconf_get(p, "foo", v, 4) == 0);                 /* valor nao cabe: como ausente */
+    path_of(p, sizeof p, "nao_existe.conf");
+    CHECK(zconf_get(p, "foo", v, sizeof v) == 0);
+}
+
 int main(void)
 {
     setup();
@@ -112,6 +133,7 @@ int main(void)
     test_rejects_non_literal();
     test_keeps_mode();
     test_unwritable_dir_fails();
+    test_get();
     if (fails_n) { fprintf(stderr, "test_zconf: %d falha(s)\n", fails_n); return 1; }
     printf("test_zconf ok\n");
     return 0;
