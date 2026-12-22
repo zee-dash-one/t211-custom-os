@@ -25,6 +25,7 @@
 #define COL_PADRAO 80
 #define LIN_PADRAO 24
 #define LOTE_SAIDA (64u * 1024u)
+#define CORTE_LINHA 16384           /* bytes de uma linha logica visiveis; o resto vira marcador */
 #define TELA_ALT "\x1b[?1049h"
 #define TELA_NORMAL "\x1b[?1049l"
 #define RESET "\x1b[0m"
@@ -286,20 +287,43 @@ static const Arq *arq_de(const Doc *d, size_t L)
 
 /* Lexa a linha c->linha com o estado c->e, guarda os spans em SP e avanca o cursor para a proxima linha.
  * Devolve quantos spans. ini/fim: conteudo da linha sem \n e sem \r final. */
-static int le_linha(const Doc *d, Ponto *c, size_t *ini, size_t *fim)
+/* Fim do conteudo da linha [ini,nl): sem o \r final. */
+static size_t fim_conteudo(const unsigned char *p, size_t ini, size_t nl)
+{
+    if (nl > ini && p[nl - 1] == '\r') return nl - 1;
+    return nl;
+}
+
+/* Fim visivel: o conteudo cortado em CORTE_LINHA bytes, numa fronteira de caractere UTF-8. */
+static size_t fim_visivel(const unsigned char *p, size_t ini, size_t nl)
+{
+    size_t fim = fim_conteudo(p, ini, nl);
+    if (fim - ini > CORTE_LINHA) {
+        fim = ini + CORTE_LINHA;
+        while (fim > ini && (p[fim] & 0xc0) == 0x80) fim--;
+    }
+    return fim;
+}
+
+/* Lexa a linha c->linha com o estado c->e, guarda os spans em SP e avanca o cursor para a linha seguinte.
+ * completa=1 (indexa): lexa a linha inteira, para o estado seguir certo. completa=0 (desenho): so o trecho
+ * visivel; a linha depois de uma longa e sempre um ponto de reinicio, entao ninguem precisa do estado dela.
+ * ini/fim: conteudo visivel. oculto: bytes cortados por CORTE_LINHA. */
+static int le_linha(const Doc *d, Ponto *c, size_t *ini, size_t *fim, int completa, size_t *oculto)
 {
     const unsigned char *p = TXT(d);
     const unsigned char *q = memchr(p + c->off, '\n', d->texto.n - c->off);
     size_t nl = q ? (size_t)(q - p) : d->texto.n;
     const Arq *a = arq_de(d, c->linha);
+    size_t conteudo = fim_conteudo(p, c->off, nl);
     int nsp = 0;
 
     *ini = c->off;
-    *fim = nl;
-    if (*fim > *ini && p[*fim - 1] == '\r') (*fim)--;
+    *fim = completa ? conteudo : fim_visivel(p, c->off, nl);
+    *oculto = conteudo - *fim;
     if (!(d->cabecalhos && c->linha == a->cab)) {
         if (c->linha == a->conteudo) zhl_inicia(&c->e, a->lang);
-        nsp = zhl_linha(&c->e, (const char *)p + c->off, nl - c->off, SP, MAX_SPANS);
+        nsp = zhl_linha(&c->e, (const char *)p + c->off, *fim - c->off, SP, MAX_SPANS);
     }
     c->linha++;
     c->off = nl + 1;
@@ -310,7 +334,7 @@ static void indexa(Doc *d)
 {
     Ponto c;
     Ponto ult;
-    size_t ini, fim;
+    size_t ini, fim, oculto;
 
     memset(&c, 0, sizeof c);
     zhl_inicia(&c.e, ZHL_NENHUMA);
@@ -322,7 +346,11 @@ static void indexa(Doc *d)
             ponto_add(d, c);
             ult = c;
         }
-        le_linha(d, &c, &ini, &fim);
+        le_linha(d, &c, &ini, &fim, 1, &oculto);
+        if (fim - ini > CORTE_LINHA) {  /* a linha seguinte vira ponto de reinicio: o desenho nao relexa a longa */
+            ponto_add(d, c);
+            ult = c;
+        }
     }
     d->linhas = c.linha;
 }
@@ -354,8 +382,8 @@ static const Ponto *ponto_de_off(const Doc *d, size_t o)
 static Ponto cursor_em(const Doc *d, size_t L)
 {
     Ponto c = *ponto_de_linha(d, L);
-    size_t ini, fim;
-    while (c.linha < L) le_linha(d, &c, &ini, &fim);
+    size_t ini, fim, oculto;
+    while (c.linha < L) le_linha(d, &c, &ini, &fim, 0, &oculto);
     return c;
 }
 
@@ -374,8 +402,7 @@ static void limites(const Doc *d, size_t L, size_t *ini, size_t *fim, size_t *pr
     q = memchr(p + off, '\n', d->texto.n - off);
     nl = (size_t)(q - p);
     *ini = off;
-    *fim = nl;
-    if (*fim > *ini && p[*fim - 1] == '\r') (*fim)--;
+    *fim = fim_visivel(p, off, nl);
     *prox = nl + 1;
 }
 
@@ -417,6 +444,19 @@ static void numero_da_linha(zvm_buf *b, const Vista *v, int mostra, size_t L)
     }
 }
 
+static size_t corta(zvm_buf *b, const char *s, size_t n, size_t cols);
+
+/* Marcador no fim da ultima linha visual de uma linha cortada: "…[+N bytes]" em cinza, no que sobra da largura. */
+static void marcador(zvm_buf *b, const Vista *v, size_t usadas, size_t oculto)
+{
+    char txt[64];
+    int n = snprintf(txt, sizeof txt, "\xe2\x80\xa6[+%zu bytes]", oculto);
+    if (usadas >= v->W) return;
+    if (cores) zvm_buf_str(b, "\x1b[38;5;244m");
+    corta(b, txt, (size_t)n, v->W - usadas);
+    if (cores) zvm_buf_str(b, RESET);
+}
+
 /* Escreve linhas visuais a partir do topo: no maximo max_rows. tela: posiciona cada uma (leitor);
  * senao, uma por linha com \n (filtro). Devolve quantas escreveu. */
 static size_t desenha(zvm_buf *b, const Doc *d, Topo t, const Vista *v, size_t max_rows, int tela)
@@ -425,12 +465,12 @@ static size_t desenha(zvm_buf *b, const Doc *d, Topo t, const Vista *v, size_t m
     size_t L = t.linha, feitas = 0;
 
     while (feitas < max_rows && L < d->linhas) {
-        size_t ini, fim, nsp, cur = 0, seg;
+        size_t ini, fim, nsp, cur = 0, seg, oculto;
         const Arq *a = arq_de(d, L);
         int cab = d->cabecalhos && L == a->cab;
         const unsigned char *base;
 
-        nsp = (size_t)le_linha(d, &c, &ini, &fim);
+        nsp = (size_t)le_linha(d, &c, &ini, &fim, 0, &oculto);
         base = TXT(d) + ini;
         if (!cores) nsp = 0;
         seg = (L == t.linha) ? t.seg : ini;
@@ -445,10 +485,12 @@ static size_t desenha(zvm_buf *b, const Doc *d, Topo t, const Vista *v, size_t m
             }
             numero_da_linha(b, v, seg == ini && !cab, L);
             zvm_pinta(b, base, fim - ini, seg - ini, rel, SP, nsp, &cur);
+            if (oculto > 0 && ini + rel >= fim) marcador(b, v, cols, oculto);
             if (!tela) zvm_buf_str(b, "\n");
             feitas++;
             seg = ini + rel;
         } while (seg < fim);
+        if (oculto > 0) c = cursor_em(d, L + 1);
         L++;
         if (!tela && b->n >= LOTE_SAIDA) descarrega(b);
     }
@@ -607,12 +649,18 @@ static void vai_ao_fim(Leitor *ld)
 static int busca_a_partir(Leitor *ld, size_t de, const char *txt, size_t m)
 {
     const Doc *d = ld->d;
-    size_t o = zvm_busca(TXT(d), d->texto.n, de, txt, m);
-    size_t L, ini, fim, prox, r;
+    size_t o, L, ini, fim, prox, r;
 
-    if (o == ZVM_NAO) return 0;
-    L = linha_de(d, o);
-    limites(d, L, &ini, &fim, &prox);
+    /* so acha o que esta visivel: ocorrencia alem do corte e pulada, e a busca segue na linha seguinte */
+    for (;;) {
+        o = zvm_busca(TXT(d), d->texto.n, de, txt, m);
+        if (o == ZVM_NAO) return 0;
+        L = linha_de(d, o);
+        limites(d, L, &ini, &fim, &prox);
+        if (o + m <= fim) break;
+        if (prox > d->texto.n) return 0;
+        de = prox;
+    }
     r = ini;
     while (r < fim) {
         size_t nx = fim_linha_visual(d, ini, fim, r, &ld->v);
@@ -880,6 +928,7 @@ static void uso(FILE *f)
             "  -c       cores mesmo sem terminal (NO_COLOR desliga)\n"
             "  -h       esta ajuda\n"
             "sem arquivo, le a entrada padrao. Num terminal, texto maior que a tela abre o leitor:\n"
+            "  linhas com mais de 16 KB sao cortadas na tela (marcador ...[+N bytes]); a busca nao acha o texto cortado.\n"
             "  espaco/f/PgDn, b/PgUp, j/Enter/seta baixo, k/seta cima, g/Home, G/End,\n"
             "  /texto Enter procura, n repete a busca, q ou ESC sai.\n");
 }

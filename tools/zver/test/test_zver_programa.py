@@ -461,6 +461,33 @@ def arquivo_so_de_quebras_abre_rapido(pasta):
         s.fecha()
 
 
+@teste
+@com_pasta
+def linha_gigante_responde_rapido(pasta):
+    conteudo = b"x = '" + b"a" * (8 * 1024 * 1024 - 100) + b"ZZZ'\nfim = 1\n"
+    s = Sessao([arquivo(pasta, "longa.js", conteudo)])
+    try:
+        s.espera_barra("1/2", 5.0)
+        t0 = time.monotonic()
+        for _ in range(10):
+            s.envia(b"j")
+            s.drena(0.01)
+        s.envia(b"G")
+        s.espera(b"bytes]", 3.0)  # marcador no fim da linha cortada, logo acima da ultima
+        checa(b"\x1b[38;5;244m" in s.saida, "marcador em cinza (244)")
+        for _ in range(10):
+            s.envia(b"k")
+            s.drena(0.01)
+        total = time.monotonic() - t0
+        checa(total < 2.0, "j x10 e G+k x10 em %.2f s (limite 2 s)" % total)
+        s.envia(b"g/ZZZ\r")
+        s.espera("não encontrado".encode(), 3.0)
+        s.envia(b"q")
+        checa(s.termina() == 0, "sai normal")
+    finally:
+        s.fecha()
+
+
 def main():
     if not BIN or not os.access(BIN, os.X_OK):
         print("uso: test_zver_programa.py <binario-zver>", file=sys.stderr)
