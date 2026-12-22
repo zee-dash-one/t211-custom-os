@@ -456,17 +456,17 @@ static size_t desenha(zvm_buf *b, const Doc *d, Topo t, const Vista *v, size_t m
 }
 
 /* Quantas linhas visuais o documento ocupa na largura atual. */
-static size_t conta_linhas(const Doc *d, const Vista *v)
+static size_t conta_linhas(const Doc *d, const Vista *v, size_t max)
 {
     size_t total = 0, L;
-    for (L = 0; L < d->linhas; L++) {
+    for (L = 0; L < d->linhas && total <= max; L++) {
         size_t ini, fim, prox, seg;
         limites(d, L, &ini, &fim, &prox);
         seg = ini;
         do {
             seg = fim_linha_visual(d, ini, fim, seg, v);
             total++;
-        } while (seg < fim);
+        } while (seg < fim && total <= max);
     }
     return total;
 }
@@ -941,7 +941,7 @@ int main(int argc, char **argv)
 
     indexa(&d);
     vista_atual(&v, d.linhas);
-    if (d.linhas > 0 && isatty(STDOUT_FILENO) && conta_linhas(&d, &v) > v.R
+    if (d.linhas > 0 && isatty(STDOUT_FILENO) && conta_linhas(&d, &v, v.R) > v.R
         && abre_teclas() && prepara_terminal()) {
         pagina(&d);
         restaura();

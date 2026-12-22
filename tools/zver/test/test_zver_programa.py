@@ -445,6 +445,22 @@ def tela_cheia_nao_abre_leitor(pasta):
         s.fecha()
 
 
+@teste
+@com_pasta
+def arquivo_so_de_quebras_abre_rapido(pasta):
+    f = arquivo(pasta, "quebras.txt", b"\n" * (8 * 1024 * 1024 - 1))
+    s = Sessao([f])
+    try:
+        t0 = time.monotonic()
+        s.espera(b"\x1b[?1049h", 3.0)
+        checa(time.monotonic() - t0 < 3.0, "8 MB de quebras: tela alternativa em menos de 3 s")
+        s.espera_barra("1/", 3.0)
+        s.envia(b"q")
+        checa(s.termina() == 0, "sai normal")
+    finally:
+        s.fecha()
+
+
 def main():
     if not BIN or not os.access(BIN, os.X_OK):
         print("uso: test_zver_programa.py <binario-zver>", file=sys.stderr)
