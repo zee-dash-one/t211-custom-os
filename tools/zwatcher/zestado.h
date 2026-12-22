@@ -25,15 +25,24 @@
  * (exceto o quadro que o alerta prepara antes de acender). Em CONFIG o ocioso nao roda: a Config sai sozinha.
  *
  * Toque em curso: qualquer troca de estado com o dedo baixo liga "ignora" ate ZV_TOQUE_SOBE. Enquanto ignora
- * estiver ligado, ZV_BOTAO_* nao faz nada. ze_toque_ignorado() diz ao teclado do PIN para descartar. */
+ * estiver ligado, ZV_BOTAO_* nao faz nada. ze_toque_ignorado() diz ao teclado do PIN para descartar.
+ *
+ * Tela sempre ligada (tela_ligada=1, uso como monitor): o ocioso nunca apaga. Depois de tela_min minutos
+ * (0 = 5) sem atividade, INICIO, TERMINAL (oculta antes, mesma espera) e BLOQUEADO vao a TRANCADO: a tela
+ * Dispositivo com cadeado, medidores atualizando. Em TRANCADO, TERMINAL ou CONFIG levam a tela de PIN com o
+ * destino guardado (ze_pede); PIN certo leva ao destino; ZV_PIN_DESISTE (ESC) ou 30 s parado voltam a
+ * TRANCADO. Power curto apaga como sempre. Alerta grave com a tela acesa so vibra.
+ * Invariante: depois de entrar em TRANCADO, APAGADO ou BLOQUEADO (fora da troca de PIN), terminal e Config so
+ * abrem depois de um ZV_PIN_OK. */
 
 #include "zsys.h"   /* ZI_* (item do alerta) e ZN_* (nivel) */
 
 typedef long long ze_ms;
 
 /* BLOQUEADO: tela de PIN (acesa). INICIO: tela Dispositivo. TERMINAL/CONFIG: filhos na tela.
- * APAGADO: tela apagada, nada desenhado; o proximo Power acende em BLOQUEADO. */
-typedef enum { ZE_BLOQUEADO, ZE_INICIO, ZE_TERMINAL, ZE_CONFIG, ZE_APAGADO } ze_estado;
+ * APAGADO: tela apagada, nada desenhado; o proximo Power acende em BLOQUEADO.
+ * TRANCADO: tela Dispositivo com cadeado (so com tela_ligada=1); TERMINAL e CONFIG pedem o PIN. */
+typedef enum { ZE_BLOQUEADO, ZE_INICIO, ZE_TERMINAL, ZE_CONFIG, ZE_APAGADO, ZE_TRANCADO } ze_estado;
 
 typedef enum {
     ZV_PIN_OK,          /* PIN certo na tela de PIN (o zwatcher confere com zpin). So vale em BLOQUEADO. */
@@ -50,7 +59,8 @@ typedef enum {
     ZV_CFG_SAIU,        /* Config saiu sozinha, ou foi morta (confirmacao). */
     ZV_CFG_TROCA_PIN,   /* Config pediu troca de PIN: mata a Config e vai a tela de PIN em modo troca. */
     ZV_TERM_OCULTO,     /* terminal parou de desenhar e soltou o toque (confirmacao; so com pedido pendente). */
-    ZV_TROCA_CANCELADA  /* usuario cancelou a troca de PIN: so vale em modo troca com a tela acesa -> INICIO. */
+    ZV_TROCA_CANCELADA, /* usuario cancelou a troca de PIN: so vale em modo troca com a tela acesa -> INICIO. */
+    ZV_PIN_DESISTE      /* ESC na tela de PIN pedida da tela trancada: so vale com ze_pede -> TRANCADO. */
 } ze_tipo;
 
 /* Acoes na ordem em que o zwatcher as executa. */
@@ -61,6 +71,7 @@ typedef enum {
     ZW_APAGA,             /* apaga o painel (backlight). Nada e desenhado depois disso. */
     ZW_DESENHA_INICIO,    /* desenha a tela Dispositivo. Sempre antes de ACENDE. */
     ZW_DESENHA_BLOQUEIO,  /* desenha a tela de PIN com o titulo do alerta ativo (ze_alerta_titulo). Antes de ACENDE. */
+    ZW_DESENHA_TRANCADO,  /* desenha a tela Dispositivo trancada (cadeado, sem nada sensivel). */
     ZW_ACENDE,            /* acende o painel, depois do desenho que ele mostra. */
     ZW_VIBRA,             /* vibra: alerta grave (uma vez por alerta). */
     ZW_ABRE_TERMINAL,     /* terminal morto: sobe e mostra. */
@@ -69,11 +80,14 @@ typedef enum {
     ZW_DESLIGA            /* desliga o aparelho (Power por 2000 ms). */
 } ze_acao;
 
-typedef struct { int n; ze_acao a[6]; } ze_acoes;
+#define ZE_MAX_ACOES 8
+typedef struct { int n; ze_acao a[ZE_MAX_ACOES]; } ze_acoes;
 
 typedef struct zestado {
     ze_estado estado;
-    int tela_min;           /* minutos sem atividade ate apagar; 0 = nunca */
+    int tela_min;           /* minutos sem atividade ate apagar; 0 = nunca (com tela_ligada: 0 = 5) */
+    int tela_ligada;        /* 1 = o ocioso tranca (TRANCADO) em vez de apagar */
+    int pede;               /* tela de PIN pedida da TRANCADO: ZE_TERMINAL ou ZE_CONFIG; -1 = nenhum */
     ze_estado destino;      /* para onde vai quando o filho confirmar (so com espera) */
     int espera;             /* 1 = esperando o filho sair da tela */
     ze_ms espera_ms;        /* instante do pedido (prazo de 2000 ms) */
@@ -89,8 +103,15 @@ typedef struct zestado {
     int alerta;             /* ZI_* do alerta que acendeu a tela, ou -1 */
 } zestado;
 
-/* Inicia em BLOQUEADO. tela_min fora de 0..120 vira 5. Acao: DESENHA_BLOQUEIO. */
+/* Inicia em BLOQUEADO, com tela_ligada=0. tela_min fora de 0..120 vira 5. Acao: DESENHA_BLOQUEIO. */
 ze_acoes ze_init(zestado *e, int tela_min, ze_ms ms);
+
+/* Relida a configuracao (ao sair da Config): tela_min fora de 0..120 vira 5; tela_ligada diferente de 1 vira 0.
+ * Nao troca de tela nem emite acao; vale a partir do proximo evento. */
+void ze_ajusta(zestado *e, int tela_min, int tela_ligada);
+
+/* Prazo do ocioso no estado atual, em ms (0 = nunca). A tela de PIN usa o mesmo prazo (ocioso_s). */
+ze_ms ze_prazo_ocioso(const zestado *e);
 
 /* Um evento de usuario, filho ou relogio. */
 ze_acoes ze_evento(zestado *e, ze_tipo t, ze_ms ms);
@@ -106,5 +127,6 @@ ze_estado ze_atual(const zestado *e);
 int ze_toque_ignorado(const zestado *e);
 int ze_alerta_titulo(const zestado *e);   /* ZI_* do alerta ativo mais recente, ou -1 (some quando resolvido) */
 int ze_troca(const zestado *e);
+int ze_pede(const zestado *e);            /* ZE_TERMINAL ou ZE_CONFIG pedido da tela trancada, ou -1 */
 
 #endif

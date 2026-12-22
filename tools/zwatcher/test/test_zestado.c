@@ -618,6 +618,287 @@ static void teste_alerta_resolvido_na_espera_nao_acende(void)
     CHECK(ze_alerta_titulo(&e) == -1);
 }
 
+/* ---------- tela sempre ligada (TRANCADO) ---------- */
+
+/* INICIO com tela_ligada=1, tela_min=5, ultimo = 0 */
+static void inicio_ligada(void)
+{
+    entra_inicio();
+    ze_ajusta(&e, 5, 1);
+}
+
+/* tranca a partir de INICIO (ultimo = 0) */
+static void trancado(void)
+{
+    inicio_ligada();
+    ACOES(ze_evento(&e, ZV_TICK, 300000), ZW_DESENHA_TRANCADO);
+}
+
+static void teste_ligada_inicio_tranca_sem_apagar(void)
+{
+    inicio_ligada();
+    NADA(ze_evento(&e, ZV_TICK, 299999));
+    ACOES(ze_evento(&e, ZV_TICK, 300000), ZW_DESENHA_TRANCADO);
+    CHECK(ze_atual(&e) == ZE_TRANCADO);
+    CHECK(ze_pede(&e) == -1);
+    NADA(ze_evento(&e, ZV_TICK, 9999999999LL));              /* trancada nunca apaga sozinha */
+    CHECK(ze_atual(&e) == ZE_TRANCADO);
+    CHECK(ze_prazo_ocioso(&e) == 0);
+}
+
+static void teste_ligada_tela_min_zero_usa_5(void)
+{
+    entra_inicio();
+    ze_ajusta(&e, 0, 1);
+    CHECK(ze_prazo_ocioso(&e) == 300000);
+    NADA(ze_evento(&e, ZV_TICK, 299999));
+    ACOES(ze_evento(&e, ZV_TICK, 300000), ZW_DESENHA_TRANCADO);
+    /* sem tela_ligada, 0 continua sendo nunca */
+    entra_inicio();
+    ze_ajusta(&e, 0, 0);
+    CHECK(ze_prazo_ocioso(&e) == 0);
+    NADA(ze_evento(&e, ZV_TICK, 9999999999LL));
+    CHECK(ze_atual(&e) == ZE_INICIO);
+}
+
+static void teste_ajusta_valores_invalidos(void)
+{
+    entra_inicio();
+    ze_ajusta(&e, 121, 2);                                   /* 121 -> 5; 2 -> 0 */
+    CHECK(e.tela_min == 5 && e.tela_ligada == 0);
+    ze_ajusta(&e, -3, -1);
+    CHECK(e.tela_min == 5 && e.tela_ligada == 0);
+    ze_ajusta(&e, 7, 1);
+    CHECK(e.tela_min == 7 && e.tela_ligada == 1);
+    CHECK(ze_prazo_ocioso(&e) == 420000);
+    ACOES(ze_evento(&e, ZV_TICK, 420000), ZW_DESENHA_TRANCADO);
+}
+
+static void teste_trancado_terminal_pede_pin(void)
+{
+    trancado();
+    NADA(ze_evento(&e, ZV_TOQUE_DESCE, 400000));
+    ACOES(ze_evento(&e, ZV_BOTAO_TERMINAL, 400000), ZW_DESENHA_BLOQUEIO);
+    CHECK(ze_atual(&e) == ZE_BLOQUEADO);
+    CHECK(ze_pede(&e) == ZE_TERMINAL);
+    CHECK(ze_troca(&e) == 0);
+    CHECK(ze_toque_ignorado(&e) == 1);                       /* o dedo do botao nao digita no PIN */
+    NADA(ze_evento(&e, ZV_TOQUE_SOBE, 400100));
+    ACOES(ze_evento(&e, ZV_PIN_OK, 410000), ZW_ABRE_TERMINAL);
+    CHECK(ze_atual(&e) == ZE_TERMINAL);
+    CHECK(ze_pede(&e) == -1);
+    CHECK(e.terminal_vivo == 1);
+    CHECK(e.ultimo == 410000);
+}
+
+static void teste_trancado_terminal_vivo_mostra(void)
+{
+    inicio_ligada();
+    ACOES(ze_evento(&e, ZV_BOTAO_TERMINAL, 0), ZW_ABRE_TERMINAL);
+    ACOES(ze_evento(&e, ZV_TICK, 300000), ZW_OCULTA_TERMINAL);   /* parado no terminal: oculta antes */
+    CHECK(ze_atual(&e) == ZE_TERMINAL);
+    ACOES(ze_evento(&e, ZV_TERM_OCULTO, 300050), ZW_DESENHA_TRANCADO);
+    CHECK(ze_atual(&e) == ZE_TRANCADO);
+    CHECK(e.terminal_vivo == 1);                             /* oculto e vivo */
+    ACOES(ze_evento(&e, ZV_BOTAO_TERMINAL, 400000), ZW_DESENHA_BLOQUEIO);
+    ACOES(ze_evento(&e, ZV_PIN_OK, 401000), ZW_MOSTRA_TERMINAL);
+    CHECK(ze_atual(&e) == ZE_TERMINAL);
+}
+
+static void teste_trancado_terminal_prazo_mata(void)
+{
+    inicio_ligada();
+    ACOES(ze_evento(&e, ZV_BOTAO_TERMINAL, 0), ZW_ABRE_TERMINAL);
+    ACOES(ze_evento(&e, ZV_TICK, 300000), ZW_OCULTA_TERMINAL);
+    NADA(ze_evento(&e, ZV_TICK, 301999));
+    ACOES(ze_evento(&e, ZV_TICK, 302000), ZW_MATA_TERMINAL, ZW_DESENHA_TRANCADO);
+    CHECK(ze_atual(&e) == ZE_TRANCADO);
+    CHECK(e.terminal_vivo == 0);
+}
+
+static void teste_trancado_config_pede_pin(void)
+{
+    trancado();
+    ACOES(ze_evento(&e, ZV_BOTAO_CONFIG, 400000), ZW_DESENHA_BLOQUEIO);
+    CHECK(ze_pede(&e) == ZE_CONFIG);
+    NADA(ze_evento(&e, ZV_BOTAO_TERMINAL, 400001));          /* na tela de PIN botao nao vale */
+    CHECK(ze_pede(&e) == ZE_CONFIG);
+    ACOES(ze_evento(&e, ZV_PIN_OK, 401000), ZW_ABRE_CONFIG);
+    CHECK(ze_atual(&e) == ZE_CONFIG);
+    CHECK(e.config_viva == 1);
+    /* Config sem ocioso; ao voltar o relogio conta de novo e tranca */
+    NADA(ze_evento(&e, ZV_TICK, 9000000));
+    ACOES(ze_evento(&e, ZV_CFG_SAIU, 9000001), ZW_DESENHA_INICIO);
+    NADA(ze_evento(&e, ZV_TICK, 9300000));
+    ACOES(ze_evento(&e, ZV_TICK, 9300001), ZW_DESENHA_TRANCADO);
+}
+
+static void teste_trancado_desiste_volta(void)
+{
+    trancado();
+    ACOES(ze_evento(&e, ZV_BOTAO_TERMINAL, 400000), ZW_DESENHA_BLOQUEIO);
+    ACOES(ze_evento(&e, ZV_PIN_DESISTE, 401000), ZW_DESENHA_TRANCADO);
+    CHECK(ze_atual(&e) == ZE_TRANCADO);
+    CHECK(ze_pede(&e) == -1);
+    NADA(ze_evento(&e, ZV_PIN_OK, 402000));                  /* PIN_OK fora da tela de PIN: nada */
+    CHECK(ze_atual(&e) == ZE_TRANCADO);
+    /* desistir sem destino guardado: nada (a tela de PIN normal nao tem atras) */
+    inicia(5);
+    NADA(ze_evento(&e, ZV_PIN_DESISTE, 10));
+    CHECK(ze_atual(&e) == ZE_BLOQUEADO);
+    trancado();
+    NADA(ze_evento(&e, ZV_PIN_DESISTE, 400000));
+    CHECK(ze_atual(&e) == ZE_TRANCADO);
+}
+
+static void teste_trancado_pin_parado_30s(void)
+{
+    trancado();
+    ACOES(ze_evento(&e, ZV_BOTAO_CONFIG, 1000000), ZW_DESENHA_BLOQUEIO);
+    CHECK(ze_prazo_ocioso(&e) == 30000);
+    NADA(ze_evento(&e, ZV_TICK, 1029999));
+    ACOES(ze_evento(&e, ZV_TICK, 1030000), ZW_DESENHA_TRANCADO);
+    CHECK(ze_atual(&e) == ZE_TRANCADO);
+    CHECK(ze_pede(&e) == -1);
+    /* com o Power apertado o prazo espera */
+    ACOES(ze_evento(&e, ZV_BOTAO_CONFIG, 2000000), ZW_DESENHA_BLOQUEIO);
+    NADA(ze_evento(&e, ZV_POWER_APERTA, 2029000));
+    NADA(ze_evento(&e, ZV_TICK, 2030500));
+    CHECK(ze_atual(&e) == ZE_BLOQUEADO);
+}
+
+static void teste_trancado_power_apaga_e_acende_pede_pin(void)
+{
+    trancado();
+    NADA(ze_evento(&e, ZV_POWER_APERTA, 400000));
+    ACOES(ze_evento(&e, ZV_POWER_SOLTA, 400100), ZW_APAGA);
+    CHECK(ze_atual(&e) == ZE_APAGADO);
+    NADA(ze_evento(&e, ZV_TICK, 9999999999LL));              /* apagada pelo Power fica apagada */
+    NADA(ze_evento(&e, ZV_POWER_APERTA, 10000000000LL));
+    ACOES(ze_evento(&e, ZV_POWER_SOLTA, 10000000100LL), ZW_DESENHA_BLOQUEIO, ZW_ACENDE);
+    CHECK(ze_atual(&e) == ZE_BLOQUEADO);
+    CHECK(ze_pede(&e) == -1);
+    /* sem PIN, volta a trancada no ocioso (nunca apaga) */
+    NADA(ze_evento(&e, ZV_TICK, 10000000100LL + 299999));
+    ACOES(ze_evento(&e, ZV_TICK, 10000000100LL + 300000), ZW_DESENHA_TRANCADO);
+}
+
+static void teste_trancado_power_no_pin_pedido_zera_destino(void)
+{
+    trancado();
+    ACOES(ze_evento(&e, ZV_BOTAO_TERMINAL, 400000), ZW_DESENHA_BLOQUEIO);
+    power_curto(401000);
+    CHECK(ze_atual(&e) == ZE_APAGADO);
+    CHECK(ze_pede(&e) == -1);
+    NADA(ze_evento(&e, ZV_POWER_APERTA, 500000));
+    ACOES(ze_evento(&e, ZV_POWER_SOLTA, 500100), ZW_DESENHA_BLOQUEIO, ZW_ACENDE);
+    ACOES(ze_evento(&e, ZV_PIN_OK, 501000), ZW_DESENHA_INICIO);   /* destino velho nao abre o terminal */
+    CHECK(ze_atual(&e) == ZE_INICIO);
+}
+
+static void teste_ligada_boot_tranca(void)
+{
+    inicia(5);
+    ze_ajusta(&e, 5, 1);
+    NADA(ze_evento(&e, ZV_TICK, 299999));
+    ACOES(ze_evento(&e, ZV_TICK, 300000), ZW_DESENHA_TRANCADO);
+    CHECK(ze_atual(&e) == ZE_TRANCADO);
+    ACOES(ze_evento(&e, ZV_BOTAO_TERMINAL, 300001), ZW_DESENHA_BLOQUEIO);
+    ACOES(ze_evento(&e, ZV_PIN_OK, 300002), ZW_ABRE_TERMINAL);
+}
+
+static void teste_ligada_troca_tranca_e_zera_troca(void)
+{
+    inicio_ligada();
+    ACOES(ze_evento(&e, ZV_BOTAO_CONFIG, 0), ZW_ABRE_CONFIG);
+    ACOES(ze_evento(&e, ZV_CFG_TROCA_PIN, 1000), ZW_MATA_CONFIG);
+    ACOES(ze_evento(&e, ZV_CFG_SAIU, 1001), ZW_DESENHA_BLOQUEIO);
+    CHECK(ze_troca(&e) == 1);
+    ACOES(ze_evento(&e, ZV_TICK, 301001), ZW_DESENHA_TRANCADO);
+    CHECK(ze_troca(&e) == 0);
+    ACOES(ze_evento(&e, ZV_BOTAO_TERMINAL, 400000), ZW_DESENHA_BLOQUEIO);
+    CHECK(ze_troca(&e) == 0);
+    NADA(ze_evento(&e, ZV_TROCA_CANCELADA, 400001));          /* nao ha troca: nada abre sem PIN */
+    CHECK(ze_atual(&e) == ZE_BLOQUEADO);
+}
+
+static void teste_trancado_alerta_so_vibra(void)
+{
+    trancado();
+    ACOES(ze_alerta(&e, ZI_BATERIA, ZN_PERIGO, 400000), ZW_VIBRA);
+    CHECK(ze_atual(&e) == ZE_TRANCADO);
+    CHECK(ze_alerta_titulo(&e) == ZI_BATERIA);
+    NADA(ze_alerta(&e, ZI_BATERIA, ZN_PERIGO, 402000));
+    ACOES(ze_evento(&e, ZV_BOTAO_CONFIG, 403000), ZW_DESENHA_BLOQUEIO);
+    ACOES(ze_alerta(&e, ZI_DISCO, ZN_PERIGO, 404000), ZW_VIBRA);
+    CHECK(ze_atual(&e) == ZE_BLOQUEADO);
+    CHECK(ze_pede(&e) == ZE_CONFIG);
+}
+
+static void teste_trancado_alerta_na_espera_vibra(void)
+{
+    inicio_ligada();
+    ACOES(ze_evento(&e, ZV_BOTAO_TERMINAL, 0), ZW_ABRE_TERMINAL);
+    ACOES(ze_evento(&e, ZV_TICK, 300000), ZW_OCULTA_TERMINAL);
+    NADA(ze_alerta(&e, ZI_TEMP, ZN_PERIGO, 300010));
+    ACOES(ze_evento(&e, ZV_TERM_OCULTO, 300020), ZW_DESENHA_TRANCADO, ZW_VIBRA);
+}
+
+static void teste_trancado_power_na_espera_apaga(void)
+{
+    inicio_ligada();
+    ACOES(ze_evento(&e, ZV_BOTAO_TERMINAL, 0), ZW_ABRE_TERMINAL);
+    ACOES(ze_evento(&e, ZV_TICK, 300000), ZW_OCULTA_TERMINAL);
+    power_curto(300010);
+    ACOES(ze_evento(&e, ZV_TERM_OCULTO, 300200), ZW_APAGA);
+    CHECK(ze_atual(&e) == ZE_APAGADO);
+}
+
+static void teste_trancado_voltar_e_toque_nada(void)
+{
+    trancado();
+    NADA(ze_evento(&e, ZV_VOLTAR, 400000));
+    CHECK(ze_atual(&e) == ZE_TRANCADO);
+    NADA(ze_evento(&e, ZV_TOQUE_DESCE, 400001));
+    NADA(ze_evento(&e, ZV_TOQUE_SOBE, 400002));
+    NADA(ze_evento(&e, ZV_TERM_ATIVIDADE, 400003));
+    NADA(ze_evento(&e, ZV_CFG_SAIU, 400004));
+    NADA(ze_evento(&e, ZV_TERM_OCULTO, 400005));
+    CHECK(ze_atual(&e) == ZE_TRANCADO);
+    ACOES(ze_evento(&e, ZV_BOTAO_TERMINAL, 400006), ZW_DESENHA_BLOQUEIO);
+    NADA(ze_evento(&e, ZV_VOLTAR, 400007));                  /* na tela de PIN Voltar nao faz nada */
+    CHECK(ze_atual(&e) == ZE_BLOQUEADO);
+}
+
+static void teste_trancado_dedo_que_tranca_nao_aperta(void)
+{
+    /* o dedo que estava na tela quando trancou nao conta como toque no TERMINAL */
+    inicio_ligada();
+    NADA(ze_evento(&e, ZV_TOQUE_DESCE, 0));
+    ACOES(ze_evento(&e, ZV_TICK, 300000), ZW_DESENHA_TRANCADO);
+    CHECK(ze_toque_ignorado(&e) == 1);
+    NADA(ze_evento(&e, ZV_BOTAO_TERMINAL, 300001));
+    CHECK(ze_atual(&e) == ZE_TRANCADO);
+    NADA(ze_evento(&e, ZV_TOQUE_SOBE, 300002));
+    ACOES(ze_evento(&e, ZV_BOTAO_TERMINAL, 300003), ZW_DESENHA_BLOQUEIO);
+}
+
+static void teste_trancado_desligado_volta_a_apagar(void)
+{
+    /* tela_ligada desligada com a tela trancada: o ocioso volta a apagar */
+    trancado();
+    ze_ajusta(&e, 5, 0);
+    NADA(ze_evento(&e, ZV_TICK, 599999));
+    ACOES(ze_evento(&e, ZV_TICK, 600000), ZW_APAGA);
+}
+
+static void teste_ligada_power_2000_desliga_trancado(void)
+{
+    trancado();
+    NADA(ze_evento(&e, ZV_POWER_APERTA, 400000));
+    ACOES(ze_evento(&e, ZV_TICK, 402000), ZW_DESLIGA);
+}
+
 int main(void)
 {
     teste_boot();
@@ -671,6 +952,26 @@ int main(void)
     teste_troca_renova_ocioso();
     teste_troca_prazo_renova_ocioso();
     teste_alerta_resolvido_na_espera_nao_acende();
+    teste_ligada_inicio_tranca_sem_apagar();
+    teste_ligada_tela_min_zero_usa_5();
+    teste_ajusta_valores_invalidos();
+    teste_trancado_terminal_pede_pin();
+    teste_trancado_terminal_vivo_mostra();
+    teste_trancado_terminal_prazo_mata();
+    teste_trancado_config_pede_pin();
+    teste_trancado_desiste_volta();
+    teste_trancado_pin_parado_30s();
+    teste_trancado_power_apaga_e_acende_pede_pin();
+    teste_trancado_power_no_pin_pedido_zera_destino();
+    teste_ligada_boot_tranca();
+    teste_ligada_troca_tranca_e_zera_troca();
+    teste_trancado_alerta_so_vibra();
+    teste_trancado_alerta_na_espera_vibra();
+    teste_trancado_power_na_espera_apaga();
+    teste_trancado_voltar_e_toque_nada();
+    teste_trancado_dedo_que_tranca_nao_aperta();
+    teste_trancado_desligado_volta_a_apagar();
+    teste_ligada_power_2000_desliga_trancado();
     if (falhas) {
         fprintf(stderr, "%d falha(s)\n", falhas);
         return 1;
