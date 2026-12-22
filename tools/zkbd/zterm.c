@@ -1720,6 +1720,12 @@ static void filho_aplica(int acoes)
     if (acoes & ZF_A_OCULTA) {
         fecha_tudo();
         zinput_close();          /* solta o grab: o toque volta ao zwatcher */
+        /* o terminal nao fica no fb (tela trancada, queda do zwatcher): preto antes do 'o'/'v'. Um so desenhista:
+           o zwatcher so desenha depois do 'o'/'v' ou de matar o zterm e esperar o waitpid */
+        if (quadro_aberto) {
+            zui_fill((zrect){0, 0, FB_W, FB_H}, 0x000000u);
+            zui_flush((zrect){0, 0, FB_W, FB_H});
+        }
         zui_mudo(1);             /* nada mais chega ao fb */
 #ifdef ZTERM_TEST
         /* costura de teste: desenha uma marca depois de mudo; se o fb mudar, a mudez falhou */

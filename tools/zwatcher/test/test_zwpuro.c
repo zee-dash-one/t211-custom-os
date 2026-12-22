@@ -43,26 +43,69 @@ static void t_terminal(void)
 static void t_pin(void)
 {
     ze_tipo ev = (ze_tipo)-1;
-    CHECK(zw_pin_resultado(ZPG_OK, 0, &ev) == ZW_PIN_EVENTO && ev == ZV_PIN_OK);
+    CHECK(zw_pin_resultado(ZPG_OK, 0, 0, &ev) == ZW_PIN_EVENTO && ev == ZV_PIN_OK);
     ev = (ze_tipo)-1;
-    CHECK(zw_pin_resultado(ZPG_OK, 1, &ev) == ZW_PIN_EVENTO && ev == ZV_PIN_OK);
+    CHECK(zw_pin_resultado(ZPG_OK, 1, 0, &ev) == ZW_PIN_EVENTO && ev == ZV_PIN_OK);
     ev = (ze_tipo)-1;
-    CHECK(zw_pin_resultado(ZPG_CANCEL, 1, &ev) == ZW_PIN_EVENTO && ev == ZV_TROCA_CANCELADA);
+    CHECK(zw_pin_resultado(ZPG_CANCEL, 1, 0, &ev) == ZW_PIN_EVENTO && ev == ZV_TROCA_CANCELADA);
     /* cancelar fora da troca nunca desbloqueia */
-    CHECK(zw_pin_resultado(ZPG_CANCEL, 0, &ev) == ZW_PIN_REPETE);
-    CHECK(zw_pin_resultado(ZPG_INTERROMPIDO, 0, &ev) == ZW_PIN_POWER);
-    CHECK(zw_pin_resultado(ZPG_INTERROMPIDO, 1, &ev) == ZW_PIN_POWER);
-    CHECK(zw_pin_resultado(ZPG_OCIOSO, 0, &ev) == ZW_PIN_OCIOSO);
+    CHECK(zw_pin_resultado(ZPG_CANCEL, 0, 0, &ev) == ZW_PIN_REPETE);
+    CHECK(zw_pin_resultado(ZPG_INTERROMPIDO, 0, 0, &ev) == ZW_PIN_POWER);
+    CHECK(zw_pin_resultado(ZPG_INTERROMPIDO, 1, 0, &ev) == ZW_PIN_POWER);
+    CHECK(zw_pin_resultado(ZPG_OCIOSO, 0, 0, &ev) == ZW_PIN_OCIOSO);
     /* erros: fecha (fica bloqueado) */
-    CHECK(zw_pin_resultado(ZPG_IO, 0, &ev) == ZW_PIN_REPETE);
-    CHECK(zw_pin_resultado(ZPG_LEITURA, 0, &ev) == ZW_PIN_REPETE);
-    CHECK(zw_pin_resultado(ZPG_FECHA, 0, &ev) == ZW_PIN_REPETE);
-    CHECK(zw_pin_resultado(ZPG_GRAVAR, 0, &ev) == ZW_PIN_REPETE);
-    CHECK(zw_pin_resultado(ZPG_SEMESCRITA, 0, &ev) == ZW_PIN_REPETE);
+    CHECK(zw_pin_resultado(ZPG_IO, 0, 0, &ev) == ZW_PIN_REPETE);
+    CHECK(zw_pin_resultado(ZPG_LEITURA, 0, 0, &ev) == ZW_PIN_REPETE);
+    CHECK(zw_pin_resultado(ZPG_FECHA, 0, 0, &ev) == ZW_PIN_REPETE);
+    CHECK(zw_pin_resultado(ZPG_GRAVAR, 0, 0, &ev) == ZW_PIN_REPETE);
+    CHECK(zw_pin_resultado(ZPG_SEMESCRITA, 0, 0, &ev) == ZW_PIN_REPETE);
     /* troca falhou na gravacao: volta ao inicio? nao: so OK ou cancelar saem da tela de PIN */
-    CHECK(zw_pin_resultado(ZPG_GRAVAR, 1, &ev) == ZW_PIN_REPETE);
-    CHECK(zw_pin_resultado(99, 0, &ev) == ZW_PIN_REPETE);
-    CHECK(zw_pin_resultado(-1, 0, &ev) == ZW_PIN_REPETE);
+    CHECK(zw_pin_resultado(ZPG_GRAVAR, 1, 0, &ev) == ZW_PIN_REPETE);
+    CHECK(zw_pin_resultado(99, 0, 0, &ev) == ZW_PIN_REPETE);
+    CHECK(zw_pin_resultado(-1, 0, 0, &ev) == ZW_PIN_REPETE);
+}
+
+static void t_pin_pede(void)
+{
+    ze_tipo ev = (ze_tipo)-1;
+    /* tela de PIN pedida da trancada: ESC desiste (volta a trancada), parado vira TICK, PIN certo abre */
+    CHECK(zw_pin_resultado(ZPG_CANCEL, 0, 1, &ev) == ZW_PIN_EVENTO && ev == ZV_PIN_DESISTE);
+    CHECK(zw_pin_resultado(ZPG_OCIOSO, 0, 1, &ev) == ZW_PIN_OCIOSO);
+    CHECK(zw_pin_resultado(ZPG_OK, 0, 1, &ev) == ZW_PIN_EVENTO && ev == ZV_PIN_OK);
+    CHECK(zw_pin_resultado(ZPG_INTERROMPIDO, 0, 1, &ev) == ZW_PIN_POWER);
+    CHECK(zw_pin_resultado(ZPG_LEITURA, 0, 1, &ev) == ZW_PIN_REPETE);
+}
+
+static void t_pin_plano(void)
+{
+    zestado e;
+    zw_pin_plano p;
+    ze_init(&e, 5, 0);
+    zw_pin_plano_de(&e, 0, &p);                 /* boot: cria se nao houver PIN; ESC nao sai */
+    CHECK(p.troca == 0 && p.pode_criar == 1 && p.esc_sai == 0 && p.ocioso_s == 300 && p.pede == 0);
+    zw_pin_plano_de(&e, 1, &p);                 /* depois do 1o PIN: nunca cria */
+    CHECK(p.pode_criar == 0);
+    ze_ajusta(&e, 0, 0);
+    zw_pin_plano_de(&e, 1, &p);
+    CHECK(p.ocioso_s == 0);                     /* 0 = nunca apaga */
+    ze_ajusta(&e, 0, 1);
+    zw_pin_plano_de(&e, 1, &p);
+    CHECK(p.ocioso_s == 300);                   /* tela_ligada: 0 vale 5 min */
+    ze_evento(&e, ZV_PIN_OK, 0);
+    ze_evento(&e, ZV_TICK, 300000);             /* trancou */
+    ze_evento(&e, ZV_BOTAO_TERMINAL, 300001);
+    zw_pin_plano_de(&e, 1, &p);
+    CHECK(p.pede == 1 && p.esc_sai == 1 && p.ocioso_s == 30 && p.troca == 0 && p.pode_criar == 0);
+    /* pin-reset (rm do PIN + S90zwatcher restart): o zwatcher novo ainda nao desbloqueou e oferece CRIAR,
+     * tambem pela tela trancada (tela_ligada: o PIN do boot parado tranca antes de alguem criar) */
+    ze_init(&e, 5, 0);
+    ze_ajusta(&e, 5, 1);
+    zw_pin_plano_de(&e, 0, &p);
+    CHECK(p.pode_criar == 1 && p.troca == 0);
+    ze_evento(&e, ZV_TICK, 300000);
+    ze_evento(&e, ZV_BOTAO_CONFIG, 300001);
+    zw_pin_plano_de(&e, 0, &p);
+    CHECK(p.pede == 1 && p.pode_criar == 1);
 }
 
 static void t_rssi(void)
@@ -133,6 +176,8 @@ static void t_intervalos(void)
     CHECK(zw_intervalo_extra(ZE_APAGADO) == 0);
     CHECK(zw_intervalo_extra(ZE_TERMINAL) == 0);
     CHECK(zw_intervalo_extra(ZE_BLOQUEADO) == 0);
+    CHECK(zw_intervalo_coleta(ZE_TRANCADO) == 2000);   /* trancada: medidores continuam atualizando */
+    CHECK(zw_intervalo_extra(ZE_TRANCADO) == 30000);
 }
 
 static void t_brilho(void)
@@ -177,6 +222,48 @@ static void t_tela_min(void)
     CHECK(tm_de("tela_min=0007\n") == 5);   /* mais de 3 digitos */
 }
 
+static int tl_de(const char *txt)
+{
+    char p[512];
+    escreve("zw.conf", txt);
+    snprintf(p, sizeof p, "%s/zw.conf", dir);
+    return zw_tela_ligada(p);
+}
+
+static void t_tela_ligada(void)
+{
+    char p[512], b[512];
+    FILE *f;
+    size_t k;
+    snprintf(p, sizeof p, "%s/nao_existe.conf", dir);
+    CHECK(zw_tela_ligada(p) == 0);
+    CHECK(tl_de("tela_ligada=1\n") == 1);
+    CHECK(tl_de("tela_ligada=0\n") == 0);
+    CHECK(tl_de("tela_ligada= 1 \n") == 1);
+    CHECK(tl_de("tela_ligada=2\n") == 0);
+    CHECK(tl_de("tela_ligada=01\n") == 0);
+    CHECK(tl_de("tela_ligada=sim\n") == 0);
+    CHECK(tl_de("tela_ligada=1x\n") == 0);
+    CHECK(tl_de("tela_ligada=10\n") == 0);
+    CHECK(tl_de("tela_ligada=\n") == 0);
+    CHECK(tl_de("# tela_ligada=1\n") == 0);
+    CHECK(tl_de("tela_ligada=1\ntela_ligada=0\n") == 0);
+    CHECK(tl_de("tela_ligada=0\ntela_ligada=1\n") == 1);
+    /* gravacao: preserva linhas e comentarios, troca a chave e acrescenta se faltar */
+    escreve("zw.conf", "# limiares\ncpu_perigo=90\ntela_min=7\n");
+    snprintf(p, sizeof p, "%s/zw.conf", dir);
+    CHECK(zw_grava_tela_ligada(p, 1) == 0);
+    CHECK(zw_tela_ligada(p) == 1 && zw_tela_min(p) == 7);
+    CHECK(zw_grava_tela_ligada(p, 0) == 0);
+    f = fopen(p, "r");
+    k = f ? fread(b, 1, sizeof b - 1, f) : 0;
+    if (f) fclose(f);
+    b[k] = 0;
+    CHECK(strcmp(b, "# limiares\ncpu_perigo=90\ntela_min=7\ntela_ligada=0\n") == 0);
+    snprintf(p, sizeof p, "%s/sem_dir/zw.conf", dir);
+    CHECK(zw_grava_tela_ligada(p, 1) != 0);     /* falha devolve erro (a Config mostra) */
+}
+
 static void t_hora(void)
 {
     CHECK(zw_hora_ok(2026) == 1);
@@ -190,12 +277,15 @@ int main(int argc, char **argv)
     dir = argc > 1 ? argv[1] : "/tmp";
     t_terminal();
     t_pin();
+    t_pin_pede();
+    t_pin_plano();
     t_rssi();
     t_extra();
     t_intervalos();
     t_brilho();
     t_titulo();
     t_tela_min();
+    t_tela_ligada();
     t_hora();
     if (falhas) { fprintf(stderr, "test_zwpuro: %d falha(s)\n", falhas); return 1; }
     printf("test_zwpuro: ok\n");

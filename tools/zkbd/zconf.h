@@ -14,4 +14,10 @@ int zconf_line(char *line, char **key, char **val);
    0 ok; -1 erro de leitura/gravacao, linha grande ou valor invalido (arquivo nao mexido). ENOENT = arquivo novo. */
 int zconf_set(const char *path, const char *key, const char *val);
 
+/* le key de path: a ultima linha com a chave vale (como na leitura do zterm.conf e do zwatcher.conf). Linha maior
+   que ZCONF_LINE e ignorada inteira. 1 = achou e o valor (sem espacos nas pontas) coube em out; 0 = ausente, arquivo
+   ilegivel ou valor grande (out fica vazio). */
+#include <stddef.h>
+int zconf_get(const char *path, const char *key, char *out, size_t n);
+
 #endif

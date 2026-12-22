@@ -67,13 +67,13 @@ build/arm/zpingate.o: zpingate.c zpingate.h ../zkbd/zpin.h ../zkbd/zinput.h ../z
 	$(ARM) $(ARMFLAGS) -c -o $@ zpingate.c
 
 # decisoes puras do zwatcher
-build/test_zwpuro: test/test_zwpuro.c zwpuro.c zwpuro.h zestado.h zhome.h zpingate.h ../zkbd/zconf.c ../zkbd/zconf.h
+build/test_zwpuro: test/test_zwpuro.c zwpuro.c zwpuro.h zwconf.c zwconf.h zestado.c zestado.h zhome.h zpingate.h ../zkbd/zconf.c ../zkbd/zconf.h
 	@mkdir -p build
-	$(CC) $(CFLAGS) $(SANFLAGS) -o $@ test/test_zwpuro.c zwpuro.c ../zkbd/zconf.c
+	$(CC) $(CFLAGS) $(SANFLAGS) -o $@ test/test_zwpuro.c zwpuro.c zwconf.c zestado.c ../zkbd/zconf.c
 
 # o programa: produto (sem argumentos) e teste (-DZWATCHER_TEST: PIN em /tmp, desligar inofensivo, raiz falsa)
-ZW_SRC = zwatcher.c zwpuro.c zestado.c zhome.c zsys.c zpingate.c ../zkbd/zconf.c $(PG_SRC)
-ZW_DEPS = $(ZW_SRC) zwpuro.h zestado.h zhome.h zsys.h zpingate.h ../zkbd/zfilho.h ../zkbd/zpin.h ../zkbd/zinput.h ../zkbd/zkbd.h ../zkbd/zui.h ../zkbd/zfont.h ../zkbd/zvib.h
+ZW_SRC = zwatcher.c zwpuro.c zwconf.c zestado.c zhome.c zsys.c zpingate.c ../zkbd/zconf.c $(PG_SRC)
+ZW_DEPS = $(ZW_SRC) zwpuro.h zwconf.h zestado.h zhome.h zsys.h zpingate.h ../zkbd/zfilho.h ../zkbd/zpin.h ../zkbd/zinput.h ../zkbd/zkbd.h ../zkbd/zui.h ../zkbd/zfont.h ../zkbd/zvib.h
 ARMSTRIP = /data/t211-build/buildroot/output/host/bin/arm-buildroot-linux-musleabi-strip
 build/arm/zwatcher: $(ZW_DEPS)
 	@mkdir -p build/arm

@@ -226,9 +226,30 @@ popup cortado e lento (I2: um quadro só, build com o FPU); trava por inatividad
 - Na trava, falha de toque ou `/etc/zterm` sem escrita encerra o terminal só com linha no log, sem aviso na tela.
 - A ligação da trava dentro do `zterm.c` não tem teste no servidor (só as funções de `ztrava.c`).
 
+### Tela sempre ligada (22/12, branch `feature/tela-sempre-ligada`, sem merge)
+
+- Pronto no servidor: máquina (`ZE_TRANCADO`), Config (botão TELA), tela trancada, testes, fuzzer e mutações. Falta tudo no
+  aparelho: instalar (passo em `docs/04-testes.md`) e rodar `tools/zwatcher/test/dev_zwatcher.sh` (fase 9b nova, nunca rodada).
+- A tela de PIN do boot parada também tranca com `tela_ligada=1` (mostra os medidores sem ninguém ter digitado o PIN; nada
+  sensível aparece). Se o Hil preferir que o boot fique no PIN até o primeiro desbloqueio, é uma linha na máquina.
+- A Config continua sem ocioso na máquina: ela sai sozinha em 2 min e o relógio do trancamento recomeça ao voltar.
+- O aviso de falha do botão TELA aparece na linha do TECLADO (mesmo lugar dos outros avisos da Config).
+- Mutação sobrevivente esperada: zerar o destino ao acender (já zerado ao apagar).
+
 ### Revisão final da tela Dispositivo (19/12): liberou o reinício, corrigir antes do merge
 
-- Se o toque não abrir ou o PIN não puder ser lido, a tela de PIN fica num laço que não lê o Power (só SSH: `sh /root/boot-antigo/voltar.sh`).
-- Se o `zwatcher` cair com a tela apagada, a luz acende por 1 a 3 s sobre o último quadro, antes de o bloqueio ser redesenhado.
-- Na tela de PIN, segurar o Power para desligar leva cerca de 5 s em vez de 2 (causa não isolada).
+- **Corrigido no branch `feature/tela-sempre-ligada` (22/12, falta o aparelho):** laço de falha da tela de PIN agora espera
+  até 1 s no Power e no sinal antes de pedir de novo, e o aviso de 3 s também sai pelo Power.
+- **Corrigido no mesmo branch (falta o aparelho):** queda com a tela apagada. O `zwatcher` pinta preto antes de acender
+  (na partida e ao sair), o `S90zwatcher` escreve zeros no `/dev/fb0` (stride × linhas do sysfs, `head -c`) antes do
+  `echo 150`, e o `zterm` pinta preto ao se ocultar (antes do `o`: um só desenhista).
+- **Power segurado ~5 s na tela de PIN (causa achada por leitura, corrigida no mesmo branch):** desligar = 2 s + o
+  `S90zwatcher stop` do `rcK`. O SIGTERM não tirava o `zwatcher` da tela de PIN (o laço do PIN repetia o `select` no
+  EINTR), e o stop esperava os 3 s dele até o `kill -9`. Agora um auto-pipe do sinal entra no fd que interrompe o PIN.
+  Conferir no aparelho que o desligar segurando o Power leva ~2 s.
 - Não há vigia de travamento: `zwatcher` travado sem cair deixa o Power sem efeito (o desligamento forçado do aparelho continua).
+
+### Revisão da tela sempre ligada (22/12): aceitos
+- Na tela de PIN pedida, digitar não renova o relógio: quem demora mais de 30 s e erra volta aos medidores (incômodo, sem acesso).
+- Se a Config for morta por prazo e `tela_ligada` mudar com o PIN já pedido, a tela de PIN trancada pode apagar depois pelo ocioso normal (inofensivo).
+- A fase 9b do roteiro (queda com tela apagada, pin-reset com terminal vivo, Power na tela de PIN) ainda não rodou no tablet; `/sys/class/graphics/fb0/stride` e `virtual_size` precisam existir para o preto antes de acender.

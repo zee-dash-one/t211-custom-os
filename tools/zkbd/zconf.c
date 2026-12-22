@@ -130,3 +130,36 @@ int zconf_set(const char *path, const char *key, const char *val)
     }
     return 0;
 }
+
+int zconf_get(const char *path, const char *key, char *out, size_t n)
+{
+    char linha[ZCONF_LINE];
+    char *k, *v;
+    int achou = 0;
+    FILE *f;
+    if (n == 0)
+        return 0;
+    out[0] = '\0';
+    f = fopen(path, "r");
+    if (!f)
+        return 0;
+    while (fgets(linha, sizeof linha, f)) {
+        if (!strchr(linha, '\n') && !feof(f)) {   /* linha grande: pula o resto e ignora */
+            int c;
+            while ((c = fgetc(f)) != EOF && c != '\n')
+                ;
+            continue;
+        }
+        if (!zconf_line(linha, &k, &v) || strcmp(k, key) != 0)
+            continue;
+        if (strlen(v) < n) {
+            memcpy(out, v, strlen(v) + 1);
+            achou = 1;
+        } else {
+            out[0] = '\0';
+            achou = 0;                            /* a ultima vale: valor grande = ausente */
+        }
+    }
+    fclose(f);
+    return achou;
+}

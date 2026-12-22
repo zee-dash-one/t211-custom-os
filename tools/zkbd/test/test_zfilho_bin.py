@@ -143,7 +143,7 @@ rc = encerra(p, cmd_w, evt_r)
 checa(rc == 0, "EOF no fd_cmd: rc=%s (esperado 0)" % rc)
 checa(pid_shell is not None and not vivo(pid_shell), "shell sobreviveu ao EOF")
 
-# ---- 2. fb: nasce sem tocar; M redesenha a tela inteira; O deixa o fb intacto (mudez real) ----
+# ---- 2. fb: nasce sem tocar; M redesenha a tela inteira; O pinta de preto e emudece (mudez real) ----
 sem_arquivos(DUMP)
 p, cmd_w, evt_r, fds = sobe(SHELL_FDS, {"ZTERM_TESTE_SEM_TOQUE": "1", "ZTERM_TESTE_FB_OUT": DUMP,
                                         "ZT_MARCA": os.path.join(TMP, "fb_marca")})
@@ -165,13 +165,15 @@ p, cmd_w, evt_r, fds = sobe(SHELL_FDS, {"ZTERM_TESTE_SEM_TOQUE": "1", "ZTERM_TES
 os.write(cmd_w, b"M")
 time.sleep(0.4)
 antes = despeja(p, DUMP)
+checa(antes is not None and px(antes, 512, 300) == FUNDO, "mudez: antes do 'O' a tela nao estava visivel")
 os.write(cmd_w, b"O")
 checa(le(evt_r, 1) == b"o", "mudez: 'O' nao respondeu 'o'")
 depois = despeja(p, DUMP)
 checa(antes is not None and depois is not None and px(depois, 10, 10) != 0xff0000,
       "oculto alterou o fb (a marca vermelha chegou ao fb)")
-if antes and depois:
-    checa(open(antes, "rb").read() == open(depois, "rb").read(), "fb mudou entre visivel e oculto")
+# ao ocultar, o zterm pinta de preto ANTES do 'o' (o zwatcher so desenha depois do 'o'): o terminal nao fica no fb
+checa(depois is not None and px(depois, 512, 300) == 0 and px(depois, 512, 580) == 0 and px(depois, 10, 10) == 0,
+      "ao ocultar o fb nao ficou preto (o quadro do terminal ficou)")
 encerra(p, cmd_w, evt_r)
 
 # ---- 2b. M, O, M com desenho oculto: o 2o M redesenha a tela inteira (a marca de 'O' ficou no quadro) ----

@@ -17,7 +17,9 @@
 
 #define SW 1024
 #define SH 600
+#ifndef SHARE
 #define SHARE "/usr/share/ztest/"
+#endif
 #define VIB "/sys/class/timed_output/vibrator/enable"
 
 static unsigned char *fb,*bg; static int stride;
@@ -115,12 +117,17 @@ static void drawmono(int x,int y,const char*s,int r,int g,int b){ if(!gm)return;
     x+=MW; } }
 
 /* ---- fb e entrada ---- */
+#ifdef ZFB_HOST
+/* render no host (revisao de tela): fb em memoria, stride 4096 */
+static int fb_open(void){ stride=SW*4; fb=calloc(1,(size_t)stride*SH); bg=malloc(SW*SH*4); return fb&&bg?0:-1; }
+#else
 static int fb_open(void){ int ffd=open("/dev/fb0",O_RDWR); if(ffd<0){perror("fb0");return -1;}
   struct fb_var_screeninfo v; struct fb_fix_screeninfo fx;
   ioctl(ffd,FBIOGET_VSCREENINFO,&v); ioctl(ffd,FBIOGET_FSCREENINFO,&fx); stride=fx.line_length;
   if(v.yoffset){ v.yoffset=0; ioctl(ffd,FBIOPAN_DISPLAY,&v); }
   fb=mmap(0,fx.smem_len,PROT_READ|PROT_WRITE,MAP_SHARED,ffd,0); if(fb==MAP_FAILED){perror("mmap");return -1;}
   bg=malloc(SW*SH*4); return 0; }
+#endif
 /* posicao atual do slot 0 (EVIOCGMTSLOTS): o kernel so reenvia X/Y que mudaram; sem isto um zgate
  * recem-aberto usa (0,0) e o primeiro toque repetido cai fora da zona. */
 static void seed_touch(int fd){ int k,v[11];

@@ -23,6 +23,9 @@ typedef struct zhome_extra {
 } zhome_extra;
 
 void zhome_extra_set(const zhome_extra *e);
+/* Tela trancada (tela sempre ligada): on=1 desenha o cadeado e "BLOQUEADO" (faixa do subtitulo, engrenagem e aba
+ * TERMINAL). Os alvos de toque nao mudam. Vale no proximo zhome_desenha(tudo=1). */
+void zhome_trancado(int on);
 /* Desenha a tela. tudo=1 repinta o quadro inteiro e copia a tela toda para o fb; tudo=0 repinta so os
  * cartoes que mudaram. O zwatcher DEVE chamar tudo=1 ao voltar de qualquer outra tela (terminal, Config,
  * tela de PIN, tela apagada): o fb guarda o que o outro programa desenhou por cima. */

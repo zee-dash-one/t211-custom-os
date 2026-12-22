@@ -12,7 +12,7 @@ ZFONT_SRC = zfont.c zui.c
 # sanitizers so nos testes de host (nunca no arm)
 SANFLAGS = -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer -g
 
-.PHONY: test arm clean
+.PHONY: test arm clean cfg-shots
 
 test: $(addprefix build/,$(TESTS)) build/glyph_has build/host/zterm_filho_test
 	./build/test_zcalc && ./build/test_zvar $(CURDIR)/data/variants.conf $(CURDIR)/build/zvar_tmp.conf && ./build/test_zgest && ./build/test_zkbd $(CURDIR)/data/variants.conf && ./build/test_popup $(CURDIR)/data/variants.conf $(CURDIR)/build/popup_vib0.conf && ./build/test_zfont && ./build/test_layout && ./build/test_keymap && ./build/test_cell && ./build/test_zpin && ./build/test_zsel && ./build/test_znum $(CURDIR)/build/znum_conf_tmp.conf && ./build/test_zconf && ./build/test_zui && ./build/test_ztrava && ./build/test_zfilho && ./build/test_macros $(CURDIR)/build/macros_tmp.conf $(CURDIR)/build && python3 -I test/test_zfilho_bin.py $(CURDIR)/build/host/zterm_filho_test $(CURDIR)/build/filho_tmp && python3 -I test/test_dev_guard.py && echo "todos os testes passaram"
@@ -21,9 +21,9 @@ arm: build/arm/dev_glyphs build/arm/zkbd_demo build/arm/zkbd-type build/arm/zter
 
 # Config (tools/ztest): usa o zconf/numfmt/vibrar do zterm. zfb.h compartilhado (zhw, zgate) tem funcoes
 # static nao usadas e a indentacao do zcfg/zfb.h e de antes: so esses avisos ficam fora deste alvo.
-build/arm/zcfg: ../ztest/zcfg.c ../ztest/zfb.h znumst.c znumst.h zconf.c zconf.h zcalc.c zcalc.h zvib.c zvib.h
+build/arm/zcfg: ../ztest/zcfg.c ../ztest/zfb.h znumst.c znumst.h zconf.c zconf.h zcalc.c zcalc.h zvib.c zvib.h ../zwatcher/zwconf.c ../zwatcher/zwconf.h
 	@mkdir -p build/arm
-	$(ARM) -O2 -static -Wall -Wno-misleading-indentation -Wno-unused-function -I. -I../ztest -o $@ ../ztest/zcfg.c znumst.c zconf.c zcalc.c zvib.c -lm
+	$(ARM) -O2 -static -Wall -Wno-misleading-indentation -Wno-unused-function -I. -I../ztest -I../zwatcher -o $@ ../ztest/zcfg.c znumst.c zconf.c zcalc.c zvib.c ../zwatcher/zwconf.c -lm
 	$(ARMSTRIP) $@
 
 build/arm/dev_glyphs: test/dev_glyphs.c $(ZFONT_SRC) zfont.h zui.h vendor/stb_truetype.h
@@ -151,3 +151,12 @@ build/test_cell: test/test_cell.c zcell.h $(HOST_VT_OBJ)
 
 clean:
 	rm -rf build
+
+# Config no host (revisao do botao TELA): fundos e fonte de CFG_SHARE (copia do /usr/share/ztest do aparelho)
+CFG_SHARE ?= /home/melchior/t211-backup/overlay-share/ztest/
+cfg-shots: ../ztest/zcfg_shot.c ../ztest/zcfg.c ../ztest/zfb.h znumst.c zconf.c zcalc.c zvib.c ../zwatcher/zwconf.c
+	@mkdir -p build/cfgshots
+	$(CC) -O1 -Wall -Wno-misleading-indentation -Wno-unused-function -DZFB_HOST -DSHARE='"$(CFG_SHARE)"' -I. -I../ztest -I../zwatcher -o build/zcfg_shot ../ztest/zcfg_shot.c znumst.c zconf.c zcalc.c zvib.c ../zwatcher/zwconf.c -lm
+	printf '# teste\ntela_min=5\n' > build/cfgshots/zwatcher.conf
+	./build/zcfg_shot build/cfgshots $(CURDIR)/build/cfgshots/zwatcher.conf
+	for f in build/cfgshots/*.raw; do python3 -I test/fb2png.py $$f $${f%.raw}.png; done

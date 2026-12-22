@@ -5,11 +5,15 @@
  * abrem telas de valores ao vivo. Sai por SAIR, Voltar, Home ou 2 min parado.
  * Bloco TECLADO (embaixo): vibrar= e numfmt= de /etc/zterm/zterm.conf, e PIN (troca):
  * sai com codigo 3. Quem chama e o zwatcher (Tela Dispositivo): ele mostra a tela de PIN em modo troca e volta
- * a tela inicial. No conjunto antigo (plano B), o zcfg-run roda zterm-run trocar-pin e reabre a tela. */
+ * a tela inicial. No conjunto antigo (plano B), o zcfg-run roda zterm-run trocar-pin e reabre a tela.
+ * Botao TELA (ao lado do titulo): "apaga em N min" ou "sempre ligada" (tela_ligada= em /etc/zwatcher.conf, mesma
+ * regra de leitura do zwatcher, zwconf). O zwatcher rele o arquivo quando a Config sai. Teste: ZCFG_ZWCONF troca
+ * o caminho (o zwatcher-test passa o conf de teste). */
 #include "zfb.h"
 #include "zconf.h"
 #include "znumst.h"
 #include "zvib.h"
+#include "zwconf.h"
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <signal.h>
@@ -53,7 +57,8 @@ static void tile_state(int i){
   if(date[0]) drawmono(tx(i)+16,ty(i)+132,date,119,115,141);
 }
 static void kb_block(void);
-static void draw_main(void){ loadbg("cfg_main.raw"); for(int i=0;i<10;i++) tile_state(i); kb_block(); }
+static void tela_btn(void);
+static void draw_main(void){ loadbg("cfg_main.raw"); for(int i=0;i<10;i++) tile_state(i); tela_btn(); kb_block(); }
 
 /* roda um teste em tela cheia: solta a entrada (o filho faz o proprio grab) e retoma depois */
 static int run_child(const char*cmd){
@@ -135,6 +140,36 @@ static void kb_tap(int k){
   if(k==KB_VIB){ int nv=!kvib; kb_set("vibrar",nv?"1":"0"); if(nv && kvib) vib(30); }
   else if(k==KB_FMT){ int nf=!kfmt; kb_set("numfmt",nf?"ptbr":"iso"); }
   else if(k==KB_PIN){ vib(30); want_pin=1; }
+  kb_block();
+}
+
+/* ---- botao TELA (ao lado do titulo Diagnostico): tela_ligada= em /etc/zwatcher.conf ---- */
+#define TL_X 652
+#define TL_Y 70
+#define TL_W 340                 /* termina com a grade (992); "Tela: apaga em 120 min" = 22 x 14 px */
+#define TL_H 50
+static int tlig, tmin = 5;
+static const char *zw_conf(void){ const char *p=getenv("ZCFG_ZWCONF"); return p&&*p?p:"/etc/zwatcher.conf"; }
+static void tela_reload(void){ tlig=zw_tela_ligada(zw_conf()); tmin=zw_tela_min(zw_conf()); }
+/* texto do botao: o que vale hoje */
+static void tela_txt(char*b,size_t n){
+  if(tlig) snprintf(b,n,"Tela: sempre ligada");
+  else if(tmin==0) snprintf(b,n,"Tela: nunca apaga");
+  else snprintf(b,n,"Tela: apaga em %d min",tmin); }
+static void tela_btn(void){
+  char t[40];
+  restore(TL_X,TL_Y,TL_W,TL_H);
+  tile(TL_X,TL_Y,TL_W,TL_H,182,164,236,0);
+  tela_txt(t,sizeof t);
+  drawmono(TL_X+(TL_W-monow(t))/2,TL_Y+(TL_H-MH)/2,t,232,230,240);
+}
+static int tela_at(double x,double y){ return in(x,y,TL_X,TL_Y,TL_W,TL_H); }
+/* alterna e rele do arquivo: o botao mostra o que ficou gravado; falha aparece em vermelho no rodape */
+static void tela_tap(void){
+  if(zw_grava_tela_ligada(zw_conf(),!tlig)!=0){ snprintf(kmsg,sizeof kmsg,"não gravei %s",zw_conf()); kmsg_ok=0; kmsg_on=0; }
+  else { kmsg[0]=0; kmsg_on=0; }
+  tela_reload();
+  tela_btn();
   kb_block();
 }
 
@@ -223,6 +258,7 @@ int main(int argc,char**argv){
   FILE*f=fopen(SHARE "cfg_badges.raw","rb"); if(f){ badges=malloc(5*26*156*4); if(fread(badges,1,5*26*156*4,f)!=5*26*156*4){free(badges);badges=0;} fclose(f); }
   input_open(IN_MASK,getenv("ZCFG_NOGRAB")?0:1);
   kb_reload();
+  tela_reload();
   if(aviso>=0) kb_aviso(aviso);
   draw_main();
   double x,y; int code;
@@ -233,6 +269,7 @@ int main(int argc,char**argv){
     if(kmsg_on){ kmsg_on=0; kmsg[0]=0; kb_block(); }         /* qualquer toque apaga o aviso */
     if(e==2){ if(code==KEY_HOMEPAGE||code==KEY_HOME||code==KEY_BACK) break; continue; }   /* Voltar: tela inicial */
     if(is_sair(x,y)) break;
+    if(tela_at(x,y)){ vib(30); tela_tap(); continue; }
     int hit=-1; for(int i=0;i<10;i++) if(in(x,y,tx(i),ty(i),184,168)) hit=i;
     if(hit<0){ int k=kb_at(x,y); if(k==KB_SOM) continue; if(k>=0){ kb_tap(k); if(want_pin) break; } continue; }
     vib(30);

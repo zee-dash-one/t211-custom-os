@@ -146,6 +146,15 @@ int main(int argc, char **argv) {
     grava_raw(dir, "sem_dados");
 
     zhome_extra_set(&e_normal);
+    zhome_trancado(1);
+    zhome_desenha(&normal, &LIM, 1);
+    grava_raw(dir, "trancado");
+    zhome_extra_set(&e_alerta);
+    zhome_desenha(&alerta, &LIM, 1);
+    grava_raw(dir, "trancado_perigo");
+    zhome_trancado(0);
+
+    zhome_extra_set(&e_normal);
     mede(&normal, &alerta);
     zui_close();
     zfont_close();

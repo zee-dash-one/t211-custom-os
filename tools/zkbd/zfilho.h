@@ -9,7 +9,7 @@
  *   'M'  mostrar: o zterm abre o toque e redesenha a tela inteira (ZF_A_MOSTRA). Confirma com zf_mostrou; se
  *        nao conseguiu abrir o toque, responde 'x' (zf_falhou) e segue oculto, sem desenhar.
  *   'O'  ocultar: SEMPRE responde 'o' (exatamente um por 'O'), mesmo ja oculto. Visivel: para de desenhar,
- *        solta o toque e fecha teclado/popup/selecao antes do 'o'.
+ *        solta o toque, fecha teclado/popup/selecao e pinta o fb de preto antes do 'o'.
  *   outro byte: ignorado.
  * Eventos (zterm -> zwatcher, 1 byte cada):
  *   'o'  ocultei (resposta ao 'O').
@@ -30,7 +30,7 @@
 
 /* acoes (bits) que o zterm executa, na ordem: OCULTA (para tudo), depois os eventos; MOSTRA abre o toque */
 enum {
-    ZF_A_OCULTA = 1,   /* para de desenhar, solta o toque, fecha teclado/popup/selecao (sem flush) */
+    ZF_A_OCULTA = 1,   /* para de desenhar, solta o toque, fecha teclado/popup/selecao e pinta o fb de preto */
     ZF_A_MOSTRA = 2,   /* abre o toque (grab), redesenha a tela inteira; zf_mostrou/zf_falhou confirma */
     ZF_A_O = 4,        /* envia 'o' */
     ZF_A_V = 8,        /* envia 'v' */

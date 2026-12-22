@@ -2,6 +2,7 @@
  * de criar/trocar/bloquear seguem o gate que estava no zterm (ruling 36/37/38). */
 #define _POSIX_C_SOURCE 200809L
 #include <fcntl.h>
+#include <sys/select.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -326,13 +327,23 @@ static int view_mudou(const zkbd_view *a, const zkbd_view *b)
         || a->fn != b->fn || a->caps != b->caps || a->popup_open != b->popup_open || a->popup_hl != b->popup_hl;
 }
 
-static void falha_tela(const char *m)
+/* motivo na tela por 3 s; o fd externo (Power, sinal) encerra a espera antes: quem chama le o que chegou */
+static void falha_tela(const zpingate_cfg *cfg, const char *m)
 {
+    int xfd = zpg_fd_externo(cfg);
     zui_fill((zrect){0, 0, PG_FB_W, PG_FB_H}, PG_BG);
     zui_text(40, 60, 40, PG_FG, "PIN nao confirmado");
     zui_text(24, 60, 200, PG_TXT, m);
     zui_flush((zrect){0, 0, PG_FB_W, PG_FB_H});
-    sleep(3);
+    if (xfd >= 0) {
+        fd_set rs;
+        struct timeval tv = {3, 0};
+        FD_ZERO(&rs);
+        FD_SET(xfd, &rs);
+        select(xfd + 1, &rs, NULL, NULL, &tv);
+    } else {
+        sleep(3);
+    }
 }
 
 int zpingate_run(const zpingate_cfg *cfg)
@@ -348,7 +359,7 @@ int zpingate_run(const zpingate_cfg *cfg)
 
     if (zpg_dir(cfg->dir)) {
         log_motivo(cfg, zpg_motivo(ZPG_LEITURA));
-        falha_tela(zpg_motivo(ZPG_LEITURA));
+        falha_tela(cfg, zpg_motivo(ZPG_LEITURA));
         return ZPG_LEITURA;
     }
     zpg_init(&s, cfg, &zpg_ops_zpin);
@@ -379,7 +390,7 @@ int zpingate_run(const zpingate_cfg *cfg)
     m = zpg_motivo(s.res);
     if (m) {
         log_motivo(cfg, m);
-        falha_tela(m);
+        falha_tela(cfg, m);
     }
     return s.res;
 }
