@@ -528,6 +528,28 @@ def xoff_nao_congela_o_leitor(pasta):
         s.fecha()
 
 
+@teste
+@com_pasta
+def busca_parte_do_topo_depois_de_rolar(pasta):
+    linhas = ["x = %d" % i for i in range(1, 101)]
+    linhas[60] = "foo = 1"   # linha 61
+    linhas[10] = "bar = 1"   # linha 11, para tras da ultima busca
+    s = Sessao([arquivo(pasta, "busca.py", ("\n".join(linhas) + "\n").encode())])
+    try:
+        s.espera_barra("1/100")
+        s.envia(b"/foo\r")
+        s.espera_barra("61/100")
+        s.envia(b"k" * 55)
+        s.espera_barra("6/100")
+        s.saida = bytearray()  # so o que vem depois de /bar: a rolagem tambem passou pela linha 11
+        s.envia(b"/bar\r")
+        s.espera_barra("11/100", 3.0)
+        s.envia(b"q")
+        checa(s.termina() == 0, "sai normal")
+    finally:
+        s.fecha()
+
+
 def main():
     if not BIN or not os.access(BIN, os.X_OK):
         print("uso: test_zver_programa.py <binario-zver>", file=sys.stderr)

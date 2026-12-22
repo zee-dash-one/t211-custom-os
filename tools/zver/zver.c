@@ -760,7 +760,7 @@ static int trata(Leitor *ld, int k)
         if (k == K_ESC) {
             ld->digitando = 0;
         } else if (k == '\r' || k == '\n') {
-            size_t de = ld->ult_ok ? ld->ult + 1 : ld->t.seg;
+            size_t de = ld->t.seg;  /* / comeca na linha do topo; so n continua depois da ultima ocorrencia */
             ld->digitando = 0;
             if (ld->nbusca == 0) return 1;
             memcpy(ld->ult_txt, ld->busca, ld->nbusca);
