@@ -232,7 +232,7 @@ static int adiciona(Doc *d, const char *nome, const char *caminho, int fd)
         exit(1);
     }
     tam = d->texto.n - cont;
-    if (memchr(TXT(d) + cont, 0, tam < AMOSTRA_BINARIO ? tam : AMOSTRA_BINARIO)) {
+    if (tam > 0 && memchr(TXT(d) + cont, 0, tam < AMOSTRA_BINARIO ? tam : AMOSTRA_BINARIO)) {
         erro = "arquivo binário, não exibido";
         goto falha;
     }

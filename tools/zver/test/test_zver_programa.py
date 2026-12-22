@@ -488,6 +488,28 @@ def linha_gigante_responde_rapido(pasta):
         s.fecha()
 
 
+@teste
+@com_pasta
+def arquivo_e_entrada_vazios(pasta):
+    vazio = arquivo(pasta, "vazio.py", b"")
+    rc, out, err = roda_pipe([vazio])
+    checa(rc == 0 and out == b"" and err == b"", "arquivo vazio: rc %d, err %r" % (rc, err))
+    rc, out, err = roda_pipe([], b"")
+    checa(rc == 0 and out == b"" and err == b"", "entrada vazia por pipe: rc %d, err %r" % (rc, err))
+    rc, out, err = roda_pipe(["-"], b"")
+    checa(rc == 0 and out == b"", "entrada vazia com -: rc %d" % rc)
+    nulo = os.open(os.devnull, os.O_RDONLY)
+    try:
+        s = Sessao([vazio], stdin=nulo)
+        checa(s.termina() == 0, "arquivo vazio num terminal: sai com 0")
+        s.fecha()
+        s = Sessao([], stdin=nulo)
+        checa(s.termina() == 0, "entrada vazia num terminal: sai com 0")
+        s.fecha()
+    finally:
+        os.close(nulo)
+
+
 def main():
     if not BIN or not os.access(BIN, os.X_OK):
         print("uso: test_zver_programa.py <binario-zver>", file=sys.stderr)
