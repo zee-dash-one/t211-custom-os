@@ -62,6 +62,7 @@ static const char *ev1_path = "/dev/input/event1";
 static const char *brilho_path = "/sys/class/backlight/panel/brightness";
 static const char *brilho_max_path = "/sys/class/backlight/panel/max_brightness";
 static const char *brilho_guarda = "/run/zwatcher.brilho";
+static const char *fb_blank_path = "/sys/class/graphics/fb0/blank";   /* 4 = desliga o painel (lcd_power off), 0 = religa */
 
 static zestado E;
 static zsys Z;
@@ -159,6 +160,7 @@ static void apaga_painel(void)
         escreve_int(brilho_guarda, b);    /* sobrevive a uma queda com a tela apagada */
     }
     escreve_int(brilho_path, 0);
+    escreve_int(fb_blank_path, 4);   /* brilho 0 sozinho deixa o painel visivel; isso o desliga de verdade */
 }
 
 /* quadro preto: antes de acender sem desenho proprio, o fb nao mostra o quadro antigo */
@@ -170,6 +172,7 @@ static void pinta_preto(void)
 
 static void acende_painel(void)
 {
+    escreve_int(fb_blank_path, 0);   /* religa o painel antes do brilho (o fb ja foi pintado de preto, se preciso) */
     escreve_int(brilho_path, zw_brilho_acende(brilho_salvo, le_int(brilho_max_path)));
 }
 
