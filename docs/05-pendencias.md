@@ -253,3 +253,11 @@ popup cortado e lento (I2: um quadro só, build com o FPU); trava por inatividad
 - Na tela de PIN pedida, digitar não renova o relógio: quem demora mais de 30 s e erra volta aos medidores (incômodo, sem acesso).
 - Se a Config for morta por prazo e `tela_ligada` mudar com o PIN já pedido, a tela de PIN trancada pode apagar depois pelo ocioso normal (inofensivo).
 - A fase 9b do roteiro (queda com tela apagada, pin-reset com terminal vivo, Power na tela de PIN) ainda não rodou no tablet; `/sys/class/graphics/fb0/stride` e `virtual_size` precisam existir para o preto antes de acender.
+
+## zver: limitacoes conhecidas
+- Emoji e caracteres largos: a largura da tabela pequena do zver pode diferir do libvterm do zterm; a linha pode estourar um pouco.
+- Numeracao de linha entre varios arquivos: a contagem e do documento concatenado, nao reinicia por arquivo.
+- Realce impreciso: `type`, `any`, `get`, `of` e vizinhos podem sair como palavra-chave ou nao sair, conforme o contexto.
+- Erro de escrita ignorado: falha de `write` no filtro nao muda o codigo de saida.
+- Teto total: cada arquivo tem limite de 8 MB, mas o total de varios arquivos nao tem teto proprio.
+- Nome de arquivo com bytes de controle: sai cru na mensagem de erro do stderr.
