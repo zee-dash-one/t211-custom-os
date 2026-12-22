@@ -872,6 +872,7 @@ static int prepara_terminal(void)
     sigaction(SIGWINCH, &sa, NULL);
 
     t = original;
+    t.c_iflag &= ~(IXON | ICRNL);  /* XOFF nao para a saida; Enter chega como \r, e o leitor aceita \r e \n */
     t.c_lflag &= ~(ICANON | ECHO | IEXTEN);
     t.c_cc[VMIN] = 1;
     t.c_cc[VTIME] = 0;
