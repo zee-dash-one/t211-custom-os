@@ -19,6 +19,8 @@ struct caso {
 
 static const struct caso CASOS[] = {
     /* Python */
+    {"py: iffy e format nao sao palavra-chave", ZHL_PY, "iffy = format(1)", "N14-15"},
+    {"py: string sem fechar nao vaza para a linha seguinte", ZHL_PY, "x = 'abc\ny = 1", "S4-8\nN4-5"},
     {"py: def e nome de definicao", ZHL_PY, "def f(x):", "P0-3 D4-5"},
     {"py: class e nome", ZHL_PY, "class A:", "P0-5 D6-7"},
     {"py: constantes e palavras", ZHL_PY, "x = None if True else False", "K4-8 P9-11 K12-16 P17-21 K22-27"},
@@ -44,6 +46,12 @@ static const struct caso CASOS[] = {
     {"py: linha vazia", ZHL_PY, "", ""},
 
     /* JavaScript */
+    {"js: template fundo vira texto", ZHL_JS, "`1${`2${`it's`}`}` + 1", "S0-18 N21-22"},
+    {"js: template fundo nao vaza para a linha seguinte", ZHL_JS, "`1${`2${`it's`}`}` + 1\nlet y = 1", "S0-18 N21-22\nP0-3 N8-9"},
+    {"js: iffy e format nao sao palavra-chave", ZHL_JS, "iffy = format(1)", "N14-15"},
+    {"js: string sem fechar nao vaza para a linha seguinte", ZHL_JS, "x = \"abc\ny = 1", "S4-8\nN4-5"},
+    {"js: comentario de bloco dentro de ${} atravessa linhas", ZHL_JS, "`a${ /* ini\nfim */ x}`", "S0-4 C5-11\nC0-6 S8-10"},
+    {"js: #privado depois de ponto nao e palavra", ZHL_JS, "this.#get()", "P0-4"},
     {"js: const e numero", ZHL_JS, "const x = 10;", "P0-5 N10-12"},
     {"js: constante undefined", ZHL_JS, "let y = undefined;", "P0-3 K8-17"},
     {"js: function e nome", ZHL_JS, "function f() {", "P0-8 D9-10"},
@@ -78,6 +86,9 @@ static const struct caso CASOS[] = {
     {"js: async function", ZHL_JS, "async function f() {}", "P0-5 P6-14 D15-16"},
 
     /* TypeScript */
+    {"ts: string e comentario", ZHL_TS, "const s = 'a'; // c", "P0-5 S10-13 C15-19"},
+    {"ts: constante", ZHL_TS, "let ok: boolean = true;", "P0-3 K18-22"},
+    {"ts: decorador", ZHL_TS, "@Component({})", "@0-10"},
     {"ts: interface e palavra extra", ZHL_TS, "interface A {}", "P0-9"},
     {"ts: as e any", ZHL_TS, "x as any", "P2-4 P5-8"},
     {"ts: type", ZHL_TS, "type T = 1", "P0-4 N9-10"},

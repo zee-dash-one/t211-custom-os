@@ -22,8 +22,9 @@ typedef enum {
 /* [ini,fim) em bytes da linha */
 typedef struct { size_t ini, fim; zhl_classe classe; } zhl_span;
 
-/* Profundidade maxima de templates aninhados (`${` dentro de template). Alem disso, texto. */
-#define ZHL_PROFUNDIDADE 4
+/* Quadros da pilha de template (texto e codigo se alternam). No ultimo quadro, o texto
+ * de template nao abre mais ${}: o resto do template vira STRING ate a crase. */
+#define ZHL_PROFUNDIDADE 5
 
 typedef struct zhl_estado zhl_estado;
 

@@ -362,7 +362,8 @@ static void token_codigo(Lx *x) {
         x->i++;
         return;
     }
-    x->ponto = 0;
+    /* #nome depois de ponto (campo privado JS) continua sendo nome de membro */
+    x->ponto = (!py && c == '#' && pt);
     x->espera = 0;
     x->primeiro = 0;
 
@@ -394,11 +395,10 @@ static void token_codigo(Lx *x) {
         return;
     }
     if (!py && c == '`') {
+        /* no codigo, a pilha tem no maximo ZHL_PROFUNDIDADE - 1 quadros: sempre cabe */
         x->i++;
-        if (e->prof < ZHL_PROFUNDIDADE) {
-            emite(x, ZHL_STRING, ini, x->i);
-            empilha(e, QUADRO_TEXTO);
-        }
+        emite(x, ZHL_STRING, ini, x->i);
+        empilha(e, QUADRO_TEXTO);
         x->regex_ok = 0;
         return;
     }
