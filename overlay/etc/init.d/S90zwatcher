@@ -38,7 +38,7 @@ preto() {
   head -c $((s * h)) /dev/zero > /dev/fb0 2>/dev/null
   return 0
 }
-acende() { [ "$(cat $BL 2>/dev/null)" = 0 ] && { preto; echo 150 > $BL 2>/dev/null; }; return 0; }
+acende() { [ "$(cat $BL 2>/dev/null)" = 0 ] && { echo 0 > /sys/class/graphics/fb0/blank 2>/dev/null; preto; echo 150 > $BL 2>/dev/null; }; return 0; }
 
 plano_b() {
   log "zwatcher caiu $MAXQ vezes em ${JANELA}s: subindo o conjunto antigo ($ANTIGO)"
