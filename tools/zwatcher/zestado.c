@@ -290,7 +290,7 @@ ze_acoes ze_evento(zestado *e, ze_tipo t, ze_ms ms)
             concat(&r, chega(e, ms, 1));
             break;
         }
-        if (ociosa(e, ms)) {
+        if (!e->espera && ociosa(e, ms)) {   /* esperando o filho: o destino ja foi escolhido (Power) */
             ze_estado alvo = destino_ocioso(e);
             if (alvo == ZE_TRANCADO && e->estado != ZE_TERMINAL)
                 e->ultimo = ms;

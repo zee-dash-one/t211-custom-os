@@ -290,6 +290,19 @@ static void teste_power_durante_espera_nao_mostra_terminal(void)
     CHECK(ze_atual(&e) == ZE_APAGADO);
 }
 
+/* tela_ligada: ocioso pede ocultar (destino TRANCADO); Power na espera escolhe APAGADO e o tick nao o desfaz */
+static void teste_power_na_espera_do_ocioso_vence(void)
+{
+    toca_terminal_aberto();
+    e.tela_ligada = 1;
+    ACOES(ze_evento(&e, ZV_TICK, 300000), ZW_OCULTA_TERMINAL);
+    NADA(ze_evento(&e, ZV_POWER_APERTA, 300100));
+    NADA(ze_evento(&e, ZV_POWER_SOLTA, 300200));
+    NADA(ze_evento(&e, ZV_TICK, 300300));                    /* o ocioso nao troca o destino de volta */
+    ACOES(ze_evento(&e, ZV_TERM_OCULTO, 300400), ZW_APAGA);
+    CHECK(ze_atual(&e) == ZE_APAGADO);
+}
+
 /* Enquanto espera, novos eventos nao furam a ordem */
 static void teste_espera_ignora_eventos(void)
 {
@@ -943,6 +956,7 @@ int main(void)
     teste_voltar_da_config_mata_antes();
     teste_power_do_terminal_oculta_antes();
     teste_power_durante_espera_nao_mostra_terminal();
+    teste_power_na_espera_do_ocioso_vence();
     teste_espera_ignora_eventos();
     teste_saida_durante_espera_confirma();
     teste_terminal_saida_sozinha();

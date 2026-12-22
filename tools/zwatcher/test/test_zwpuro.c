@@ -243,6 +243,8 @@ static void t_tela_ligada(void)
     CHECK(tl_de("tela_ligada=2\n") == 0);
     CHECK(tl_de("tela_ligada=01\n") == 0);
     CHECK(tl_de("tela_ligada=sim\n") == 0);
+    CHECK(tl_de("tela_ligada=1x\n") == 0);
+    CHECK(tl_de("tela_ligada=10\n") == 0);
     CHECK(tl_de("tela_ligada=\n") == 0);
     CHECK(tl_de("# tela_ligada=1\n") == 0);
     CHECK(tl_de("tela_ligada=1\ntela_ligada=0\n") == 0);
