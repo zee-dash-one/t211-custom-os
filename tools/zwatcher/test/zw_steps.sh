@@ -32,6 +32,7 @@ GEAR() { T 919 28; }
 VOLTAR() { $TAP key0 158 >/dev/null; sleep 0.8; }
 POWER() { $TAP key1 116 "${1:-120}" >/dev/null; sleep 0.8; }
 ENTER() { T 981 485; }
+ESC_PIN() { T 43 438; }                  # ESC da gaveta 123 (layout_gen.h, camada 1)
 n_zw()   { ps | grep -c '[z]watcher-test' || true; }
 n_zt()   { ps | grep -c '[z]term --filho' || true; }
 n_top()  { ps | grep -c '[t]op$' || true; }
@@ -198,6 +199,59 @@ i=0; while [ "$(brilho)" = 0 ] && [ $i -lt 70 ]; do sleep 1; i=$((i+1)); done
 sleep 1
 chk "alerta brilho=$(brilho) segundos=$i log=$(grep -c 'alerta grave: Bateria' $LOGF)"
 cap alerta
+para_tudo; sleep 1
+
+# ---- 9b. tela sempre ligada (tela_ligada=1, tela_min=1): tranca sem apagar; TERMINAL/Config pedem o PIN;
+# ESC e 30 s parado voltam a trancada; terminal parado oculta e tranca; Power apaga e acender pede PIN;
+# a Config grava tela_ligada no conf de TESTE (ZCFG_ZWCONF) e o zwatcher rele ao sair dela
+printf 'tela_min=1\ntela_ligada=1\n' > $Z/zw2.conf
+ZW_BIN=$Z/zwatcher-test ZW_ARGS="$ARGS_BASE --conf $Z/zw2.conf" $S90 start >/dev/null
+sleep 2
+digits "$PIN2"; OK; sleep 2.5
+sleep 64
+chk "ligada_trancou brilho=$(brilho) log=$(grep -c 'tela_ligada=1' $LOGF)"
+cap trancado
+TERMINAL; sleep 1.5
+chk "ligada_terminal_pede_pin zterm=$(n_zt)"
+cap trancado_pin
+ESC_PIN; sleep 1.5
+chk "ligada_esc zterm=$(n_zt)"
+cap trancado_esc
+TERMINAL; sleep 1.5
+digits "$PIN2"; OK; sleep 2.5
+chk "ligada_pin_terminal zterm=$(n_zt)"
+ZT3=$(zt_pid)
+sleep 64
+chk "ligada_terminal_oculto zterm=$(n_zt) mesmo=$([ -n "$ZT3" ] && [ "$(zt_pid)" = "$ZT3" ] && echo 1 || echo 0) brilho=$(brilho)"
+cap trancado_pos_terminal
+GEAR; sleep 1.5
+sleep 32
+chk "ligada_pin_30s config=$(n_cfg)"
+cap trancado_30s
+POWER 120; sleep 1
+chk "ligada_power_apaga brilho=$(brilho)"
+POWER 120; sleep 1
+cap ligada_acende_pin
+digits "$PIN2"; OK; sleep 2.5
+GEAR; sleep 2.5
+T 822 95; sleep 1.5                     # botao TELA da Config: passa a "apaga em N min"
+cap config_tela
+VOLTAR; sleep 1.5
+chk "ligada_config_gravou=$(grep -c '^tela_ligada=0$' $Z/zw2.conf) relida=$(grep -c 'conf relida: tela_min=1 tela_ligada=0' $LOGF)"
+# pin-reset (melchior-commands t211 pin-reset faz rm do PIN + S90zwatcher restart) com o terminal filho vivo:
+# o restart encerra o zterm (EOF), sobe um zwatcher novo e ele oferece CRIAR o PIN
+TERMINAL; sleep 2
+VOLTAR; sleep 1
+chk "reset_antes zterm=$(n_zt)"
+rm -f $Z/pin/pin $Z/pin/pin.lock
+t0=$(date +%s)
+ZW_BIN=$Z/zwatcher-test ZW_ARGS="$ARGS_BASE --conf $Z/zw2.conf" $S90 restart >/dev/null
+t1=$(date +%s)
+sleep 2
+chk "reset_restart segundos=$((t1 - t0)) zw=$(n_zw) zterm=$(n_zt)"
+cap reset_criar
+digits "$PIN2"; OK; sleep 0.6; digits "$PIN2"; OK; sleep 2.5
+chk "reset_criou=$([ -s $Z/pin/pin ] && echo 1 || echo 0)"
 para_tudo; sleep 1
 
 # ---- 10. plano B: o zwatcher cai 5 vezes em 60 s -> o vigia sobe o conjunto antigo de /root/boot-antigo

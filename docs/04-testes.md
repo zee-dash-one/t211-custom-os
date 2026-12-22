@@ -211,6 +211,36 @@ Resultado (19/12/2026): **passou** (3 rodadas; a 3ª com a troca de PIN) (ver n�
   só indicativo; o valor muda devagar): tela inicial acesa −431 a −483 mA; apagada −282 a −296 mA depois de assentar
   (3 rodadas). A tela apagada poupa da ordem de 150 mA. Medir sem o carregador fica para o Hil.
 
+### Tela sempre ligada (22/12/2026, branch `feature/tela-sempre-ligada`)
+No servidor (passou): `make -j4 -C tools/zkbd test` e `make -j4 -C tools/zwatcher test` em paralelo ("todos os testes
+passaram"); `make -C tools/zwatcher arm` e `zterm`/`zcfg` do `tools/zkbd` sem avisos.
+- Máquina: 20 testes de sequência exata da tela trancada; fuzzer de 60 s fora do repo (~570 milhões de passos, sombra
+  "PIN desde o último trancamento" calculada só de eventos e ações, sem violação); 7 mutações, 6 mortas pelos testes
+  (zerar o destino ao acender é equivalente: já zera ao apagar).
+- Renders no host: `make -C tools/zwatcher shots` (`trancado.png`, `trancado_perigo.png`) e `make -C tools/zkbd cfg-shots`
+  (Config com o botão TELA, depois do toque e com a gravação falhando). Conferidos a olho.
+- `zterm`: ao ocultar o fb fica preto antes do `o` (`test_zfilho_bin.py`). `S90zwatcher`: `preto()` com sysfs falso
+  escreve exatamente stride × linhas de zeros e não escreve sem os números.
+- Aparelho: **não rodado**. A fase 9b do `dev_zwatcher.sh` (trancar, PIN pedido, ESC, 30 s, terminal oculto, Power, botão
+  TELA com conf de teste, pin-reset com terminal vivo e criação do PIN) está pronta.
+
+**Instalação no aparelho (preparada, não executada; precisa do OK do Hil).** Arquivos e md5 do build de 22/12:
+
+| No servidor | No aparelho | md5 |
+|---|---|---|
+| `tools/zwatcher/build/arm/zwatcher` | `/usr/bin/zwatcher` | `2fcd98e2fee8ff23ac14df7aef2790ef` |
+| `tools/zkbd/build/arm/zterm` | `/usr/bin/zterm` | `14ec3ca2087338193b1e881a6fa23c25` |
+| `tools/zkbd/build/arm/zcfg` | `/usr/bin/zcfg` | `aed0854960826b765e1b99d9d50eb033` |
+| `overlay/etc/init.d/S90zwatcher` | `/etc/init.d/S90zwatcher` | `224d82957ffcb7d3886442ca599c10cd` |
+
+1. Cópia de segurança: `mkdir -p /root/antes-tela-ligada && cp -p /usr/bin/zwatcher /usr/bin/zterm /usr/bin/zcfg /etc/init.d/S90zwatcher /root/antes-tela-ligada/`.
+2. Enviar cada arquivo como `.new` (`cat arquivo | ssh ... 'cat > /usr/bin/zwatcher.new'`), conferir o `md5sum` da tabela,
+   `chmod 755` e `mv -f` por cima (o `mv` não mexe no programa que está rodando).
+3. `/etc/zwatcher.conf` não é tocado: sem a chave, `tela_ligada` vale 0 (igual a hoje). Liga pelo botão TELA da Config.
+4. Valer agora: `/etc/init.d/S90zwatcher restart` (o terminal aberto é encerrado; pede o PIN de novo). Só com o OK do Hil.
+5. Voltar atrás: `cp -p /root/antes-tela-ligada/* ` para os mesmos lugares (zwatcher, zterm e zcfg em `/usr/bin`,
+   S90zwatcher em `/etc/init.d`) e `S90zwatcher restart`; se a tela não subir, `sh /root/boot-antigo/voltar.sh`.
+
 ### Roteiro do Hil depois do reinício (com o dedo)
 1. **Ligar** pelo combo (Vol-CIMA + Home + Power). Espera: abertura e depois **"Digite o PIN"** (o seu PIN de sempre).
 2. **PIN:** digite e toque em **✓ OK**. Espera: a **tela Dispositivo** (CPU, RAM, DISCO, BATERIA, rede, ligado há, temp., tailnet).
