@@ -11,3 +11,4 @@ wpa_supplicant.conf
 **/.ssh/authorized_keys
 secrets/
 *.raw
+tools/zpower/build/

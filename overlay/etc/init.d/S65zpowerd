@@ -1,0 +1,50 @@
+#!/bin/sh
+# Servidor HTTP de controle de energia (WoL + desligar via power-gate) na porta 8765.
+# Configuracao com segredo fica somente no aparelho em /etc/zpowerd.conf (chmod 600).
+BIN=/usr/sbin/zpowerd
+CONF=/etc/zpowerd.conf
+PIDFILE=/var/run/zpowerd.pid
+LOG=/var/log/zpowerd.log
+
+running() {
+  [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE" 2>/dev/null)" 2>/dev/null
+}
+
+case "$1" in
+  start)
+    [ -x "$BIN" ] || exit 0
+    [ -f "$CONF" ] || exit 0
+    mkdir -p /var/run /var/log
+    if ! running; then
+      printf "Starting zpowerd: "
+      setsid "$BIN" --config "$CONF" </dev/null >>"$LOG" 2>&1 &
+      echo $! > "$PIDFILE"
+      echo "OK"
+    fi
+    ;;
+  stop)
+    if running; then
+      printf "Stopping zpowerd: "
+      kill "$(cat "$PIDFILE")" 2>/dev/null || true
+      rm -f "$PIDFILE"
+      echo "OK"
+    fi
+    ;;
+  restart)
+    "$0" stop
+    sleep 1
+    "$0" start
+    ;;
+  status)
+    if running; then
+      echo "zpowerd running (pid $(cat "$PIDFILE"))"
+    else
+      echo "zpowerd stopped"
+      exit 1
+    fi
+    ;;
+  *)
+    echo "uso: $0 {start|stop|restart|status}"
+    exit 1
+    ;;
+esac
